@@ -9,7 +9,7 @@ namespace Project.Match3
     [RequireComponent(typeof(CanvasRenderer))]
     internal sealed class Match3BoardImpactFx : MaskableGraphic
     {
-        private const float Lifetime = .43f;
+        private const float Lifetime = .66f;
         private const int ShardsPerStone = 3;
         private static readonly Color CrossLight = new Color(.22f, .93f, 1f);
         private static readonly Color SquareLight = new Color(1f, .52f, .15f);
@@ -109,7 +109,7 @@ namespace Project.Match3
                     Velocity = outward * (_cellSize * (1.4f + i * .36f)) + Vector2.up * (_cellSize * .28f),
                     Angle = angle,
                     Length = _cellSize * (.065f + .022f * i),
-                    Duration = .28f + .033f * i + .014f * (seed % 5),
+                    Duration = Mathf.Min(Lifetime, .53f + .033f * i + .014f * (seed % 5)),
                     Color = Color.Lerp(stoneColor, accent, i == 2 ? .84f : .42f)
                 };
             }
@@ -140,7 +140,7 @@ namespace Project.Match3
             if (_shardCount == 0) return;
             bool cross = _ability == AbilityType.Cross;
             var accent = cross ? CrossLight : SquareLight;
-            float lineAlpha = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.055f, cross ? .235f : .255f, _age));
+            float lineAlpha = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.12f, cross ? .465f : .485f, _age));
             float spread = Mathf.SmoothStep(cross ? .22f : .46f, 1f, _age / .086f);
             if (lineAlpha > 0f)
             {
@@ -163,7 +163,7 @@ namespace Project.Match3
                     DrawTrace(mesh, lowerRight, lowerLeft, spread, lineAlpha, accent, 7);
                 }
 
-                float flare = (1f - Mathf.Clamp01(_age / .15f)) * _cellSize;
+                float flare = (1f - Mathf.Clamp01(_age / .18f)) * _cellSize;
                 var glow = WithAlpha(accent, .48f * lineAlpha);
                 var core = WithAlpha(Color.Lerp(accent, Color.white, .76f), .85f * lineAlpha);
                 if (cross)

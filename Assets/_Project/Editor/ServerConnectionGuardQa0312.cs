@@ -3,8 +3,9 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net.WebSockets;
 using System.Reflection;
-using System.Runtime.Serialization;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Project.Match3;
@@ -46,6 +47,146 @@ namespace Project.Editor
             public string checkedUtc, error;
             public List<Check> checks = new(); public List<string> screenshots = new();
         }
+
+        public static void RunMaintenanceBatch()
+        {
+            bool? Status(long code, string body)
+            {
+                var parsed = ParseMaintenanceReceipt(code, body);
+                return parsed == null ? null : (bool)parsed.GetType().GetField("maintenance").GetValue(parsed);
+            }
+            Require(Status(200, "{\"schema\":1,\"maintenance\":true}") == true, "Maintenance activates with the gateway status receipt");
+            Require(Status(200, "{\"schema\":1,\"maintenance\":false}") == false, "An online receipt clears maintenance");
+            Require(Status(404, "") == false, "A legacy gateway has no maintenance status");
+            Require(Status(503, "") == null && Status(200, "}") == null && Status(200, "{\"schema\":2,\"maintenance\":false}") == null &&
+                    Status(200, "{\"schema\":1,\"state\":\"off\"}") == null,
+                "An unavailable, invalid or unrecognized gateway response cannot clear maintenance");
+            Require(Status(200, ScheduledReceipt(MaintenanceClock + 900_000, MaintenanceClock + 1_200_000)) == false,
+                "A valid scheduled receipt announces the window without declaring an outage");
+            Require(Status(200, ScheduledReceipt(MaintenanceClock + 900_000, MaintenanceClock + 900_000)) == null &&
+                    Status(200, ScheduledReceipt(MaintenanceClock + 900_000, long.MaxValue)) == null,
+                "Invalid windows do not change client maintenance state");
+            var clock = GuardType.GetMethod("ServerUnixMilliseconds", S);
+            Require((long)clock.Invoke(null, new object[] { "1800000000.125", "invalid" }) == MaintenanceClock + 125 &&
+                    (long)clock.Invoke(null, new object[] { null, "Tue, 14 Nov 2023 22:13:20 GMT" }) == 1_700_000_000_000L,
+                "Precise gateway time takes priority and HTTP Date supports the fallback path");
+            var format = GuardType.GetMethod("FormatMaintenanceCountdown", S);
+            Require(((string)format.Invoke(null, new object[] { 900L })).Contains("15:00") &&
+                    ((string)format.Invoke(null, new object[] { 86_400L })).Contains("24:00:00"),
+                "A fifteen-minute or one-day warning displays a non-wrapping countdown");
+            CheckHeartbeatCompatibility();
+            Debug.Log("PASS Escape maintenance scheduling, reconnect and backwards-compatible socket heartbeat");
+        }
+
+        private const long MaintenanceClock = 1_800_000_000_000;
+        private const string OpenReceipt = "{\"schema\":1,\"maintenance\":false,\"state\":\"off\",\"starts_at_unix_ms\":0,\"ends_at_unix_ms\":0}";
+
+        private static string ScheduledReceipt(long start, long end) =>
+            $"{{\"schema\":1,\"maintenance\":false,\"state\":\"scheduled\",\"starts_at_unix_ms\":{start},\"ends_at_unix_ms\":{end}}}";
+
+        private static object ParseMaintenanceReceipt(long code, string body) =>
+            GuardType.GetMethod("ParseMaintenanceStatus", S).Invoke(null, new object[] { code, body });
+
+        private static void ApplyMaintenanceReceipt(ServerConnectionGuard guard, string body, double now, long serverTime)
+        {
+            var parsed = ParseMaintenanceReceipt(200, body);
+            Require(parsed != null, "Maintenance QA received a malformed fixture");
+            GuardType.GetMethod("ApplyMaintenanceStatus", I).Invoke(guard, new[] { parsed, (object)now, serverTime });
+        }
+
+        private static void CheckHeartbeatCompatibility()
+        {
+            const string primary = "duel_connection_heartbeat", legacy = "duel_online_ping_and_count";
+            const string missing = "RPC function not found";
+            var root = new GameObject("OfflineMaintenanceHeartbeatFixture");
+            root.SetActive(false);
+            var previousGuard = GuardType.GetField("_instance", S).GetValue(null);
+            var epoch = NakamaBootstrap.GetLocalSessionEpoch();
+            var hadPreference = PlayerPrefs.HasKey(NakamaBootstrap.SessionEpochLocalPrefKey);
+            try
+            {
+                if (!hadPreference) PlayerPrefs.SetInt(NakamaBootstrap.SessionEpochLocalPrefKey, epoch);
+                var bootstrap = root.AddComponent<NakamaBootstrap>();
+                var guard = root.AddComponent<ServerConnectionGuard>();
+                GuardType.GetField("_instance", S).SetValue(null, guard);
+                GuardType.GetField("_bootstrap", I).SetValue(guard, bootstrap);
+                var expiry = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds();
+                var claims = Convert.ToBase64String(Encoding.UTF8.GetBytes("{\"uid\":\"qa-maintenance\",\"usn\":\"offline\",\"exp\":" + expiry + "}"))
+                    .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+                BootstrapType.GetField("<Session>k__BackingField", I).SetValue(bootstrap, global::Nakama.Session.Restore("offline." + claims + ".offline", null));
+                var socketField = BootstrapType.GetField("<Socket>k__BackingField", I);
+                var probe = GuardType.GetMethod("ProbeAsync", I);
+                var lease = (ServerConnectionLease)GuardType.GetField("_lease", I).GetValue(guard);
+
+                Task<global::Nakama.IApiRpc> Error(Exception exception) => Task.FromException<global::Nakama.IApiRpc>(exception);
+                Task<global::Nakama.IApiRpc> Ack(string extra) => Task.FromResult<global::Nakama.IApiRpc>(new FakeReply("{\"ok\":true" + extra + "}"));
+                Task<global::Nakama.IApiRpc> NotRegistered() => Error(new WebSocketException(WebSocketError.InvalidState, missing));
+                Task TryHeartbeat(FakeSocket socket)
+                {
+                    socketField.SetValue(bootstrap, socket);
+                    return (Task)probe.Invoke(guard, new object[] { CancellationToken.None });
+                }
+
+                var calls = new List<string>();
+                var fallback = new FakeSocket { ReplyById = id =>
+                {
+                    calls.Add(id);
+                    return id == primary ? NotRegistered() : Ack(",\"session_epoch\":" + epoch);
+                } };
+                TryHeartbeat(fallback).GetAwaiter().GetResult();
+                Require(calls.SequenceEqual(new[] { primary, legacy }) && ServerConnectionGuard.CanPlay,
+                    "An absent primary retries the older heartbeat on the same authenticated socket");
+                lease.Revoke();
+                TryHeartbeat(fallback).GetAwaiter().GetResult();
+                Require(calls.SequenceEqual(new[] { primary, legacy, legacy }), "A successful fallback is cached only on the confirmed socket");
+
+                foreach (var exception in new Exception[] { new global::Nakama.ApiResponseException(503, missing, 14),
+                             new WebSocketException(WebSocketError.ConnectionClosedPrematurely, missing),
+                             new WebSocketException(WebSocketError.InvalidState, "session_reauthentication_required") })
+                {
+                    var refused = new FakeSocket { ReplyById = _ => Error(exception) };
+                    Require(Failed(TryHeartbeat(refused)) && refused.RpcCalls == 1 && refused.LastRpcId == primary && !ServerConnectionGuard.CanPlay,
+                        "Maintenance, transport and authentication failures never retry the older RPC");
+                }
+
+                foreach (var invalidEpoch in new[] { string.Empty, ",\"session_epoch\":" + (epoch - 1) })
+                {
+                    var refused = new FakeSocket { ReplyById = id => id == primary ? NotRegistered() : Ack(invalidEpoch) };
+                    Require(Failed(TryHeartbeat(refused)) && refused.RpcCalls == 2 && !ServerConnectionGuard.CanPlay,
+                        "A fallback without the current session epoch cannot allow gameplay");
+                }
+
+                var live = new FakeSocket { ReplyById = _ => Ack(",\"session_epoch\":" + epoch) };
+                TryHeartbeat(live).GetAwaiter().GetResult();
+                var now = Time.realtimeSinceStartupAsDouble;
+                var start = MaintenanceClock + 900_000;
+                var scheduled = ScheduledReceipt(start, start + 1_200_000);
+                ApplyMaintenanceReceipt(guard, scheduled, now, MaintenanceClock);
+                var cutoff = (double)GuardType.GetField("_maintenanceStartsAt", I).GetValue(guard);
+                Require(Math.Abs(cutoff - now - 900) < .001 && ServerConnectionGuard.CanPlay && live.CloseCalls == 0,
+                    "The server clock maps the announced cutoff to real time and leaves active gameplay available");
+
+                ApplyMaintenanceReceipt(guard, OpenReceipt, now, MaintenanceClock);
+                Require(double.IsPositiveInfinity((double)GuardType.GetField("_maintenanceStartsAt", I).GetValue(guard)) &&
+                        ServerConnectionGuard.CanPlay && ReferenceEquals(bootstrap.Socket, live),
+                    "Cancelling a planned shutdown keeps the existing gameplay connection");
+
+                ApplyMaintenanceReceipt(guard, scheduled, now, start);
+                Require(!ServerConnectionGuard.CanPlay && live.CloseCalls == 1 && bootstrap.Socket == null,
+                    "Reaching the announced deadline revokes the lease and closes the active gameplay transport");
+                ApplyMaintenanceReceipt(guard, OpenReceipt, now, start + 1_200_000);
+                Require(!ServerConnectionGuard.CanPlay, "Reopening does not reuse the lease from before the outage");
+                TryHeartbeat(new FakeSocket { ReplyById = _ => Ack(",\"session_epoch\":" + epoch) }).GetAwaiter().GetResult();
+                Require(ServerConnectionGuard.CanPlay, "A fresh heartbeat resumes play after the maintenance gate reopens");
+            }
+            finally
+            {
+                GuardType.GetField("_instance", S).SetValue(null, previousGuard);
+                if (!hadPreference) PlayerPrefs.DeleteKey(NakamaBootstrap.SessionEpochLocalPrefKey);
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
         public static string Run(string target)
         {
             if (target == "status") return _report == null ? "Connection QA has not run." : JsonUtility.ToJson(_report);
@@ -70,7 +211,10 @@ namespace Project.Editor
                 _bootstrap = _bootstrapRoot.AddComponent<NakamaBootstrap>();
                 CheckThat(! _bootstrapRoot.activeInHierarchy && ReferenceEquals(BootstrapType.GetField("<Instance>k__BackingField", S).GetValue(null), _previousBootstrap), "Inactive bootstrap never runs Awake/authentication");
                 BootstrapType.GetField("<Instance>k__BackingField", S).SetValue(null, _bootstrap);
-                SetSession((global::Nakama.ISession)FormatterServices.GetUninitializedObject(typeof(global::Nakama.Session)));
+                var expiry = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds();
+                var claims = Convert.ToBase64String(Encoding.UTF8.GetBytes("{\"uid\":\"qa-connection\",\"usn\":\"offline\",\"exp\":" + expiry + "}"))
+                    .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+                SetSession(global::Nakama.Session.Restore("offline." + claims + ".offline", null));
                 _guardRoot = new GameObject("OfflineConnectionGuard"); _guard = _guardRoot.AddComponent<ServerConnectionGuard>();
                 GuardType.GetField("_bootstrap", I).SetValue(_guard, _bootstrap);
                 GuardType.GetField("_nextAttempt", I).SetValue(_guard, float.PositiveInfinity);
@@ -85,7 +229,7 @@ namespace Project.Editor
         {
             var lease = new ServerConnectionLease(); var token = new object();
             lease.Confirm(token, 10);
-            CheckThat(lease.Allows(token, true, 16.999) && !lease.Allows(token, true, 17) && !lease.Allows(token, true, 9.99), "Lease expires exactly at seven seconds and rejects a backwards clock");
+            CheckThat(lease.Allows(token, true, 24.999) && !lease.Allows(token, true, 25) && !lease.Allows(token, true, 9.99), "Lease expires exactly at fifteen seconds and rejects a backwards clock");
             CheckThat(!lease.Allows(new object(), true, 10) && !lease.Allows(token, false, 10), "Lease is bound to its connected socket identity");
             lease.Revoke(); CheckThat(!lease.Allows(token, true, 10), "Revocation discards previous confirmation");
 
@@ -95,12 +239,30 @@ namespace Project.Editor
             ExecuteEvents.ExecuteHierarchy(hit, new PointerEventData(_events) { button = PointerEventData.InputButton.Left }, ExecuteEvents.pointerClickHandler);
             CheckThat(_ownerClicks == 0 && _button.interactable, "Cover intercepts clicks without overwriting its owner's interactable flag");
             _button.interactable = false; RefreshCover(); CheckThat(!_button.interactable, "Owner busy/progression lock is preserved while offline");
+            // The fixture has no network config. Model the failed connection that makes the notice persist.
+            GuardType.GetField("_observedFailure", I).SetValue(_guard, true);
             AdaptBanner(); yield return null; Shot("connection-unavailable");
 
             var socket = Success(); SetSocket(socket); var task = Probe(); while (!task.IsCompleted) yield return null; task.GetAwaiter().GetResult();
-            CheckThat(ServerConnectionGuard.CanPlay && socket.RpcCalls == 1 && socket.LastRpcId == "duel_online_ping_and_count" && socket.LastPayload == "{}", "Real WebSocket probe grants play only after the expected ping reply");
+            CheckThat(ServerConnectionGuard.CanPlay && socket.RpcCalls == 1 && socket.LastRpcId == "duel_connection_heartbeat" && socket.LastPayload == "{}", "Real WebSocket probe grants play only after the expected ping reply");
+            var now = Time.realtimeSinceStartupAsDouble;
+            ApplyMaintenanceReceipt(_guard, ScheduledReceipt(MaintenanceClock + 900_000, MaintenanceClock + 1_200_000), now, MaintenanceClock);
+            RefreshCover(); AdaptBanner();
+            var scheduledCanvas = (Canvas)GuardType.GetField("_canvas", I).GetValue(_guard);
+            var scheduledNotice = (TMP_Text)GuardType.GetField("_message", I).GetValue(_guard);
+            CheckThat(ServerConnectionGuard.CanPlay && !_cover.GetComponent<Image>().enabled && scheduledNotice.gameObject.activeInHierarchy &&
+                scheduledNotice.text.Contains("15:00") && scheduledCanvas.sortingOrder == short.MaxValue &&
+                scheduledCanvas.GetComponent<GraphicRaycaster>() == null,
+                "The scheduled banner overlays gameplay without taking input or revoking its lease");
+            ApplyMaintenanceReceipt(_guard, OpenReceipt, now, MaintenanceClock);
+            var maintenance = GuardType.GetField("_maintenanceActive", I);
+            maintenance.SetValue(_guard, true); RefreshCover(); AdaptBanner();
+            var notice = (TMP_Text)GuardType.GetField("_message", I).GetValue(_guard);
+            CheckThat(!ServerConnectionGuard.CanPlay && Hit() == _cover.gameObject && notice.text == ServerConnectionGuard.MaintenanceMessage,
+                "Confirmed maintenance overrides a fresh lease and shows the maintenance notice");
+            maintenance.SetValue(_guard, false); RefreshCover(); AdaptBanner();
             task = Probe(); while (!task.IsCompleted) yield return null; task.GetAwaiter().GetResult();
-            CheckThat(socket.RpcCalls == 1, "Fresh half-second lease coalesces redundant probes");
+            CheckThat(socket.RpcCalls == 1, "A recently confirmed socket coalesces redundant probes");
             RefreshCover(); CheckThat(!_cover.GetComponent<Image>().enabled && !_button.interactable, "Recovery removes only the input cover and keeps the owner's busy lock");
             _button.interactable = true; RefreshCover(); hit = Hit();
             CheckThat(hit == _button.gameObject || hit.transform.IsChildOf(_button.transform), "Recovered owner button wins the real raycast");
@@ -113,10 +275,17 @@ namespace Project.Editor
             CheckThat(ServerConnectionGuard.CanPlay && replacement.RpcCalls == 1, "Replacement requires its own successful probe");
             yield return null;
 
-            var blackhole = PendingSocket(out var never); SetSocket(blackhole); var began = Time.realtimeSinceStartup; task = Probe();
+            var slow = PendingSocket(out var lateAck); SetSocket(slow); var began = Time.realtimeSinceStartup; task = Probe();
+            while (Time.realtimeSinceStartup - began < 5) yield return null;
+            CheckThat(!task.IsCompleted && slow.RpcCalls == 1 && slow.CloseCalls == 0 && !ServerConnectionGuard.CanPlay,
+                "At five seconds first login still waits on its original RPC without granting play");
+            lateAck.TrySetResult(Reply()); while (!task.IsCompleted) yield return null; task.GetAwaiter().GetResult();
+            CheckThat(ServerConnectionGuard.CanPlay && slow.RpcCalls == 1 && slow.CloseCalls == 0, "A five-second same-owner acknowledgement grants play on the original socket");
+
+            var blackhole = PendingSocket(out var never); SetSocket(blackhole); began = Time.realtimeSinceStartup; task = Probe();
             CheckThat(!ServerConnectionGuard.CanPlay, "Connected but unacknowledged blackhole never grants play");
             while (!task.IsCompleted) yield return null;
-            CheckThat(Failed(task) && Time.realtimeSinceStartup - began >= 2.8f && _bootstrap.Socket == null && blackhole.CloseCalls == 1 && !ServerConnectionGuard.CanPlay, "Three-second blackhole timeout closes the expected socket and revokes the lease");
+            CheckThat(Failed(task) && Time.realtimeSinceStartup - began >= 11.8f && _bootstrap.Socket == null && blackhole.CloseCalls == 1 && !ServerConnectionGuard.CanPlay, "Twelve-second blackhole timeout closes the expected socket and revokes the lease");
             never.TrySetResult(Reply()); RefreshCover();
             CheckThat(Hit() == _cover.gameObject && _button.interactable, "Timeout restores the cover without changing owner state");
             AdaptBanner(); yield return null; Shot("connection-lost");
@@ -220,12 +389,13 @@ namespace Project.Editor
         private static void Write() => File.WriteAllText(Path.Combine(Output, "connection-guard-validation.json"), JsonUtility.ToJson(_report, true));
         private sealed class FakeReply : global::Nakama.IApiRpc
         {
-            public string HttpKey => null; public string Id => "duel_online_ping_and_count"; public string Payload { get; }
+            public string HttpKey => null; public string Id => "duel_connection_heartbeat"; public string Payload { get; }
             public FakeReply(string payload) { Payload = payload; }
         }
         private sealed class FakeSocket : global::Nakama.ISocket {
             public bool IsConnected { get; set; } = true; public bool IsConnecting => false;
             public int RpcCalls, CloseCalls; public string LastRpcId, LastPayload; public Func<Task<global::Nakama.IApiRpc>> Reply;
+            public Func<string, Task<global::Nakama.IApiRpc>> ReplyById;
             public event System.Action<System.String> Closed { add {} remove {} }
             public event System.Action Connected { add {} remove {} }
             public event System.Action<global::Nakama.IApiChannelMessage> ReceivedChannelMessage { add {} remove {} }
@@ -273,7 +443,7 @@ namespace Project.Editor
             public System.Threading.Tasks.Task RemoveMatchmakerAsync(System.String ticket) { throw new InvalidOperationException("Unused SDK operation in offline QA: RemoveMatchmakerAsync"); }
             public System.Threading.Tasks.Task RemoveMatchmakerPartyAsync(System.String partyId, System.String ticket) { throw new InvalidOperationException("Unused SDK operation in offline QA: RemoveMatchmakerPartyAsync"); }
             public System.Threading.Tasks.Task RemovePartyMemberAsync(System.String partyId, global::Nakama.IUserPresence presence) { throw new InvalidOperationException("Unused SDK operation in offline QA: RemovePartyMemberAsync"); }
-            public System.Threading.Tasks.Task<global::Nakama.IApiRpc> RpcAsync(System.String funcId, System.String payload) { RpcCalls++; LastRpcId = funcId; LastPayload = payload; return Reply(); }
+            public System.Threading.Tasks.Task<global::Nakama.IApiRpc> RpcAsync(System.String funcId, System.String payload) { RpcCalls++; LastRpcId = funcId; LastPayload = payload; return ReplyById != null ? ReplyById(funcId) : Reply(); }
             public System.Threading.Tasks.Task<global::Nakama.IApiRpc> RpcAsync(System.String funcId, System.ArraySegment<System.Byte> payload) { throw new InvalidOperationException("Unused SDK operation in offline QA: RpcAsync"); }
             public System.Threading.Tasks.Task SendMatchStateAsync(System.String matchId, System.Int64 opCode, System.String state, System.Collections.Generic.IEnumerable<global::Nakama.IUserPresence> presences) { throw new InvalidOperationException("Unused SDK operation in offline QA: SendMatchStateAsync"); }
             public System.Threading.Tasks.Task SendMatchStateAsync(System.String matchId, System.Int64 opCode, System.ArraySegment<System.Byte> state, System.Collections.Generic.IEnumerable<global::Nakama.IUserPresence> presences) { throw new InvalidOperationException("Unused SDK operation in offline QA: SendMatchStateAsync"); }

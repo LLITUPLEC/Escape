@@ -28,7 +28,7 @@ MonoBehaviour:
   craftIngotN: 0
   craftTesseractN: 1
   craftItemId: eq_t1_epic_feet
-  craftMinutes: 300
+  craftMinutes: 600
   salePrice: 100
   icon: {fileID: 21300000, guid: 56ef1c7d012bb53e7b5e96c9e9851e2b, type: 3}
   equippable: 1

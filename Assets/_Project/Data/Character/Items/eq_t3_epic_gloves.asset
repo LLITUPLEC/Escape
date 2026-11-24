@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1fddd765c599ff49b3b5ac00ac799ab, type: 3}
+  m_Name: eq_t3_epic_gloves
+  m_EditorClassIdentifier: Assembly-CSharp::Project.Character.ItemDefinition
+  itemId: eq_t3_epic_gloves
+  displayName: "Рукавицы аметистового дозора"
+  colorDisplayName: {r: 0.5778619, g: 0.15300101, b: 0.93207544, a: 1}
+  description: "Усиленные перчатки с защитой кистей и аметистовыми вставками. Часть эпического комплекта «Аметистовый дозор»."
+  kind: 0
+  maxStack: 1
+  tier: 3
+  quality: 2
+  recipeTargetSlot: 0
+  craftRecipeId:
+  craftOre: 0
+  craftGold: 0
+  craftIngotDef:
+  craftIngotN: 0
+  craftTesseractN: 0
+  craftItemId:
+  craftMinutes: 0
+  salePrice: 100
+  icon: {fileID: 21300000, guid: a00e119538577e8ff1e31fb18cbc59b7, type: 3}
+  equippable: 1
+  slot: 3
+  modifiers: []
+  hp: 2829
+  damage: 437
+  armor: 0
+  healing: 1659
+  critChance: 0.0135

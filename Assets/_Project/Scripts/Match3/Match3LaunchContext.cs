@@ -13,6 +13,13 @@ namespace Project.Match3
         private static bool _nextPvpPro;
         /// <summary>Очередь «Спуск» (Race): rules=race, отдельная от classic/pro.</summary>
         private static bool _nextPvpRace;
+        private static string _raceCapacityAttempt;
+        internal static string TakeRaceCapacityAttempt()
+        {
+            var attempt = _raceCapacityAttempt;
+            _raceCapacityAttempt = null;
+            return attempt;
+        }
         private static string _preferredBotId;
         private static int _preferredFloor;
         private static string _preferredDifficulty;
@@ -47,7 +54,8 @@ namespace Project.Match3
         {
             var boot = Project.Nakama.NakamaBootstrap.Instance;
             if (boot == null || boot.AuthenticationGeneration != generation || !Project.Nakama.LocalAccountCacheScope.IsCurrent(owner) ||
-                !Match3RecoveryService.CanRestore(reply, owner, generation)) return false;
+                !Match3RecoveryService.CanRestore(reply, owner, generation) &&
+                !Match3RecoveryService.CanPresentArenaMeadOutcome(reply, owner, generation)) return false;
             ClearArenaJoinArm(); ClearFriendRaceJoinArm(); ClearGlobalBoss();
             var solo = reply.IsSoloBattle;
             if (solo)
@@ -65,7 +73,8 @@ namespace Project.Match3
             var boot = Project.Nakama.NakamaBootstrap.Instance;
             if (_recoveredJoin != null && (boot == null || boot.AuthenticationGeneration != _recoveredGeneration ||
                 !Project.Nakama.LocalAccountCacheScope.IsCurrent(_recoveredOwner) ||
-                !Match3RecoveryService.CanRestore(_recoveredJoin, _recoveredOwner, _recoveredGeneration))) ClearRecoveredMatch();
+                !Match3RecoveryService.CanRestore(_recoveredJoin, _recoveredOwner, _recoveredGeneration) &&
+                !Match3RecoveryService.CanPresentArenaMeadOutcome(_recoveredJoin, _recoveredOwner, _recoveredGeneration))) ClearRecoveredMatch();
             reply = _recoveredJoin;
             return reply != null;
         }
@@ -120,8 +129,9 @@ namespace Project.Match3
         }
 
         /// <summary>Очередь «Спуск» (Race). Взаимоисключает Pro.</summary>
-        public static void SetPvpRaceForNextMultiplayerMatch(bool pvpRace)
+        public static void SetPvpRaceForNextMultiplayerMatch(bool pvpRace, string capacityAttempt = null)
         {
+            _raceCapacityAttempt = pvpRace ? capacityAttempt : null;
             _nextPvpRace = pvpRace;
             if (pvpRace) _nextPvpPro = false;
         }

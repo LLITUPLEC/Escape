@@ -12,6 +12,13 @@ namespace Project.UI
         [NonSerialized] public Button.ButtonClickedEvent Submit;
     }
 
+    [Serializable]
+    public sealed class ExpeditionTournamentOffer
+    {
+        public string bet_tier, offer_terms, recipe_rarity;
+        public int entry_amount, gold, ore, champion_ingots, consolation_ingots, recipe_fallback_ingots, forecast_percent;
+    }
+
     /// <summary>Local stake preview; only the explicit confirmation invokes the existing paid-entry callback.</summary>
     public sealed class ExpeditionTournamentStakeChooser : MonoBehaviour
     {
@@ -19,14 +26,41 @@ namespace Project.UI
         {
             public string Tier, Currency;
             public int Stake, Gold, Ore, IngotPrize, Consolation, RecipeFallbackIngots;
+            public int ForecastPercent = 20;
+            public bool RecipeReward;
             public string StakeLabel => Number(Stake) + " " + Currency;
-            public string PrizeLabel => IngotPrize > 0 ? Number(Gold) + " золота · " + Number(Ore) + " руды\n" + Number(IngotPrize) + " слитков + рецепт*"
-                : Gold > 0 && Ore > 0 ? Number(Gold) + " золота\n" + Number(Ore) + " руды"
-                : Gold > 0 ? Number(Gold) + " золота" : Number(Ore) + " руды";
-            public string DifferenceLabel => Currency == "золота" ? "Базовая разница: +" + Number(Gold - Stake) + " золота"
-                : Currency == "руды" ? "Базовая разница: +" + Number(Ore - Stake) + " руды"
-                : Consolation > 0 ? "За завершённый проигрыш: " + Consolation + " слитка того же цвета"
-                : "Взнос в слитках, приз — в золоте и руде";
+            public string PrizeLabel
+            {
+                get
+                {
+                    var currencies = new List<string>(2);
+                    if (Gold > 0) currencies.Add(Number(Gold) + " золота");
+                    if (Ore > 0) currencies.Add(Number(Ore) + " руды");
+                    var lines = new List<string>(3);
+                    if (RecipeReward || IngotPrize > 0)
+                    {
+                        if (currencies.Count > 0) lines.Add(string.Join(" · ", currencies));
+                        var ingots = IngotPrize > 0 ? "Слитки × " + Number(IngotPrize) : "";
+                        lines.Add(RecipeReward ? (ingots.Length > 0 ? ingots + " + рецепт*" : "Рецепт*") : ingots);
+                    }
+                    else
+                    {
+                        lines.AddRange(currencies);
+                    }
+                    return lines.Count > 0 ? string.Join("\n", lines) : "Без базовой награды";
+                }
+            }
+
+            public string DifferenceLabel => Currency == "золота" ? Difference(Gold)
+                : Currency == "руды" ? Difference(Ore)
+                : Consolation > 0 ? "За завершённый проигрыш: слитки × " + Number(Consolation)
+                : "За проигрыш награда не предусмотрена";
+
+            private string Difference(int reward)
+            {
+                var amount = reward - Stake;
+                return "Базовая разница: " + (amount > 0 ? "+" : "") + Number(amount) + " " + Currency;
+            }
         }
 
         private sealed class Row
@@ -40,6 +74,7 @@ namespace Project.UI
         private RectTransform _panel;
         private Button _confirm;
         private TMP_Text _confirmLabel;
+        private TMP_Text _rulesLabel;
         private readonly List<Row> _rows = new List<Row>();
         private Row _selected;
         private bool _submitted;
@@ -71,17 +106,19 @@ namespace Project.UI
             var index = tier == "green" ? 0 : tier == "blue" ? 1 : 2;
             return new Choice { Tier = tier, Currency = currency, Stake = rulesVersion <= 1 ? 50 : new[]{10,15,20}[index],
                 Gold = reward, Ore = reward, IngotPrize = rulesVersion <= 1 ? 0 : new[]{20,30,40}[index],
-                Consolation = rulesVersion <= 1 ? 0 : new[]{2,3,4}[index], RecipeFallbackIngots = rulesVersion <= 1 ? 0 : new[]{10,15,20}[index] };
+                Consolation = rulesVersion <= 1 ? 0 : new[]{2,3,4}[index], RecipeFallbackIngots = rulesVersion <= 1 ? 0 : new[]{10,15,20}[index],
+                RecipeReward = rulesVersion > 1 };
         }
 
-        public static void Apply(Transform root, TMP_Text title, Transform close, string kind, int rulesVersion = 2)
+        public static void Apply(Transform root, TMP_Text title, Transform close, string kind, int rulesVersion = 2,
+            IReadOnlyList<ExpeditionTournamentOffer> offers = null)
         {
             if (root == null) return;
             var view = ExpeditionUi.Ensure<ExpeditionTournamentStakeChooser>(root.gameObject);
-            view.Configure(title, close, kind, rulesVersion);
+            view.Configure(title, close, kind, rulesVersion, offers);
         }
 
-        private void Configure(TMP_Text title, Transform close, string kind, int rulesVersion)
+        private void Configure(TMP_Text title, Transform close, string kind, int rulesVersion, IReadOnlyList<ExpeditionTournamentOffer> offers)
         {
             RulesVersion = Math.Max(1, rulesVersion);
             Kind = kind == "ore" || kind == "gold" ? kind : "smith";
@@ -128,6 +165,20 @@ namespace Project.UI
                 var tier = row.name.Substring(row.name.LastIndexOf('_') + 1);
                 var choice = Describe(Kind, tier, RulesVersion);
                 if (choice == null) continue;
+                if (offers != null)
+                    foreach (var offer in offers)
+                        if (offer != null && offer.bet_tier == tier)
+                        {
+                            choice.Stake = offer.entry_amount;
+                            choice.Gold = offer.gold;
+                            choice.Ore = offer.ore;
+                            choice.IngotPrize = offer.champion_ingots;
+                            choice.Consolation = offer.consolation_ingots;
+                            choice.RecipeFallbackIngots = offer.recipe_fallback_ingots;
+                            choice.RecipeReward = !string.IsNullOrEmpty(offer.recipe_rarity);
+                            choice.ForecastPercent = offer.forecast_percent;
+                            break;
+                        }
                 var action = ExpeditionUi.Ensure<ExpeditionTournamentEntryAction>(button.gameObject);
                 if (action.Submit == null) action.Submit = button.onClick;
                 _rows.Add(new Row { Choice = choice, Button = button, Submit = action.Submit });
@@ -163,10 +214,12 @@ namespace Project.UI
                 if (mark == null) mark = ExpeditionUi.Fill(target, "SelectedStakeMark", .008f, .16f, .018f, .84f, ExpeditionTheme.Amber);
                 mark.raycastTarget = false; mark.gameObject.SetActive(false); row.Mark = mark.gameObject;
             }
-            Label(_panel, "StakeRules", crafting
-                ? "*Рецепт того же цвета, с побеждённого открытого этажа.\nНет доступного нового рецепта — ещё 10/15/20 слитков.\nПрогнозы бесплатны: ±20% только к золоту и руде.\nДо старта — полный возврат. После старта взнос не возвращается.\nЗа завершённый проигрыш награда разовая.\nПри заполненном инвентаре предметы ожидают места."
-                : "До старта можно выйти из очереди с полным возвратом взноса.\nПосле старта взнос не возвращается. Приз — только чемпиону.\nПрогнозы бесплатны: верный +20%, неверный −20% к призу.",
+            _rulesLabel = Label(_panel, "StakeRules", "",
                 crafting ? 21 : 22, .055f, .175f, .945f, crafting ? .395f : .285f, ExpeditionTheme.Muted);
+            int? uniformForecast = _rows.Count > 0 ? (int?)_rows[0].Choice.ForecastPercent : null;
+            foreach (var row in _rows)
+                if (row.Choice.ForecastPercent != uniformForecast) uniformForecast = null;
+            ShowRules(crafting, uniformForecast, null);
             if (_confirm == null)
             {
                 _confirm = ExpeditionUi.Button(_panel, "ConfirmTournamentEntry", "Выберите взнос выше", .055f, .09f, .945f, .165f, Confirm, true, 31);
@@ -195,8 +248,23 @@ namespace Project.UI
             foreach (var candidate in _rows) candidate.Mark.SetActive(candidate == row);
             _confirm.interactable = true;
             _confirmLabel.text = "Внести " + row.Choice.StakeLabel + " и войти";
+            ShowRules(Kind == "smith" && RulesVersion >= 2, row.Choice.ForecastPercent, row.Choice.RecipeFallbackIngots);
             _confirmLabel.enableAutoSizing = true;
             _confirmLabel.fontSizeMin = 25; _confirmLabel.fontSizeMax = 31;
+        }
+
+        private void ShowRules(bool crafting, int? forecast, int? fallback)
+        {
+            var forecasts = forecast.HasValue
+                ? forecast.Value > 0 ? $"Прогнозы бесплатны: ±{forecast.Value}% к золоту и руде." : "Прогнозы бесплатны и не меняют базовый приз."
+                : "Прогнозы бесплатны. Процент зависит от выбранного взноса.";
+            var recipes = fallback.HasValue
+                ? fallback.Value > 0 ? $"Если нового рецепта нет, доплата слитками × {fallback.Value}.\n" : ""
+                : "Если нового рецепта нет, доплата зависит от выбранного взноса.\n";
+            _rulesLabel.text = crafting
+                ? "*Рецепт того же цвета, с побеждённого открытого этажа.\n" + recipes + forecasts
+                    + "\nДо старта — полный возврат. После старта взнос не возвращается.\nПри заполненном инвентаре предметы ожидают места."
+                : "До старта можно выйти из очереди с полным возвратом взноса.\nПосле старта взнос не возвращается. Приз — только чемпиону.\n" + forecasts;
         }
 
         private void Confirm()

@@ -28,7 +28,7 @@ MonoBehaviour:
   craftIngotN: 180
   craftTesseractN: 0
   craftItemId: 
-  craftMinutes: 60
+  craftMinutes: 210
   salePrice: 100
   icon: {fileID: 21300000, guid: 9069d34f16f51ff49a042ea4a0097b55, type: 3}
   equippable: 1

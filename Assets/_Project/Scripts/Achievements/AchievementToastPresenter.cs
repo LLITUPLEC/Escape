@@ -11,8 +11,6 @@ namespace Project.Achievements
         [SerializeField] private RectTransform panelRect;
         [SerializeField] private TMP_Text titleTmp;
         [SerializeField] private TMP_Text rewardTmp;
-        [SerializeField] private float showSeconds = 4f;
-        [SerializeField] private float slidePixels = 120f;
 
         private void Awake() => HideLegacyPanel();
         private void OnEnable()

@@ -1,0 +1,66 @@
+{
+  "version": "0.3.31",
+  "versionCode": 33,
+  "state": "published_and_verified",
+  "verifiedUtc": "2026-11-16T21:10:38.8413449+00:00",
+  "url": "https://prokrust-play.ru/escape/",
+  "apkUrl": "https://prokrust-play.ru/escape/downloads/Escape-0.3.31-b0b070c085eb.apk",
+  "apkSha256": "b0b070c085eb5636ce5fbee53d0905960f2d12d93095f6bbc0c4c54e76baa946",
+  "apkBytes": 135151955,
+  "previousSignerPreserved": true,
+  "physicalDeviceTested": false,
+  "connectedAndroidDevices": 0,
+  "sourceFiles": 2305,
+  "sourceManifestSha256": "6cfded3e27b465cb33787c27961641905ead3df94d483e96c805bc89a6c5a158",
+  "wholeProjectParityFiles": 2302,
+  "deploymentScope": [
+    "Escape Nakama runtime",
+    "Android APK",
+    "Escape download page"
+  ],
+  "runtimeSha256": "3b1b26358126aebe2b5556b8672e11710270c65d5564ec7113a54835642e3f2b",
+  "meadBonusPercent": 30,
+  "isolatedServerChecks": 155.0,
+  "checks": {
+    "retainedAudioClipsCompared": 32,
+    "distinctRelicTierSprites": 12,
+    "nativeClientUiVerified": true,
+    "resolvedCs0414Fields": {
+      "showSeconds": 0,
+      "slidePixels": 0,
+      "keepOnlineHeartbeat": 0
+    },
+    "nativeSymbolsPassed": true,
+    "cloneLibraryRemoved": true,
+    "publicFiles": 32,
+    "previousPublicApkFull": true
+  },
+  "retainedVersions": [
+    "0.3.31",
+    "0.3.30"
+  ],
+  "verifiedDailyVpsBackups": 2,
+  "retiredDuplicateArtifacts": [
+    {
+      "path": ".cache/release-work/0.3.29/editor/Builds/0.3.29/Escape-Expedition-0.3.29-20261115-200328.apk",
+      "bytes": 134042747,
+      "sha256": "485fd5cfc42d61aa970ec2a54884472663d0fc731eb7fd51727516b7a3b7d46d"
+    },
+    {
+      "path": ".cache/release-work/publication/escape0329-eba06916b7694d96b3cd785701428363.tar.gz",
+      "bytes": 134829734,
+      "sha256": "3a0c13108d88a815fb1854ac0895893ddc5b054f78cdf336fed5153fe162ff8a"
+    }
+  ],
+  "supersededUnpublishedDraft": {
+    "removedBytes": 962482395,
+    "reportsPreserved": [
+      "source-snapshot.json",
+      "source-parity-before-build.json",
+      "FirstCandidate.buildreport",
+      "unity-android-build.log",
+      "resync.json",
+      "build-status.json"
+    ]
+  }
+}

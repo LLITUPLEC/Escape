@@ -9,10 +9,13 @@ end
 local FakeOnline = runtime_lua_require("modules.duel_fake_online", "duel_fake_online")
 local CFG = runtime_lua_require("modules.duel_match3_config", "duel_match3_config")
 local Smith = runtime_lua_require("modules.arena_smith_rewards", "arena_smith_rewards")
+local Settings = runtime_lua_require("modules.duel_server_settings", "duel_server_settings")
+local ConsumableEffects = runtime_lua_require("modules.duel_consumable_effects", "duel_consumable_effects")
 local Inventory = runtime_lua_require("modules.duel_match3_inventory", "duel_match3_inventory")
 local Guidance = runtime_lua_require("modules.duel_player_guidance", "duel_player_guidance")
 local PublicAppearance = runtime_lua_require("modules.duel_public_appearance", "duel_public_appearance")
 local ResourceMedals = runtime_lua_require("modules.duel_resource_medals", "duel_resource_medals")
+local Lifecycle = runtime_lua_require("modules.duel_match3_lifecycle", "duel_match3_lifecycle")
 
 --- Турнир арены (отдельный chunk — не упирается в лимит локалей duel_match3.lua).
 return function(deps)
@@ -27,25 +30,16 @@ return function(deps)
   local inventory_try_add = deps.inventory_try_add
 
 local ARENA_QUEUE_MAX = 8
-local ARENA_COUNTDOWN_SEC = 20
+local ARENA_BET_BASE_PCT = 20
 local LEGACY_SMITH_ENTRY = 50
+local AURA_AFFIX_POOL = { "overload", "frozen", "scree", "bare_current", "mana_vampire" }
 
 -- Турнир руды / золота: несколько ставок (очередь лочится на выбран bet_tier, как у кузнеца).
 -- Ключ "fixed" — legacy-совместимость со старым клиентом (мапится на базовую ставку).
-local ARENA_ORE_TIERS = {
-  ["500"] = { bet = 500, prize = 2500 },
-  ["fixed"] = { bet = 500, prize = 2500 },
-  ["2000"] = { bet = 2000, prize = 10000 },
-}
-local ARENA_GOLD_TIERS = {
-  ["600"] = { bet = 600, prize = 3000 },
-  ["fixed"] = { bet = 600, prize = 3000 },
-  ["2400"] = { bet = 2400, prize = 12000 },
-}
-
 local ARENA_KIND_SMITH = "smith" -- match3Arena (слитки)
 local ARENA_KIND_ORE = "ore"     -- match3Arena_Ore
 local ARENA_KIND_GOLD = "gold"   -- match3Arena_Gold
+local ARENA_TIERS = { ore = {"500", "2000"}, gold = {"600", "2400"}, smith = {"green", "blue", "purple"} }
 
 local function normalize_kind(k)
   local s = string.lower(tostring(k or ""))
@@ -56,36 +50,7 @@ end
 
 local function normalize_resource_bet_tier(kind, bet)
   local b = string.lower(tostring(bet or ""))
-  if kind == ARENA_KIND_ORE then
-    if ARENA_ORE_TIERS[b] == nil then
-      return "500"
-    end
-    if b == "fixed" then
-      return "500"
-    end
-    return b
-  end
-  if kind == ARENA_KIND_GOLD then
-    if ARENA_GOLD_TIERS[b] == nil then
-      return "600"
-    end
-    if b == "fixed" then
-      return "600"
-    end
-    return b
-  end
-  return b
-end
-
-local function resource_tier_cfg(kind, bet_tier)
-  local tier = normalize_resource_bet_tier(kind, bet_tier)
-  if kind == ARENA_KIND_ORE then
-    return ARENA_ORE_TIERS[tier] or ARENA_ORE_TIERS["500"], tier
-  end
-  if kind == ARENA_KIND_GOLD then
-    return ARENA_GOLD_TIERS[tier] or ARENA_GOLD_TIERS["600"], tier
-  end
-  return nil, tier
+  return b == ARENA_TIERS[kind][2] and b or ARENA_TIERS[kind][1]
 end
 
 local function arena_shuffle_inplace(arr)
@@ -106,9 +71,9 @@ local function arena_collect_used_displays(entries)
 end
 
 --- Имя бота из текущего eligible-каталога (всегда-ники + «онлайн» из пула).
-local function arena_pick_bot_display(used)
+local function arena_pick_bot_display(used, settings)
   used = used or {}
-  local catalog = FakeOnline.arena_eligible_bot_names(os.time())
+  local catalog = FakeOnline.arena_eligible_bot_names(os.time(), settings)
   local free = {}
   for i = 1, #catalog do
     local n = catalog[i]
@@ -165,17 +130,6 @@ local function arena_bet_to_ingot_def(bet)
   return "ingot_green"
 end
 
-local function arena_final_prize_ore_gold(bet)
-  local b = string.lower(tostring(bet or ""))
-  if b == "blue" then
-    return 600, 600
-  end
-  if b == "purple" then
-    return 1200, 1200
-  end
-  return 300, 300
-end
-
 local function arena_make_bot_uid()
   -- Must match duel_match3 bot_user_id format (zz-bot- prefix) so that:
   -- - winner_uid matches tournament participant uid
@@ -183,33 +137,62 @@ local function arena_make_bot_uid()
   return make_bot_user_id("arena_" .. nk.uuid_v4())
 end
 
-local function final_prize_for_kind_and_bet(kind, bet_tier)
+local function final_prize_for_kind_and_bet(kind, bet_tier, rules)
   local k = normalize_kind(kind)
-  if k == ARENA_KIND_ORE or k == ARENA_KIND_GOLD then
-    local cfg = resource_tier_cfg(k, bet_tier)
-    local prize = cfg ~= nil and (tonumber(cfg.prize) or 0) or 0
-    if k == ARENA_KIND_ORE then
-      return 0, prize
-    end
-    return prize, 0
-  end
-  local ore_g, gold_g = arena_final_prize_ore_gold(bet_tier)
-  return tonumber(gold_g) or 0, tonumber(ore_g) or 0
+  bet_tier = string.lower(tostring(bet_tier or ""))
+  local bet = k ~= ARENA_KIND_SMITH and normalize_resource_bet_tier(k, bet_tier)
+    or ((bet_tier == "blue" or bet_tier == "purple") and bet_tier or "green")
+  rules = rules or Settings.arena_profile(nil, k, bet)
+  return rules.gold, rules.ore
 end
 
---- Множитель финальной награды по сумме угаданных/проигранных side-bet: ±0.2 за каждую.
-local function arena_bet_prize_multiplier(bet_score)
-  local mult = 1 + (tonumber(bet_score) or 0) * 0.2
-  if mult < 0 then
-    return 0
+local function arena_snapshot_bet_aura(aura, base_pct)
+  if type(aura) ~= "table" then return nil end
+  local function points(value)
+    local number = tonumber(value) or 0
+    if number ~= number then return 0 end
+    return math.floor(math.max(0, math.min(ARENA_BET_BASE_PCT, number)))
   end
-  return mult
+  local bonus = points(aura.tournament_bet_win_bonus_pct)
+  local reduction = points(aura.tournament_bet_loss_reduction_pct)
+  if bonus == 0 and reduction == 0 then return nil end
+  return { win_pct = math.min(100, base_pct + bonus), loss_pct = math.max(0, base_pct - reduction) }
 end
 
-local function arena_apply_bet_score_to_prize(kind, bet_tier, bet_score)
-  local g, o = final_prize_for_kind_and_bet(kind, bet_tier)
-  local mult = arena_bet_prize_multiplier(bet_score)
-  return math.floor((tonumber(g) or 0) * mult + 0.5), math.floor((tonumber(o) or 0) * mult + 0.5)
+local function arena_snapshot_round_affixes(aura)
+  if type(aura) ~= "table" or aura.source ~= "schedule" or aura.pvp_affix_mode ~= "random" then return nil end
+  local pool = {}
+  for i, affix in ipairs(AURA_AFFIX_POOL) do pool[i] = affix end
+  -- Draw without replacement. Persist the whole draw with the new tournament
+  -- so all pairs use the same rule even if the aura expires or a spawn is retried.
+  local result = {}
+  for _, stage in ipairs({ "qf", "sf", "final" }) do
+    result[stage] = table.remove(pool, math.random(#pool))
+  end
+  return result
+end
+
+local function arena_round_affix(tournament, stage)
+  return tournament.round_affixes and tournament.round_affixes[stage] or nil
+end
+
+local function arena_apply_bets_to_prize(kind, bet_tier, delta_pct, rules)
+  local g, o = final_prize_for_kind_and_bet(kind, bet_tier, rules)
+  local payout_pct = math.max(0, 100 + delta_pct)
+  return math.floor(g * payout_pct / 100 + 0.5), math.floor(o * payout_pct / 100 + 0.5)
+end
+
+local function champion_currency(T, uid, delta_pct)
+  local gold, ore = arena_apply_bets_to_prize(T.kind, T.bet_tier, delta_pct, T.rules)
+  if T.parts[uid] and T.parts[uid].mead == true then
+    local percent=T.parts[uid].mead_bonus_percent
+    local total_gold, total_ore = ConsumableEffects.mead_reward(gold,percent), ConsumableEffects.mead_reward(ore,percent)
+    return total_gold, total_ore, {
+      goldBefore = gold, goldBonus = total_gold - gold,
+      oreBefore = ore, oreBonus = total_ore - ore,
+    }
+  end
+  return gold, ore
 end
 
 local function arena_open_side_bet_round(T)
@@ -255,6 +238,20 @@ local function arena_ensure_side_bet_tables(T)
   if type(T.bet_losses) ~= "table" then
     T.bet_losses = {}
   end
+end
+
+local function arena_bet_prize_rules(T, uid)
+  if T == nil then return 0, ARENA_BET_BASE_PCT, ARENA_BET_BASE_PCT end
+  arena_ensure_side_bet_tables(T)
+  local aura = T.bet_aura
+  if aura ~= nil then
+    local wins = tonumber(T.bet_wins[uid]) or 0
+    local losses = tonumber(T.bet_losses[uid]) or 0
+    return wins * aura.win_pct - losses * aura.loss_pct, aura.win_pct, aura.loss_pct
+  end
+  local score = tonumber(T.bet_score[uid]) or 0
+  local base_pct = T.rules and T.rules.forecast or ARENA_BET_BASE_PCT
+  return score * base_pct, base_pct, base_pct
 end
 
 local function arena_expected_side_bets_for_finalist(bracket_size)
@@ -368,6 +365,9 @@ local SYSTEM = "00000000-0000-0000-0000-000000000000"
 local TOURNAMENTS = "arena_tournament"
 local QUEUES = "arena_queue"
 local RETRIES = 12
+local SPAWN_LEASE_SECONDS = 30
+local ABSENCE_CONFIRM_SECONDS = 5
+local REPLAY_VISIT_SECONDS = 8
 local function read_row(uid, collection, key)
   local rows = nk.storage_read({ { user_id = uid, collection = collection, key = key } })
   local row = rows and rows[1]
@@ -386,6 +386,21 @@ end
 local function conflict(err)
   return string.find(string.lower(tostring(err)), "version", 1, true) ~= nil
 end
+-- This hint carries no bets, balances or match credentials. A missed hint is
+-- harmless: clients always recover the authoritative bracket through poll.
+local function notify_bracket(T, recipients)
+  local messages = {}
+  for uid, part in pairs(T.parts) do
+    if not part.bot and (recipients == true or recipients[uid]) then
+      messages[#messages + 1] = { user_id = uid, subject = "arena_bracket_changed",
+        content = { id = T.id, revision = T.revision }, code = 10032, persistent = false }
+    end
+  end
+  if #messages > 0 then
+    local ok, err = pcall(nk.notifications_send, messages)
+    if not ok then nk.logger_warn("arena bracket notification: " .. tostring(err)) end
+  end
+end
 local function transact(collection, key, create, mutate)
   for attempt = 1, RETRIES do
     local value, version = read_row(SYSTEM, collection, key)
@@ -394,11 +409,22 @@ local function transact(collection, key, create, mutate)
       value = create()
     end
     local writes = {}
-    local changed, result = mutate(value, writes)
+    local previous_phase = value.phase
+    local changed, result, recipients = mutate(value, writes)
     if not changed then return value, result end
+    if collection == TOURNAMENTS then value.revision = (tonumber(value.revision) or 0) + 1 end
     table.insert(writes, 1, write_row(SYSTEM, collection, key, value, version))
     local ok, err = pcall(nk.storage_write, writes)
-    if ok then return value, result end
+    if ok then
+      if collection == TOURNAMENTS and (recipients or value.phase ~= previous_phase) then
+        notify_bracket(value, value.phase ~= previous_phase or recipients)
+      elseif collection == QUEUES then
+        for _, write in ipairs(writes) do
+          if write.collection == TOURNAMENTS then notify_bracket(write.value, true) end
+        end
+      end
+      return value, result
+    end
     if not conflict(err) or attempt == RETRIES then error(err) end
   end
   error("arena transaction retry limit")
@@ -462,19 +488,21 @@ local function paid_cost(source, kind, bet)
     return cost
   end
   if kind == ARENA_KIND_SMITH then return {version=1,amount=LEGACY_SMITH_ENTRY,def_id=arena_bet_to_ingot_def(bet)} end
-  return {version=1,amount=resource_tier_cfg(kind, bet).bet,resource=kind == ARENA_KIND_ORE and "ore" or "gold"}
+  return {version=1,amount=Settings.arena_profile(nil, kind, normalize_resource_bet_tier(kind, bet)).entry,resource=kind}
 end
 local function grant_smith(T, uid, champion, writes)
   if T.kind ~= ARENA_KIND_SMITH or uid_is_bot(T, uid) then return end
   local cost = paid_cost(T.parts[uid], T.kind, T.bet_tier)
   if cost.version ~= Smith.VERSION then return end
-  assert(cost.amount == Smith.tier(T.bet_tier).entry, "arena_invalid_reward_entry")
+  local rules = T.rules or Settings.arena_profile(nil, T.kind, T.bet_tier)
+  assert(cost.amount == rules.entry, "arena_invalid_reward_entry")
   T.craft_receipts = type(T.craft_receipts) == "table" and T.craft_receipts or {}
   if T.craft_receipts[uid] then return end
   assert(type(deps.get_item_defs) == "function", "arena_item_catalog_missing")
   local sheet = read_character_sheet(uid)
   local progress, progress_version = read_pve_progress(uid)
-  local receipt = Smith.grant(sheet, deps.get_item_defs(), T.bet_tier, champion, progress)
+  local receipt = Smith.grant(sheet, deps.get_item_defs(), T.bet_tier, champion, progress,
+    champion and T.parts[uid].mead == true, rules,T.parts[uid].mead_bonus_percent)
   receipt.user_id = uid
   T.craft_receipts[uid] = receipt
   writes[#writes + 1] = build_sheet_write(uid, sheet)
@@ -533,15 +561,20 @@ local function advance(T, rk, writes)
     -- including both display names, final HP/maxima and winner identities.
     -- Old rounds are immutable: pair_for_state only accepts T.phase == rk.
     T.phase, T.next_round = "countdown", next_round
-    T.countdown_until, T.next_slots = os.time() + ARENA_COUNTDOWN_SEC, nil
+    T.countdown_until, T.next_slots = os.time() + (T.rules and T.rules.countdown or 20), nil
     return
   end
   if rk ~= "final" then return end
   local winner = T.final[1].winner_uid
-  if winner and winner ~= "" and not uid_is_bot(T, winner) then
+  if winner and winner ~= "" and not uid_is_bot(T, winner) and not T.parts[winner].debit_at_start
+      and not (T.eliminated and T.eliminated[winner]) then
     local reward_sheet, reward_progress, reward_version = grant_smith(T, winner, true, writes)
-    arena_ensure_side_bet_tables(T)
-    local g, o = arena_apply_bet_score_to_prize(T.kind, T.bet_tier, T.bet_score[winner] or 0)
+    local delta_pct = arena_bet_prize_rules(T, winner)
+    local g, o, mead = champion_currency(T, winner, delta_pct)
+    local craft = T.craft_receipts and T.craft_receipts[winner]
+    if mead and craft then
+      mead.ingotsBefore, mead.ingotsBonus = craft.ingots_before_mead, craft.mead_bonus_ingots
+    end
     local progress, version = reward_progress, reward_version
     if not progress then progress, version = read_pve_progress(winner) end
     progress.gold = math.max(0, (tonumber(progress.gold) or 0) + g)
@@ -554,7 +587,7 @@ local function advance(T, rk, writes)
     if arena_finalist_bets_all(T, winner, true) then
       achievement(writes, winner, "dnn.arena_perfect_bets_win", 1)
     end
-    T.reward_receipt = { user_id = winner, gold = g, ore = o, granted_at = os.time() }
+    T.reward_receipt = { user_id = winner, gold = g, ore = o, mead = mead, granted_at = os.time() }
   end
   -- Keep a terminal receipt: no stale runtime snapshot may resurrect a final or
   -- reissue its prize. The receipt and progress update share the same commit.
@@ -574,38 +607,82 @@ local function pair_for_state(T, state)
 end
 local function mirror_commit(state)
   local am = state and state.arena_mirror
-  if not am then return end
-  transact(TOURNAMENTS, tostring(am.tournament_id or ""), nil, function(T)
+  if not am or not state.stats then return end
+  -- The room owns these two HP values. Only cache a sample after the CAS
+  -- succeeds (or finds identical stored HP); settlement writes final HP itself.
+  local previous = state.arena_published_hp
+  if previous then
+    local a, b = state.stats[previous.uid_a], state.stats[previous.uid_b]
+    if a and b and a.hp == previous.hp_a and b.hp == previous.hp_b
+      and a.max_hp == previous.max_a and b.max_hp == previous.max_b then return end
+  end
+  local _, sample = transact(TOURNAMENTS, tostring(am.tournament_id or ""), nil, function(T)
     local pr = pair_for_state(T, state)
     if not pr then return false end
-    local changed = false
-    local a = type(state.stats) == "table" and state.stats[pr.uid_a]
-    local b = type(state.stats) == "table" and state.stats[pr.uid_b]
-    if a and b then
-      pr.hp_a, pr.hp_b = math.max(0, tonumber(a.hp) or 0), math.max(0, tonumber(b.hp) or 0)
-      pr.hp_max_a, pr.hp_max_b = math.max(0, tonumber(a.max_hp) or 0), math.max(0, tonumber(b.max_hp) or 0)
-      pr.hp_known_a, pr.hp_known_b = tonumber(a.hp) ~= nil and pr.hp_max_a > 0, tonumber(b.hp) ~= nil and pr.hp_max_b > 0
-      changed = true
-    end
-    if pr.status == "spawning" and state.match_id and state.match_id ~= "" then
-      pr.status, pr.match_id = "fighting", state.match_id
-      changed = true
-    end
-    return changed
+    -- Only on_match_created can bind the pair and commit both entry fees.
+    if pr.status ~= "fighting" then return false end
+    local a, b = state.stats[pr.uid_a], state.stats[pr.uid_b]
+    if not a or not b then return false end
+    local hp_a, hp_b = math.max(0, tonumber(a.hp) or 0), math.max(0, tonumber(b.hp) or 0)
+    local max_a, max_b = math.max(0, tonumber(a.max_hp) or 0), math.max(0, tonumber(b.max_hp) or 0)
+    local known_a, known_b = tonumber(a.hp) ~= nil and max_a > 0, tonumber(b.hp) ~= nil and max_b > 0
+    local changed = pr.hp_a ~= hp_a or pr.hp_b ~= hp_b or pr.hp_max_a ~= max_a or pr.hp_max_b ~= max_b
+      or pr.hp_known_a ~= known_a or pr.hp_known_b ~= known_b
+    pr.hp_a, pr.hp_b, pr.hp_max_a, pr.hp_max_b = hp_a, hp_b, max_a, max_b
+    pr.hp_known_a, pr.hp_known_b = known_a, known_b
+    return changed, {uid_a=pr.uid_a,uid_b=pr.uid_b,hp_a=a.hp,hp_b=b.hp,max_a=a.max_hp,max_b=b.max_hp}
   end)
+  if type(sample) == "table" then state.arena_published_hp = sample end
+end
+-- Stages an entry debit in the caller's CAS transaction. A failed bind
+-- discards the entire batch, including the other player's staged debit.
+local function stage_entry_cost(uid, cost, writes)
+  if cost.def_id then
+    local sheet=read_character_sheet(uid)
+    ensure_sheet_inventory_counts(sheet)
+    if not inventory_remove_def_total(sheet,cost.def_id,cost.amount) then return false end
+    if writes then
+      writes[#writes+1]=build_sheet_write(uid,sheet)
+      sync_inventory_progress(uid,sheet,writes)
+    end
+  else
+    local progress,version=read_pve_progress(uid)
+    if (tonumber(progress[cost.resource]) or 0)<cost.amount then return false end
+    if writes then
+      progress[cost.resource]=progress[cost.resource]-cost.amount
+      writes[#writes+1]=build_progress_write(uid,progress,version)
+      achievement(writes,uid,"res."..cost.resource.."_spent",cost.amount)
+      achievement(writes,uid,"res.tournament_"..cost.resource.."_spent",cost.amount)
+    end
+  end
+  return true
 end
 local function on_match_created(state)
   local am = state and state.arena_mirror
   if not am then return end
   if not state.match_id or state.match_id == "" then error("arena match id missing at creation") end
-  local _, bound = transact(TOURNAMENTS, tostring(am.tournament_id or ""), nil, function(T)
+  local _, bound = transact(TOURNAMENTS, tostring(am.tournament_id or ""), nil, function(T,writes)
     local pr = pair_for_state(T, state)
     if not pr or not am.spawn_token then return false, false end
     if pr.status == "fighting" then return false, pr.match_id == state.match_id end
-    pr.status, pr.match_id = "fighting", state.match_id
-    return true, true
+    for _,uid in ipairs({pr.uid_a,pr.uid_b}) do
+      if T.parts[uid].debit_at_start then
+        if not stage_entry_cost(uid,paid_cost(T.parts[uid],T.kind,T.bet_tier),writes) then
+          return false,"arena_entry_funds_changed"
+        end
+        T.parts[uid].debit_at_start=nil
+      end
+    end
+    for _,side in ipairs({"a","b"}) do
+      local actor=state.stats and state.stats[pr["uid_"..side]]
+      if actor and actor.hp and actor.max_hp and actor.max_hp>0 then
+        pr["hp_"..side],pr["hp_max_"..side],pr["hp_known_"..side]=actor.hp,actor.max_hp,true
+      end
+    end
+    pr.status, pr.match_id, pr.replay_wait = "fighting", state.match_id, nil
+    return true, true, {[pr.uid_a]=true, [pr.uid_b]=true}
   end)
-  if bound ~= true then error("arena spawn claim expired or superseded") end
+  if bound ~= true then error(bound or "arena spawn claim expired or superseded") end
 end
 local function clean_registry(T, writes)
   local registry, version = read_row(SYSTEM, QUEUES, "state")
@@ -619,63 +696,143 @@ local function clean_registry(T, writes)
   end
   if changed then writes[#writes + 1] = write_row(SYSTEM, QUEUES, "state", registry, version) end
 end
+local function finish_pair(T, writes, pr, rk, state, winner_uid, without_room)
+  local loser = winner_uid == pr.uid_a and pr.uid_b or pr.uid_a
+  pr.status, pr.winner_uid, pr.match_id, pr.replay_wait = "done", winner_uid, "", nil
+  pr.finished_at,pr.finish_reason=os.time(),state.end_reason or "combat"
+  for _, side in ipairs({ "a", "b" }) do
+    local uid = pr["uid_" .. side]
+    local st = type(state.stats) == "table" and state.stats[uid] or nil
+    if st then
+      pr["hp_" .. side] = math.max(0, tonumber(st.hp) or 0)
+      pr["hp_max_" .. side] = math.max(0, tonumber(st.max_hp) or 0)
+      pr["hp_known_" .. side] = tonumber(st.hp) ~= nil and pr["hp_max_" .. side] > 0
+    end
+  end
+  T.eliminated = type(T.eliminated) == "table" and T.eliminated or {}
+  if not uid_is_bot(T, loser) then T.eliminated[loser] = true end
+  -- Two absent humans may supply a bracket placeholder winner, but neither
+  -- is eligible for a champion payout or to keep an abandoned event alive.
+  local no_shows = state.arena_no_show_users or {}
+  for uid in pairs(no_shows) do
+    if uid==pr.uid_a or uid==pr.uid_b then T.eliminated[uid]=true end
+  end
+  -- New rooms settle the title with the bracket CAS. Older room receipts
+  -- already own their title in the match effects journal.
+  local bracket_title = without_room or (state.arena_mirror and state.arena_mirror.title_counter_from_bracket)
+  if bracket_title and rk == "final" and not uid_is_bot(T, winner_uid) and not T.eliminated[winner_uid] then
+    local kind = string.lower(tostring(T.kind or "smith"))
+    achievement(writes, winner_uid, "slaughter.tournament_" .. kind .. "_final", 1)
+  end
+  -- This belongs to the final result even when the last human loses to a bot.
+  if rk == "final" and not uid_is_bot(T, loser) and not no_shows[loser] and arena_finalist_bets_all(T, loser, false) then
+    achievement(writes, loser, "dnn.arena_all_bets_lost_final_loss", 1)
+  end
+  if not T.parts[loser].debit_at_start then
+    local consolation_sheet, consolation_progress, consolation_version = grant_smith(T, loser, false, writes)
+    if consolation_sheet then sync_inventory_progress(loser, consolation_sheet, writes, consolation_progress, consolation_version) end
+  end
+  advance(T, rk, writes)
+  clean_registry(T, writes)
+  return true, nil, true
+end
 local function on_match_finished(state, winner_uid)
   local am = state and state.arena_mirror
   if not am then return end
   return transact(TOURNAMENTS, tostring(am.tournament_id or ""), nil, function(T, writes)
     local pr, rk = pair_for_state(T, state)
     if not pr or (winner_uid ~= pr.uid_a and winner_uid ~= pr.uid_b) then return false end
-    local loser = winner_uid == pr.uid_a and pr.uid_b or pr.uid_a
-    pr.status, pr.winner_uid, pr.match_id = "done", winner_uid, ""
-    pr.finished_at,pr.finish_reason=os.time(),state.end_reason or "combat"
-    for _, side in ipairs({ "a", "b" }) do
-      local uid = pr["uid_" .. side]
-      local st = type(state.stats) == "table" and state.stats[uid] or nil
-      if st then
-        pr["hp_" .. side] = math.max(0, tonumber(st.hp) or 0)
-        pr["hp_max_" .. side] = math.max(0, tonumber(st.max_hp) or 0)
-        pr["hp_known_" .. side] = tonumber(st.hp) ~= nil and pr["hp_max_" .. side] > 0
-      end
-    end
-    T.eliminated = type(T.eliminated) == "table" and T.eliminated or {}
-    if not uid_is_bot(T, loser) then T.eliminated[loser] = true end
-    -- Two absent humans may supply a bracket placeholder winner, but neither
-    -- is eligible for a champion payout or to keep an abandoned event alive.
-    local no_shows = state.arena_no_show_users or {}
-    for uid in pairs(no_shows) do
-      if uid==pr.uid_a or uid==pr.uid_b then T.eliminated[uid]=true end
-    end
-    -- This belongs to the final result even when the last human loses to a bot.
-    if rk == "final" and not uid_is_bot(T, loser) and not no_shows[loser] and arena_finalist_bets_all(T, loser, false) then
-      achievement(writes, loser, "dnn.arena_all_bets_lost_final_loss", 1)
-    end
-    local consolation_sheet, consolation_progress, consolation_version = grant_smith(T, loser, false, writes)
-    if consolation_sheet then sync_inventory_progress(loser, consolation_sheet, writes, consolation_progress, consolation_version) end
-    advance(T, rk, writes)
-    clean_registry(T, writes)
-    return true
+    return finish_pair(T, writes, pr, rk, state, winner_uid)
   end)
 end
 
-local function spawn_pair(tid, rk, index)
+-- A bracket can outlive its Nakama match. Only a participant visiting this very
+-- pair can arm a replay. Cold account discovery, another pair and old callbacks
+-- cannot start an admission timer. All decisions are retried on the bracket CAS.
+local function prepare_replay(T, writes, pr, rk, visitor)
+  local side = pr.uid_a == visitor and "a" or pr.uid_b == visitor and "b" or nil
+  if not side or T.eliminated[visitor] or uid_is_bot(T, visitor) then return false, false end
+  local now, wait = os.time(), pr.replay_wait
+  if pr.status == "fighting" then
+    local ok, live, err = pcall(nk.match_get, pr.match_id)
+    if not ok or err ~= nil then return false, false end
+    if live ~= nil then
+      pr.replay_wait = nil
+      return wait ~= nil, false
+    end
+  end
+  local changed = false
+  if not wait or (pr.status == "fighting" and wait.old_id ~= pr.match_id) then
+    wait = { old_id = pr.match_id, since = now }
+    pr.replay_wait, changed = wait, true
+  end
+  -- Updating each visitor at half the lease avoids writing every polling tick.
+  if not wait[side] or now - wait[side] >= REPLAY_VISIT_SECONDS / 2 then
+    wait[side], changed = now, true
+  end
+  if now < wait.since + ABSENCE_CONFIRM_SECONDS or
+     (pr.status == "fighting" and now < (tonumber(pr.spawn_started_at) or 0) + SPAWN_LEASE_SECONDS) then
+    return changed, false
+  end
+  -- The terminal mailbox is server owned and keyed by the original match ID.
+  -- A confirmed winner settles the same atomic bracket/award transaction as combat.
+  local receipt
+  for _, seat in ipairs({"a", "b"}) do
+    local uid = pr["uid_" .. seat]
+    if not uid_is_bot(T, uid) then
+      local saved = Lifecycle.lookup(uid, wait.old_id, true)
+      if saved then
+        if receipt and (receipt.winner_user_id ~= saved.winner_user_id or receipt.match_cancelled ~= saved.match_cancelled) then
+          error("arena conflicting terminal receipts for " .. wait.old_id)
+        end
+        receipt = saved
+      end
+    end
+  end
+  if receipt and not receipt.match_cancelled then
+    local winner = receipt.winner_user_id
+    if winner ~= pr.uid_a and winner ~= pr.uid_b then error("arena missing terminal winner for " .. wait.old_id) end
+    return finish_pair(T, writes, pr, rk, {end_reason=receipt.end_reason, arena_mirror=receipt.arena_settlement,
+      arena_no_show_users=receipt.arena_settlement and receipt.arena_settlement.no_show_users}, winner), false
+  end
+  for _, seat in ipairs({"a", "b"}) do
+    if not uid_is_bot(T, pr["uid_" .. seat]) and now - (wait[seat] or -math.huge) > REPLAY_VISIT_SECONDS then
+      return changed, false
+    end
+  end
+  return true, true
+end
+
+local function spawn_pair(tid, rk, index, visitor)
   local token = nk.uuid_v4()
   local claimed, won_claim = transact(TOURNAMENTS, tid, nil, function(T, writes)
     local pr = T.phase == rk and T[rk] and T[rk][index]
-    if not pr or pr.status ~= "pending" then return false end
+    if not pr or (pr.status ~= "pending" and pr.status ~= "fighting") then return false end
+    if pr.status == "fighting" or pr.replay_wait then
+      local changed, ready = prepare_replay(T, writes, pr, rk, visitor)
+      if not ready then return changed end
+    end
+    if T.eliminated and (T.eliminated[pr.uid_a] or T.eliminated[pr.uid_b]) then
+      local winner=T.eliminated[pr.uid_a] and pr.uid_b or pr.uid_a
+      return finish_pair(T,writes,pr,rk,{end_reason="withdrawal",arena_no_show_users=T.eliminated},winner,true)
+    end
     if pr.bot_a and pr.bot_b then
       pr.winner_uid = math.random() < 0.5 and pr.uid_a or pr.uid_b
       pr.status = "done"
       advance(T, rk, writes)
       return true
     end
-    pr.status, pr.spawn_token, pr.spawn_started_at = "spawning", token, os.time()
+    if deps.capacity and not deps.capacity.before(pr.bot_a and pr.uid_b or pr.uid_a,"arena") then return false end
+    pr.status, pr.spawn_token, pr.spawn_started_at, pr.match_id = "spawning", token, os.time(), ""
+    pr.hp_known_a, pr.hp_known_b = false, false
     return true, true
   end)
-  if not claimed or won_claim ~= true then return end
+  if not claimed or won_claim ~= true then return claimed end
   local pr = claimed[rk][index]
   local params = { arena_mirror = { tournament_id = tid, round = rk, slot_index = index,
-    bet_tier = claimed.bet_tier, kind = claimed.kind, spawn_token = token,
+    bet_tier = claimed.bet_tier, kind = claimed.kind, spawn_token = token, title_counter_from_bracket = true,
     uid_a = pr.uid_a, uid_b = pr.uid_b, display_a = pr.display_a, display_b = pr.display_b } }
+  params.pvp_aura_affix = arena_round_affix(claimed, rk)
   if pr.bot_a or pr.bot_b then
     local human = pr.bot_a and pr.uid_b or pr.uid_a
     local bot_display = pr.bot_a and pr.display_a or pr.display_b
@@ -685,27 +842,41 @@ local function spawn_pair(tid, rk, index)
     params.owner_level, params.owner_session_epoch = 1, guard_read_metadata_epoch(human)
     params.arena_pvp_style = true
     params.arena_human_like_bot = FakeOnline.is_online_pool_name(bot_display)
+    params.arena_mirror.bot_hidden_rows = claimed.rules and claimed.rules.bot_rows[rk]
     params.pve_run = { floor = 1, difficulty = "easy", affix = "", stat_mul = 1,
       reward_mul = 0, arena_suppress_all = true }
   else
     params.mode, params.invited = "pvp", { { user_id = pr.uid_a }, { user_id = pr.uid_b } }
   end
-  local ok, mid = pcall(try_match_create, params)
+  local ok, mid, reason = pcall(try_match_create, params)
   if not ok then mid = nil end
-  transact(TOURNAMENTS, tid, nil, function(T)
+  return transact(TOURNAMENTS, tid, nil, function(T,writes)
     local current = T.phase == rk and T[rk] and T[rk][index]
     if not current or current.status ~= "spawning" or current.spawn_token ~= token then return false end
     if mid and mid ~= "" then
-      current.status, current.match_id = "fighting", mid
+      current.status, current.match_id, current.replay_wait = "fighting", mid, nil
+      return true, nil, {[current.uid_a]=true, [current.uid_b]=true}
     else
       -- A failed creation has no fight/result and can be retried by a later poll.
       current.status, current.spawn_token, current.spawn_started_at = "pending", nil, nil
-      nk.logger_error("arena match_create failed tid=" .. tid .. " slot=" .. index)
+      if reason~="capacity_queued" then
+        -- A participant may spend the quote while waiting for a room. Treat
+        -- a real shortfall as withdrawal. The opponent isn't billed for a bye.
+        local withdrawn={}
+        for _,uid in ipairs({current.uid_a,current.uid_b}) do
+          if T.parts[uid].debit_at_start and not stage_entry_cost(uid,paid_cost(T.parts[uid],T.kind,T.bet_tier)) then withdrawn[uid]=true end
+        end
+        if next(withdrawn) then
+          local winner=withdrawn[current.uid_a] and current.uid_b or current.uid_a
+          return finish_pair(T,writes,current,rk,{end_reason="entry_unavailable",arena_no_show_users=withdrawn},winner,true)
+        end
+        nk.logger_error("arena match_create failed tid=" .. tid .. " slot=" .. index)
+      end
     end
     return true
   end)
 end
-local function tick_tournament(tid)
+local function tick_tournament(tid, visitor)
   local T = transact(TOURNAMENTS, tid, nil, function(value, writes)
     if value.phase == "done" then return false end
     if active_humans(value) == 0 then
@@ -721,7 +892,7 @@ local function tick_tournament(tid)
       -- pass on_match_created with its token and will be rejected after reset.
       local changed = false
       for _, pr in ipairs(value[value.phase] or {}) do
-        if pr.status == "spawning" and (tonumber(pr.spawn_started_at) or 0) + 30 <= os.time() then
+        if pr.status == "spawning" and (tonumber(pr.spawn_started_at) or 0) + SPAWN_LEASE_SECONDS <= os.time() then
           pr.status, pr.spawn_token, pr.spawn_started_at = "pending", nil, nil
           changed = true
         end
@@ -736,8 +907,22 @@ local function tick_tournament(tid)
   if not T or T.phase == "done" then return T end
   local rk = T.phase
   if rk ~= "qf" and rk ~= "sf" and rk ~= "final" then return T end
-  for i = 1, #(T[rk] or {}) do spawn_pair(tid, rk, i) end
-  return load_tournament(tid)
+  for i = 1, #(T[rk] or {}) do
+    if T.phase ~= rk then break end
+    local pr = T[rk][i]
+    local needs_claim = pr.status == "pending"
+    if pr.status == "fighting" and (pr.uid_a == visitor or pr.uid_b == visitor) then
+      -- Ordinary healthy visits require only the initial bracket read. A
+      -- suspected loss is checked again under CAS before recovery is armed.
+      needs_claim = pr.replay_wait ~= nil
+      if not needs_claim then
+        local ok, live, err = pcall(nk.match_get, pr.match_id)
+        needs_claim = ok and live == nil and err == nil
+      end
+    end
+    if needs_claim then T = spawn_pair(tid, rk, i, visitor) or T end
+  end
+  return T
 end
 
 local function empty_registry() return { queues = {}, users = {} } end
@@ -751,9 +936,16 @@ local function get_queue(registry, kind, bet, version)
   registry.queues = type(registry.queues) == "table" and registry.queues or {}
   registry.users = type(registry.users) == "table" and registry.users or {}
   local key = queue_key(kind, bet, version)
-  registry.queues[key] = registry.queues[key] or { entries = {}, next_bot_at = 0, kind = kind, bet = bet,
-    rules_version = kind == ARENA_KIND_SMITH and (version or Smith.VERSION) or 1 }
-  return registry.queues[key]
+  local queue = registry.queues[key] or { entries = {}, next_bot_at = 0, kind = kind, bet = bet }
+  queue.rules_version = kind == ARENA_KIND_SMITH and (version or Smith.VERSION) or 1
+  registry.queues[key] = queue
+  return queue
+end
+local function queue_profile(q, values)
+  if q.rules then return q.rules end
+  -- A queue paid before live settings existed continues with its original terms.
+  if #q.entries > 0 then values = nil end
+  return Settings.arena_profile(values, q.kind, q.bet, q.rules_version == 1)
 end
 local function tidy_user(registry, uid)
   registry.users = type(registry.users) == "table" and registry.users or {}
@@ -767,8 +959,8 @@ local function tidy_user(registry, uid)
   end
   return registry.users[uid]
 end
-local function user_tournament(uid)
-  local registry = read_registry()
+local function user_tournament(uid, registry)
+  registry = registry or read_registry()
   local ref = registry.users and registry.users[uid]
   if ref and ref.tid then return ref.tid, ref.kind end
   -- Compatibility for tournaments created before shared queues were deployed.
@@ -776,40 +968,80 @@ local function user_tournament(uid)
   if legacy and legacy.tid and legacy.tid ~= "" then return legacy.tid, normalize_kind(legacy.kind) end
   return nil
 end
-local function make_tournament(kind, bet, entries, cooldowns)
+local function active_mead(uid)
+  local tid = user_tournament(uid)
+  local T = tid and load_tournament(tid)
+  return T and T.phase ~= "done" and not (T.eliminated and T.eliminated[uid])
+    and T.parts[uid] and T.parts[uid].mead == true
+end
+local function make_tournament(kind, bet, entries, cooldowns, rules)
   arena_dedupe_bot_displays(entries, cooldowns)
   arena_shuffle_inplace(entries)
-  local T = { id = nk.uuid_v4(), kind = kind, bet_tier = bet, bracket_size = #entries,
-    phase = "countdown", countdown_until = os.time() + ARENA_COUNTDOWN_SEC, created_at = os.time(),
+  local now = os.time()
+  local T = { id = nk.uuid_v4(), revision = 1, kind = kind, bet_tier = bet, bracket_size = #entries,
+    phase = "countdown", countdown_until = now + rules.countdown, created_at = now, rules = rules,
     parts = {}, qf = {}, sf = {}, final = {}, eliminated = {}, side_bets = {},
     bet_score = {}, bet_wins = {}, bet_losses = {}, bet_counted = {}, bets_resolved = {} }
+  local aura = deps.get_active_aura and deps.get_active_aura(now)
+  T.bet_aura = arena_snapshot_bet_aura(aura, rules.forecast)
+  T.round_affixes = arena_snapshot_round_affixes(aura)
   T.rules_version = 1
   local slots = {}
   for _, p in ipairs(entries) do
     local appearance = not p.bot and PublicAppearance.resolve(p.uid) or nil
     p.avatar_id = appearance and appearance.avatar_id or ""
-    T.parts[p.uid] = { display = p.display, bot = p.bot == true, avatar_id = p.avatar_id, entry_cost = not p.bot and paid_cost(p, kind, bet) or nil }
+    T.parts[p.uid] = { display = p.display, bot = p.bot == true, avatar_id = p.avatar_id,
+      entry_cost = not p.bot and paid_cost(p, kind, bet) or nil,debit_at_start=p.debit_at_start }
     if not p.bot then T.rules_version = T.parts[p.uid].entry_cost.version end
     slots[#slots + 1] = p
   end
   T.qf = arena_build_round_from_slots(slots)
   return T
 end
-local function pop_full(registry, q, writes)
+local function pop_full(registry, q, writes, joining_uid, joining_sheet)
   if #q.entries < ARENA_QUEUE_MAX then return end
+  local rules = queue_profile(q)
+  -- New participants pay when their own first real match binds. Remove
+  -- unaffordable quotes before the bracket forms, without mutating a wallet.
+  local invalid={}
+  for i=1,ARENA_QUEUE_MAX do
+    local entry=q.entries[i]
+    if entry.debit_at_start and not stage_entry_cost(entry.uid,paid_cost(entry,q.kind,q.bet)) then invalid[entry.uid]=true end
+  end
+  if next(invalid) then
+    for i=#q.entries,1,-1 do
+      local uid=q.entries[i].uid
+      if invalid[uid] then table.remove(q.entries,i);registry.users[uid]=nil end
+    end
+    return
+  end
   local entries = {}
   for _ = 1, ARENA_QUEUE_MAX do entries[#entries + 1] = table.remove(q.entries, 1) end
   registry.bot_cooldowns = type(registry.bot_cooldowns) == "table" and registry.bot_cooldowns or {}
   for name, at in pairs(registry.bot_cooldowns) do
     if (tonumber(at) or 0) + 7200 < os.time() then registry.bot_cooldowns[name] = nil end
   end
-  local T = make_tournament(q.kind, q.bet, entries, registry.bot_cooldowns)
+  local T = make_tournament(q.kind, q.bet, entries, registry.bot_cooldowns, rules)
   writes[#writes + 1] = write_row(SYSTEM, TOURNAMENTS, T.id, T, "*")
   q.next_bot_at = 0
+  if #q.entries == 0 then q.rules = nil end
   for _, p in ipairs(entries) do
     if p.bot then
       if FakeOnline.is_online_pool_name(p.display) then registry.bot_cooldowns[p.display] = os.time() end
     else
+      -- A paid queue is not a tournament. Claim the one-use mead together
+      -- with the bracket and queue update in the same storage transaction.
+      local sheet = (p.uid == joining_uid and joining_sheet) or read_character_sheet(p.uid)
+      local has_mead,mead_bonus_percent=ConsumableEffects.claim_mead(sheet)
+      if has_mead then
+        T.parts[p.uid].mead = true
+        T.parts[p.uid].mead_bonus_percent=mead_bonus_percent
+      end
+      -- Even an empty claim needs this version check so an activation racing
+      -- bracket creation belongs to exactly one tournament.
+      if not (p.uid == joining_uid and joining_sheet) then
+        writes[#writes + 1] = build_sheet_write(p.uid, sheet)
+      end
       registry.users[p.uid] = { tid = T.id, kind = q.kind }
       summary_write(writes, p.uid, function(value)
         value.summary = type(value.summary) == "table" and value.summary or {}
@@ -819,7 +1051,7 @@ local function pop_full(registry, q, writes)
         bag.played, bag.updated_at = (tonumber(bag.played) or 0) + 1, os.time()
         summary.arena_tournaments[q.kind] = bag
         local cost = T.parts[p.uid].entry_cost
-        if cost.resource then
+        if cost.resource and not p.debit_at_start then
           value.achievement_stats = type(value.achievement_stats) == "table" and value.achievement_stats or {}
           ResourceMedals.add_counter(value.achievement_stats, "res." .. cost.resource .. "_spent", cost.amount)
           ResourceMedals.add_counter(value.achievement_stats, "res.tournament_" .. cost.resource .. "_spent", cost.amount)
@@ -828,18 +1060,31 @@ local function pop_full(registry, q, writes)
     end
   end
 end
-local function fill_bot(kind, bet, version)
-  transact(QUEUES, "state", empty_registry, function(registry, writes)
+local function fill_bot(kind, bet, version, settings)
+  return transact(QUEUES, "state", empty_registry, function(registry, writes)
     local q = get_queue(registry, kind, bet, version)
     if #q.entries == 0 then return false end
     local has_human = false
     for _, p in ipairs(q.entries) do if not p.bot then has_human = true end end
-    if not has_human then q.entries, q.next_bot_at = {}, 0 return true end
+    if not has_human then q.entries, q.next_bot_at, q.rules = {}, 0, nil return true end
+    if not Settings.value(settings, "bots.enabled") or not Settings.value(settings, "bots.arena." .. kind .. ".enabled") then
+      local humans = {}
+      for _, entry in ipairs(q.entries) do if not entry.bot then humans[#humans + 1] = entry end end
+      local changed = #humans ~= #q.entries or (tonumber(q.next_bot_at) or 0) ~= 0
+      q.entries, q.next_bot_at = humans, 0
+      if #q.entries >= ARENA_QUEUE_MAX then pop_full(registry, q, writes) return true end
+      return changed
+    end
     if #q.entries >= ARENA_QUEUE_MAX then pop_full(registry, q, writes) return true end
     if (tonumber(q.next_bot_at) or 0) > os.time() then return false end
-    q.next_bot_at = os.time() + math.random(5, 8)
+    local rules = queue_profile(q)
+    if (tonumber(q.next_bot_at) or 0) <= 0 then
+      q.next_bot_at = os.time() + math.random(rules.bot_fill_min, rules.bot_fill_max)
+      return true
+    end
+    q.next_bot_at = os.time() + math.random(rules.bot_fill_min, rules.bot_fill_max)
     local used = arena_collect_used_displays(q.entries)
-    q.entries[#q.entries + 1] = { uid = arena_make_bot_uid(), display = arena_pick_bot_display(used),
+    q.entries[#q.entries + 1] = { uid = arena_make_bot_uid(), display = arena_pick_bot_display(used, settings),
       bot = true, bet_tier = bet }
     pop_full(registry, q, writes)
     return true
@@ -875,6 +1120,7 @@ local duel_arena_queue_join = checked_rpc("duel_arena_queue_join", function(uid,
   local bet = canonical_bet(kind, p.bet_tier)
   local account = nk.account_get_id(uid)
   local display = account and account.user and tostring(account.user.username or "Игрок") or "Игрок"
+  local current = Settings.read()
   local registry, result = transact(QUEUES, "state", empty_registry, function(value, writes)
     local ref = tidy_user(value, uid)
     if ref then return false, { ok = false, err = ref.tid and "already_in_tournament" or "already_in_queue" } end
@@ -884,38 +1130,55 @@ local duel_arena_queue_join = checked_rpc("duel_arena_queue_join", function(uid,
       return false, { ok = false, err = "already_in_tournament" }
     end
     local q = get_queue(value, kind, bet)
-    local cost
+    local rules = queue_profile(q, current)
+    local displayed_terms = p.offer_terms
+    if displayed_terms == nil or displayed_terms == "" then
+      -- Older clients show fixed numbers and can't consent to a changed offer.
+      displayed_terms = Settings.terms(Settings.arena_profile(nil, kind, bet))
+    end
+    if displayed_terms ~= Settings.terms(rules) then return false, {ok=false,err="arena_offer_changed"} end
+    if deps.capacity and not deps.capacity.before(uid,"arena",p.capacity_request_id) then return false,deps.capacity.queued() end
+    local cost, joining_sheet
     if kind == ARENA_KIND_SMITH then
       local sheet = read_character_sheet(uid)
       ensure_sheet_inventory_counts(sheet)
       local def = arena_bet_to_ingot_def(bet)
       cost = Smith.cost(bet)
+      cost.amount = rules.entry
       if inventory_remove_def_total(sheet, def, cost.amount) ~= true then
         return false, { ok = false, err = "not_enough_ingots", ingot_def = def, required = cost.amount }
       end
-      writes[#writes + 1] = build_sheet_write(uid, sheet)
-      sync_inventory_progress(uid, sheet, writes)
+      if not deps.capacity then
+        joining_sheet = sheet
+        sync_inventory_progress(uid, sheet, writes)
+      end
     else
-      local cfg = resource_tier_cfg(kind, bet)
       local progress, version = read_pve_progress(uid)
       local resource = kind == ARENA_KIND_ORE and "ore" or "gold"
-      cost = {version=1,amount=cfg.bet,resource=resource}
-      local have, need = tonumber(progress[resource]) or 0, cfg.bet
+      cost = {version=1,amount=rules.entry,resource=resource}
+      local have, need = tonumber(progress[resource]) or 0, rules.entry
       if have < need then return false, { ok = false, err = "not_enough_" .. resource, required = need, have = have } end
-      progress[resource] = have - need
-      writes[#writes + 1] = build_progress_write(uid, progress, version)
+      if not deps.capacity then
+        progress[resource] = have - need
+        writes[#writes + 1] = build_progress_write(uid, progress, version)
+      end
     end
-    q.entries[#q.entries + 1] = { uid = uid, display = display, bot = false, bet_tier = bet, entry_cost = cost }
-    value.users[uid] = { kind = kind, bet = bet, entry_cost = cost }
-    if (tonumber(q.next_bot_at) or 0) <= 0 then q.next_bot_at = os.time() + math.random(5, 8) end
-    pop_full(value, q, writes)
-    return true, { ok = true }
+    q.entries[#q.entries + 1] = { uid = uid, display = display, bot = false, bet_tier = bet, entry_cost = cost,debit_at_start=deps.capacity and true or nil }
+    q.rules = rules
+    value.users[uid] = { kind = kind, bet = bet, entry_cost = cost,debit_at_start=deps.capacity and true or nil }
+    if (tonumber(q.next_bot_at) or 0) <= 0 then
+      q.next_bot_at = os.time() + math.random(rules.bot_fill_min, rules.bot_fill_max)
+    end
+    pop_full(value, q, writes, uid, joining_sheet)
+    if joining_sheet then writes[#writes + 1] = build_sheet_write(uid, joining_sheet) end
+    return true, { ok = true, entry_cost = cost }
   end)
   if not result or result.ok ~= true then return result end
   local q = get_queue(registry, kind, bet)
+  if deps.capacity then deps.capacity.cancel(uid,"arena",p.capacity_request_id) end
   return { ok = true, queue_count = #q.entries, queue_max = ARENA_QUEUE_MAX, bet_tier = bet,
     in_tournament = registry.users[uid] and registry.users[uid].tid ~= nil, arena_kind = kind,
-    entry_cost = kind == ARENA_KIND_SMITH and Smith.cost(bet) or paid_cost(nil, kind, bet) }
+    entry_cost = result.entry_cost }
 end)
 local duel_arena_queue_leave = checked_rpc("duel_arena_queue_leave", function(uid)
   local registry, result = transact(QUEUES, "state", empty_registry, function(value, writes)
@@ -927,7 +1190,9 @@ local duel_arena_queue_leave = checked_rpc("duel_arena_queue_leave", function(ui
     local found
     for i, entry in ipairs(q.entries) do if entry.uid == uid and not entry.bot then found = i break end end
     if not found then error("arena queue registry mismatch") end
-    if ref.kind == ARENA_KIND_SMITH then
+    if ref.debit_at_start then
+      -- No wallet or inventory change to undo before admission.
+    elseif ref.kind == ARENA_KIND_SMITH then
       local sheet = read_character_sheet(uid)
       ensure_sheet_inventory_counts(sheet)
       assert(type(deps.get_item_defs) == "function", "arena_item_catalog_missing")
@@ -944,7 +1209,7 @@ local duel_arena_queue_leave = checked_rpc("duel_arena_queue_leave", function(ui
     value.users[uid] = nil
     local human = false
     for _, entry in ipairs(q.entries) do if not entry.bot then human = true break end end
-    if not human then q.entries, q.next_bot_at = {}, 0 end
+    if not human then q.entries, q.next_bot_at, q.rules = {}, 0, nil end
     return true, { ok = true, queue_count = #q.entries, queue_max = ARENA_QUEUE_MAX,
       bet_tier = ref.bet, arena_kind = ref.kind }
   end)
@@ -1011,34 +1276,40 @@ local function tournament_json(uid, T)
   local function pack(rk)
     local out = {}
     for i, pr in ipairs(T[rk] or {}) do
-      if pr.status == "fighting" and (pr.uid_a == uid or pr.uid_b == uid) then
+      if pr.status == "fighting" and not pr.replay_wait and (pr.uid_a == uid or pr.uid_b == uid) then
         join_mid = pr.match_id or ""
         join_bot = uid_is_bot(T, pr.uid_a == uid and pr.uid_b or pr.uid_a)
       end
-      out[#out + 1] = { slot = i, match_id = pr.match_id or "", uid_a = pr.uid_a, uid_b = pr.uid_b,
+      out[#out + 1] = { slot = i, match_id = not pr.replay_wait and pr.match_id or "", uid_a = pr.uid_a, uid_b = pr.uid_b,
         display_a = pr.display_a, display_b = pr.display_b, hp_a = pr.hp_a, hp_b = pr.hp_b,
         avatar_a = pr.avatar_a or avatar_for(pr.uid_a), avatar_b = pr.avatar_b or avatar_for(pr.uid_b),
         hp_max_a = pr.hp_max_a, hp_max_b = pr.hp_max_b, hp_known_a = pr.hp_known_a == true, hp_known_b = pr.hp_known_b == true,
-        status = pr.status, winner_uid = pr.winner_uid }
+        status = pr.replay_wait and "pending" or pr.status, winner_uid = pr.winner_uid }
     end
     return out
   end
   local qf, sf, final = pack("qf"), pack("sf"), pack("final")
-  arena_ensure_side_bet_tables(T)
+  local delta_pct, win_pct, loss_pct = arena_bet_prize_rules(T, uid)
   local score, rk = tonumber(T.bet_score[uid]) or 0, arena_active_side_bet_round(T)
   local cost = paid_cost(T.parts[uid], T.kind, T.bet_tier)
-  local craft = T.kind == ARENA_KIND_SMITH and cost.version == Smith.VERSION and Smith.tier(T.bet_tier) or nil
-  local bg, bo = final_prize_for_kind_and_bet(T.kind, T.bet_tier)
-  local pg, po = arena_apply_bet_score_to_prize(T.kind, T.bet_tier, score)
-  return { active = true, id = T.id, eliminated = false, phase = T.phase, kind = T.kind, bet_tier = T.bet_tier,
+  local craft = T.kind == ARENA_KIND_SMITH and cost.version == Smith.VERSION
+    and (T.rules or Settings.arena_profile(nil, T.kind, T.bet_tier)) or nil
+  local bg, bo = final_prize_for_kind_and_bet(T.kind, T.bet_tier, T.rules)
+  local pg, po = arena_apply_bets_to_prize(T.kind, T.bet_tier, delta_pct, T.rules)
+  local mead = T.parts[uid] and T.parts[uid].mead == true
+  return { active = true, id = T.id, revision = T.revision or 0, eliminated = false, phase = T.phase, kind = T.kind, bet_tier = T.bet_tier,
     countdown_left = T.phase == "countdown" and math.max(0, (tonumber(T.countdown_until) or 0) - os.time()) or 0,
     next_round = T.next_round, join_match_id = join_mid, join_opponent_is_bot = join_bot,
+    round_affix = arena_round_affix(T, T.phase == "countdown" and (T.next_round or "qf") or T.phase) or "",
     qf = qf, sf = sf, final_pairs = final, bets_open = arena_open_side_bet_round(T) ~= nil,
     betting_round = rk or "", my_bets = arena_pack_my_side_bets(T, uid, rk), bet_score = score,
     bet_wins = tonumber(T.bet_wins[uid]) or 0, bet_losses = tonumber(T.bet_losses[uid]) or 0,
+    bet_prize_delta_pct = delta_pct, bet_win_pct = win_pct, bet_loss_pct = loss_pct,
     prize_base_gold = bg, prize_base_ore = bo, prize_preview_gold = pg, prize_preview_ore = po,
     rules_version = cost.version, entry_cost = cost,
-    prize_ingots = craft and craft.champion or 0, consolation_ingots = craft and craft.consolation or 0,
+    mead_active = mead,
+    prize_ingots = craft and craft.champion or 0,
+    consolation_ingots = craft and craft.consolation or 0,
     recipe_rarity = craft and T.bet_tier or "", recipe_fallback_ingots = craft and craft.fallback_ingots or 0 }
 end
 local duel_arena_queue_poll = checked_rpc("duel_arena_queue_poll", function(uid, p)
@@ -1050,31 +1321,46 @@ local duel_arena_queue_poll = checked_rpc("duel_arena_queue_poll", function(uid,
   local queue_version = kind == ARENA_KIND_SMITH and Smith.VERSION or 1
   if ref and not ref.tid then kind, bet, requested = ref.kind, ref.bet, true end
   if ref and not ref.tid then queue_version = paid_cost(ref, kind, bet).version end
-  if requested then fill_bot(kind, bet, queue_version) end
-  local tid = user_tournament(uid)
-  local T = tid and tick_tournament(tid) or nil
+  local compact = p.bracket_updates == 1
+  local settings
+  if requested and (not compact or not (ref and ref.tid)) and #get_queue(registry, kind, bet, queue_version).entries > 0 then
+    settings = Settings.read()
+    registry = fill_bot(kind, bet, queue_version, settings)
+  end
+  local tid = user_tournament(uid, registry)
+  local T = tid and tick_tournament(tid, uid) or nil
+  if compact and T and T.phase ~= "done" and T.parts[uid] and not T.eliminated[uid] then
+    local reply = {ok=true, bracket_only=true}
+    if T.revision and p.known_id == T.id and tonumber(p.known_revision) == T.revision then
+      reply.unchanged_id, reply.unchanged_revision = T.id, T.revision
+      reply.countdown_left = T.phase == "countdown" and math.max(0, T.countdown_until - os.time()) or 0
+    else
+      reply.tournament = tournament_json(uid, T)
+    end
+    return reply
+  end
   if tid and (not T or T.phase == "done" or (T.eliminated and T.eliminated[uid])) then
-    transact(QUEUES, "state", empty_registry, function(value)
+    registry = transact(QUEUES, "state", empty_registry, function(value)
       local old = value.users and value.users[uid]
       if old and old.tid == tid then value.users[uid] = nil return true end
       return false
     end)
   end
-  registry = read_registry()
   ref = registry.users and registry.users[uid]
   local q = get_queue(registry, kind, bet, queue_version)
-  local offers = {}
-  if kind == ARENA_KIND_SMITH then
-    for _, tier in ipairs({"green", "blue", "purple"}) do
-      local cfg = Smith.tier(tier)
-      offers[#offers + 1] = {bet_tier=tier,entry_amount=queue_version == 1 and LEGACY_SMITH_ENTRY or cfg.entry,
-        champion_ingots=queue_version == 1 and 0 or cfg.champion,consolation_ingots=queue_version == 1 and 0 or cfg.consolation,
-        recipe_rarity=queue_version == 1 and "" or tier,recipe_fallback_ingots=queue_version == 1 and 0 or cfg.fallback_ingots}
-    end
+  local offers, current = {}, settings or Settings.read()
+  for _, tier in ipairs(ARENA_TIERS[kind]) do
+    local cfg = queue_profile(get_queue(registry, kind, tier, queue_version), current)
+    local with_recipe = kind == ARENA_KIND_SMITH and queue_version ~= 1
+    offers[#offers + 1] = {bet_tier=tier,entry_amount=cfg.entry,gold=cfg.gold,ore=cfg.ore,
+      champion_ingots=cfg.champion or 0,consolation_ingots=cfg.consolation or 0,
+      forecast_percent=cfg.forecast,offer_terms=Settings.terms(cfg),recipe_rarity=with_recipe and tier or "",
+      recipe_fallback_ingots=cfg.fallback_ingots or 0}
   end
   return { ok = true, queue_count = requested and #q.entries or 0, queue_max = ARENA_QUEUE_MAX,
     in_queue = ref ~= nil and ref.tid == nil, queue_bet_tier = requested and bet or "",
-    queue_kind = kind, rules_version = queue_version, smith_offers = offers,
+    queue_kind = kind, rules_version = queue_version, offers = offers,
+    smith_offers = kind == ARENA_KIND_SMITH and offers or {},
     queue_entry_cost = ref and not ref.tid and paid_cost(ref, kind, bet) or nil,
     tournament = tournament_json(uid, T) }
 end)
@@ -1085,11 +1371,13 @@ local function final_prize_for_winner(tid, uid, kind, bet)
     if type(receipt)=="table" and receipt.user_id==uid then return receipt.gold or 0,receipt.ore or 0 end
     return 0,0 -- An abandoned/no-show final has no champion payout to advertise.
   end
-  local score = T and T.bet_score and tonumber(T.bet_score[uid]) or 0
-  return arena_apply_bet_score_to_prize(kind, bet, score)
+  local delta_pct = arena_bet_prize_rules(T, uid)
+  if T then return champion_currency(T, uid, delta_pct) end
+  return arena_apply_bets_to_prize(kind, bet, delta_pct)
 end
   return { mirror_commit = mirror_commit, on_match_created = on_match_created, on_match_finished = on_match_finished,
     final_prize_for_kind_and_bet = final_prize_for_kind_and_bet, final_prize_for_winner = final_prize_for_winner,
+    active_mead = active_mead,
     duel_arena_queue_join = duel_arena_queue_join, duel_arena_queue_leave = duel_arena_queue_leave,
     duel_arena_queue_poll = duel_arena_queue_poll, duel_arena_place_bet = duel_arena_place_bet }
 end

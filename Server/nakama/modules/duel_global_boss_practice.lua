@@ -1,5 +1,5 @@
 -- A practice match owns its complete event/attempt in memory. No Storage,
--- ranking, rewards, consumables or real event progress are ever written here.
+-- ranking, rewards, consumed items or real event progress are ever written here.
 local M={}
 function M.label(uid)return 'mode=duel_match3;practice-owner='..uid end
 local function copy(v)if type(v)~='table'then return v end;local o={};for k,x in pairs(v)do o[k]=copy(x)end;return o end
@@ -19,6 +19,15 @@ function M.api(s)
   get_player=function(uid,id)assert(uid==s.owner_user_id and id==e.id);return{total_damage=a.actual_damage,qualified=false}end,
   ensure_worker=function()error('practice_has_no_reward_worker')end}
  api.start=function(uid,id,snap)owner(uid,id);a.snapshot=copy(snap);return copy(a)end
+ api.save_test_boost=function(uid,id,sequence,damage,crit)
+  owner(uid,id)
+  if a.status~='bound' or sequence~=a.sequence or not(a.snapshot and a.snapshot.stats[uid]) then
+   return nil,'test_boost_unavailable'
+  end
+  local actor=a.snapshot.stats[uid]
+  actor.base_damage,actor.base_crit=damage,crit
+  return true
+ end
  api.commit=function(uid,id,sequence,damage,snap,player_action,reason)
   owner(uid,id);assert(a.status=='bound'and sequence==a.sequence+1,'practice_sequence')
   damage=math.max(0,math.floor(tonumber(damage)or 0))

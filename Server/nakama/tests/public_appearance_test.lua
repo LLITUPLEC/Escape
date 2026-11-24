@@ -33,6 +33,19 @@ test("only unlocked server outfit can be rendered",function()
  records.duel_player_cosmetics={selected_theme="../../private",unlocked={["../../private"]=true}}
  assert(M.resolve(target).avatar_id=="dawnwarden-female")
 end)
+test("both legendary outfits require unlocked authority and resolve both genders",function()
+ for _,id in ipairs({"arena_regent","rift_duelist"}) do
+  for _,gender in ipairs({"male","female"}) do
+   records.duel_account_identity={gender=gender}
+   records.duel_player_cosmetics={selected_theme=id,unlocked={}}
+   local fallback=gender=="female" and "dawnwarden-female" or ""
+   assert(M.resolve(target).body_id==fallback)
+   records.duel_player_cosmetics.unlocked[id]=true
+   local a=rpc({user_id="caller"},"valid")
+   assert(a.ok and a.user_id==target and a.avatar_id==id.."-"..gender and a.body_id==a.avatar_id)
+  end
+ end
+end)
 test("NPCs never address player storage",function()
  assert(M.resolve("zz-bot-mine_4").body_id==""and reads==0)
 end)

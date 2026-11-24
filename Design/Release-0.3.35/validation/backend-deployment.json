@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "completedUtc": "2026-11-18T20:21:23.088836+00:00",
+  "passed": true,
+  "stage": "release0335-validation-e0f49e186655",
+  "runtimeSha256": "d26b579bb43502d004ae377d41ef2b41dcdfba028c14be14c9ab727827c09137",
+  "runtimeFiles": 84,
+  "priorRuntimeSha256": "6429fdecef54c4662020a67bb56ebad73be7fb30d09b44250d5570769123ba92",
+  "candidateArchiveSha256": "e9b1ed5009e690c25ac4b71fe637acb79c0940635ac2693b84372bb7ebe82c83",
+  "installerSha256": "31383f129ea9f88dadfcf728fcd4399cb7bd8e1ebc8aed85bb5d2a88a0814d41",
+  "freshPreflight": {
+    "checkedUtc": "2026-11-18T20:18:56.625331+00:00",
+    "activeMatches": 0,
+    "activeTournaments": 0,
+    "queuedHumans": 0,
+    "connectedSessions": 0,
+    "guardedInstallerChecksRepeatedBeforeRestart": true
+  },
+  "health": {
+    "gateway": 200,
+    "public": 200
+  },
+  "databaseSchema": {
+    "version": 2,
+    "marker": "escape_admin_schema_v2",
+    "guardVerified": true,
+    "privateSettingsFields": 235
+  },
+  "settings": {
+    "unchanged": true,
+    "storedFields": 8,
+    "version": "1979a9e1927a131f2442d74b59c667ab",
+    "sha256": "67c4b62857ab897d9f0fe9e4b47b7d82cba22ab6a0e55271865dc6261ce50f64"
+  },
+  "standardInstaller": {
+    "securitySmokeChecks": 35,
+    "dashboardHttps": true,
+    "dashboardAdministratorAuth": true,
+    "dashboardAuthenticatedApi": true,
+    "rollbackTriggered": false,
+    "verifiedBackup": "/opt/escape/backups/runtime-release-20261118T201920Z"
+  },
+  "technicalSmokeAccount": {
+    "created": 1,
+    "deleted": 1,
+    "remainingTechnicalAccounts": 0,
+    "accountsBefore": 4,
+    "accountsAfter": 4,
+    "registrationTotalBefore": 6,
+    "registrationTotalAfter": 7,
+    "registrationDayBefore": 1,
+    "registrationDayAfter": 2,
+    "observedRegistrationDelta": 1,
+    "gameEntriesDayBefore": 17,
+    "gameEntriesDayAfter": 17,
+    "counterCorrectionPerformed": false
+  },
+  "verificationScope": "Pinned Escape backend installer only; public website and admin static publication handled separately"
+}

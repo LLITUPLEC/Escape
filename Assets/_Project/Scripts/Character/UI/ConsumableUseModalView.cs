@@ -36,8 +36,8 @@ namespace Project.Character.UI
         }
         public void Show(ItemDefinition item,ConsumableStatus status,Action confirm,Action cancel)
         {
-            _title.text=item.DisplayName;_icon.sprite=item.Icon;_effects.text=ConsumablePresentation.Effects(item.ItemId);
-            _explanation.text=ConsumablePresentation.Explanation(item.ItemId);
+            _title.text=item.DisplayName;_icon.sprite=item.Icon;_effects.text=ConsumablePresentation.Effects(item.ItemId,status);
+            _explanation.text=ConsumablePresentation.Explanation(item.ItemId,status);
             var blocked=ConsumablePresentation.BlockedReason(item.ItemId,status);
             _state.text=blocked??"Сейчас спишется один предмет из этой ячейки.";
             _submit=confirm;_submitted=false;_confirm.interactable=blocked==null;_cancel.interactable=true;
@@ -50,7 +50,7 @@ namespace Project.Character.UI
         public void ShowError(string error)
         {
             _submitted=false;_state.text=ConsumablePresentation.Error(error);_cancel.interactable=true;
-            _confirm.interactable=error!="consumable_already_armed"&&error!="bounty_already_active"&&error!="inventory_changed"&&error!="bad_use_sequence"&&error!="sequence_changed"&&error!="request_compacted"&&error!="request_id_reused";
+            _confirm.interactable=error!="consumable_quote_changed"&&error!="consumable_already_armed"&&error!="bounty_already_active"&&error!="inventory_changed"&&error!="bad_use_sequence"&&error!="sequence_changed"&&error!="request_compacted"&&error!="request_id_reused";
             ExpeditionUi.Label(_confirm,"Проверить / повторить");
         }
     }

@@ -32,7 +32,7 @@ namespace Project.Achievements
         }
 
         /// <summary>
-        /// Шаг с индексом i недоступен для отображения прогресса, пока не выполнен порог предыдущего шага.
+        /// Шаг открыт после выполнения предыдущей ступени. Награда, полученная по прежним порогам, тоже открывает шаг.
         /// </summary>
         public static bool IsSlotLocked(AchievementChainDefinition chain, int stepIndex, int statTotal)
         {
@@ -40,7 +40,8 @@ namespace Project.Achievements
                 return false;
             if (chain.Thresholds == null || stepIndex - 1 >= chain.Thresholds.Length)
                 return true;
-            return statTotal < CumulativeRequired(chain, stepIndex - 1);
+            return statTotal < CumulativeRequired(chain, stepIndex - 1)
+                && !AchievementProgressStorage.IsStepClaimed(chain.ChainId, stepIndex - 1);
         }
 
         public static float SliderRatio(AchievementChainDefinition chain, int stepIndex, int statTotal)

@@ -49,10 +49,11 @@ check("unequip immediately removes set and preserves base stats",function()
  local stats=Stats.compute_character_display_stats("alice",seven)
  assert(stats.hp==165 and stats.damage==18 and stats.armor==12 and stats.healing==6)
 end)
-check("mixed quality or tier never activates",function()
+check("mixed tiers of the same quality retain the set; mixed qualities do not",function()
  local id=full.equipment[8];local original=copy(defs[id])
  defs[id].quality="rare";assert(multiplier(full)==1)
- defs[id].quality="normal";defs[id].tier=2;assert(multiplier(full)==1)
+ defs[id].quality="normal";defs[id].tier=2;assert(multiplier(full)==1.25)
+ defs[id].hp=15;assert(sum(full).hp==100)
  defs[id]=original
 end)
 check("duplicate and wrong-slot gear do not activate or contribute in wrong slot",function()
@@ -66,7 +67,9 @@ check("actual character encoder calculates stats from accepted sheet snapshot",f
  stored=copy(full);stored.equipment[8]="" -- emulate a stale second storage read after the equip commit
  a=assert(source:find("local function encode_character_ok_response",1,true));b=assert(source:find("local function sheet_has_learned",a,true))
  local encoderEnv=setmetatable({CharStats=Stats,nk={json_encode=function(v)return v end},
-  Runtime={Inventory={capacity=function()return 25 end,SLOT_PRICE_MATTER=3,pending_payload=function()return{}end},
+  Runtime={Inventory={capacity=function()return 25 end,slot_price=function()return 3 end,pending_payload=function()return{}end},
+   Gameplay={rush_terms=function()return{schema=1}end},
+   TierPromotion=require("modules.duel_equipment_tier_promotion"),
     ConsumableModule={status=function()return{}end},readProgressSnapshot=function()return{level=1}end},
   ensure_sheet_inventory_counts=function()end,character_sheet_payload_arrays=function(s)return s.equipment,{},{}end,
   workshop_payload_arrays=function()return{},{}end,learned_recipes_payload=function()return{}end,

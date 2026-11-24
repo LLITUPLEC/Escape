@@ -480,24 +480,30 @@ end)
 test("actual core run-once hook calls configured bootstrap and tolerates absent API", function()
   local file = assert(io.open("Server/nakama/modules/duel_match3.lua", "r")); local source = file:read("*a"):gsub("\r\n", "\n"); file:close()
   local start = assert(source:find('if type(nk.run_once) == "function" then', 1, true))
-  local stop = assert(source:find("\nreturn {", start, true))
+  local stop = assert(source:find("\nend\n\nreturn {", start, true))
   assert(source:find("Runtime.StorageMaintenance.configure({", 1, true) < start)
-  local calls, boot, seeded = 0, 0, 0
+  local calls, boot, seeded, migrated, indexed, admissions, rate_table = 0, 0, 0, 0, 0, 0, 0
   local env = setmetatable({ nk = { run_once = function(fn) calls = calls + 1; fn() end },
     CFG = { BOTS_KEYS_BY_DIFFICULTY = {} },
-    Runtime = { StorageMaintenance = { bootstrap = function() boot = boot + 1 end },
+    Runtime = { ClassicClock = require("modules.duel_classic_clock"),
+      StorageMaintenance = { bootstrap = function() boot = boot + 1 end },
+      Admin = { bootstrap = function() migrated = migrated + 1 end },
+      MatchCapacity = { bootstrap = function() admissions = admissions + 1 end },
+      RateLimit = { ensure_capacity_rate_table = function() rate_table = rate_table + 1 end,
+        Presence = { ensure_index = function() indexed = indexed + 1 end } },
       MinePrices = { upgrade_catalogs = function() return true, 0 end },
-      seed_cheat_whitelist = function() seeded = seeded + 1 end } }, { __index = _G })
+      TestAccounts = { seed = function() seeded = seeded + 1 end } } }, { __index = _G })
   local chunk = assert(loadstring(source:sub(start, stop - 1))); setfenv(chunk, env); chunk()
-  assert(calls == 1 and boot == 1 and seeded == 1)
+  assert(calls == 1 and boot == 1 and seeded == 1 and migrated == 1 and indexed == 1
+    and admissions == 1 and rate_table == 1)
   local dispatches = 0
   env.Runtime.GlobalBoss = {}
   env.nk.match_create = function(name, params)
     assert(name == "duel_global_boss_dispatcher" and params.bootstrap == true)
     dispatches = dispatches + 1
   end
-  chunk(); assert(calls == 2 and boot == 2 and seeded == 2 and dispatches == 1)
-  env.nk.run_once = nil; chunk(); assert(calls == 2 and boot == 2 and seeded == 2 and dispatches == 1)
+  chunk(); assert(calls == 2 and boot == 2 and seeded == 2 and migrated == 2 and indexed == 2 and dispatches == 1)
+  env.nk.run_once = nil; chunk(); assert(calls == 2 and boot == 2 and seeded == 2 and migrated == 2 and indexed == 2 and dispatches == 1)
 end)
 
 print("Storage maintenance extended: " .. passed .. " passed, " .. #failures .. " failed; original baseline passed")

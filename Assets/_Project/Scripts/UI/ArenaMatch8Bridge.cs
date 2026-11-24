@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using Nakama;
 using Project.Match3;
@@ -115,6 +116,10 @@ namespace Project.UI
         private Coroutine _toastRoutine;
 
         private Coroutine _pollRoutine;
+        private ISocket _bracketSocket;
+        private CancellationTokenSource _pollCancellation;
+        private double _nextPollAt;
+        private string _bracketSnapshotScope;
         private bool _busyJoin;
         private int _pollVersion;
         private string _selectedArenaKind = ArenaKindSmith;
@@ -122,6 +127,7 @@ namespace Project.UI
         private string _previewBetTier = "";
         private int _smithRulesVersion = 2;
         private SmithOffer[] _smithOffers;
+        private readonly Dictionary<string, ExpeditionTournamentOffer[]> _offersByMode = new Dictionary<string, ExpeditionTournamentOffer[]>();
 
         /// <summary>Без Sprite у UI Image режим «Filled» + Fill Amount часто визуально не работает (сплошной прямоугольник).</summary>
         private static Sprite _arenaBracketHpSprite;
@@ -149,6 +155,7 @@ namespace Project.UI
         private struct ArenaJoinPayload
         {
             public string bet_tier;
+            public string offer_terms;
             public int session_epoch;
             public string arena_kind;
         }
@@ -164,6 +171,11 @@ namespace Project.UI
             public string queue_kind;
             public int rules_version;
             public SmithOffer[] smith_offers;
+            public ExpeditionTournamentOffer[] offers;
+            public bool bracket_only;
+            public string unchanged_id;
+            public int unchanged_revision;
+            public int countdown_left;
             public ArenaTournamentState tournament;
             public string err;
         }
@@ -205,6 +217,7 @@ namespace Project.UI
         {
             public bool active;
             public string id;
+            public int revision;
             public bool eliminated;
             public string phase;
             public string next_round;
@@ -222,10 +235,14 @@ namespace Project.UI
             public int bet_score;
             public int bet_wins;
             public int bet_losses;
+            public int bet_prize_delta_pct;
+            public int bet_win_pct;
+            public int bet_loss_pct;
             public int prize_base_gold;
             public int prize_base_ore;
             public int prize_preview_gold;
             public int prize_preview_ore;
+            public bool mead_active;
             public int rules_version;
             public int prize_ingots;
             public int consolation_ingots;
@@ -535,6 +552,8 @@ namespace Project.UI
         private void OnEnable()
         {
             _activeBridge = this;
+            _nextPollAt = 0;
+            _bracketSnapshotScope = null;
             if (_lastPrevSceneNameForArenaUi == duelMatch3SceneName)
                 _suppressFightReloadUntil = Time.realtimeSinceStartup + 8f;
 
@@ -555,7 +574,6 @@ namespace Project.UI
                     _arenaReturnBlockerRoutine = null;
                 }
                 _arenaReturnBlockerRoutine = StartCoroutine(ArenaReturnBlockerTimeoutRoutine());
-                _ = PollOnceFireAndForget();
             }
 
             if (_pollRoutine != null)
@@ -563,8 +581,12 @@ namespace Project.UI
             _pollRoutine = StartCoroutine(PollLoop());
         }
 
+        private CancellationTokenSource _capacityWait;
         private void OnDisable()
         {
+            _capacityWait?.Cancel();
+            _pollCancellation?.Cancel();
+            BindBracketSocket(null);
             _pollVersion++;
             _betLifetime++;
             _pendingBetVersions.Clear();
@@ -619,12 +641,54 @@ namespace Project.UI
 
         private IEnumerator PollLoop()
         {
-            var wait = new WaitForSecondsRealtime(1.35f);
+            var wait = new WaitForSecondsRealtime(.25f);
             while (enabled)
             {
-                _ = PollOnceFireAndForget();
+                var service = NakamaBootstrap.Instance;
+                BindBracketSocket(service != null && service.IsReady ? service.Socket : null);
+                if (_bracketSocket != null && _pollCancellation == null && Time.realtimeSinceStartupAsDouble >= _nextPollAt)
+                    _ = PollOnceAsync();
                 yield return wait;
             }
+        }
+
+        private void BindBracketSocket(ISocket socket)
+        {
+            if (ReferenceEquals(socket, _bracketSocket)) return;
+            if (_bracketSocket != null) _bracketSocket.ReceivedNotification -= OnBracketNotification;
+            _bracketSocket = socket;
+            if (socket == null) return;
+            socket.ReceivedNotification += OnBracketNotification;
+            _pollVersion++;
+            RequestPoll();
+        }
+
+        private void OnBracketNotification(IApiNotification notification)
+        {
+            if (notification?.Code != 10032) return;
+            MainThreadDispatcher.Enqueue(() =>
+            {
+                if (this != null && isActiveAndEnabled) RequestPoll(.2f);
+            });
+        }
+
+        private void RequestPoll(float delay = 0f)
+        {
+            _nextPollAt = Math.Min(_nextPollAt, Time.realtimeSinceStartupAsDouble + delay);
+        }
+
+        private float NextPollDelay()
+        {
+            var jitter = UnityEngine.Random.Range(0f, .45f);
+            if (_lastTournament != null)
+            {
+                // Keep the missing-room visitor lease alive even if a socket
+                // misses the round change. The local clock wakes at round start.
+                if (_lastTournament.phase == "countdown")
+                    return Mathf.Clamp((float)(_countdownDeadline - Time.realtimeSinceStartupAsDouble) + .15f, .6f, 6f) + jitter;
+                return 4f + jitter;
+            }
+            return (_participationLocked ? 3f : 15f) + jitter;
         }
 
         private void EnsureArenaReturnBlocker()
@@ -691,34 +755,51 @@ namespace Project.UI
             _arenaReturnBlockerRoutine = null;
         }
 
-        private async Task PollOnceFireAndForget()
+        private async Task PollOnceAsync()
         {
-            if (NakamaBootstrap.Instance == null || !NakamaBootstrap.Instance.IsReady)
-                return;
+            using var cancellation = new CancellationTokenSource();
+            _pollCancellation = cancellation;
+            _nextPollAt = double.PositiveInfinity;
             var requestVersion = ++_pollVersion;
             var requestedScope = LocalAccountCacheScope.Current;
+            var accepted = false;
             try
             {
                 var betPart = string.IsNullOrWhiteSpace(_previewBetTier)
                     ? ""
                     : ",\"bet_tier\":\"" + _previewBetTier.Trim() + "\"";
-                var payload = "{\"session_epoch\":" + NakamaBootstrap.GetLocalSessionEpoch() +
+                var known = _lastTournament;
+                var knownPart = _bracketSnapshotScope == requestedScope && known != null && known.revision > 0
+                    && _bracketRoot != null && _bracketRoot.activeInHierarchy
+                    ? ",\"known_id\":\"" + known.id + "\",\"known_revision\":" + known.revision : "";
+                var payload = "{\"bracket_updates\":1" + knownPart + ",\"session_epoch\":" + NakamaBootstrap.GetLocalSessionEpoch() +
                               ",\"arena_kind\":\"" + (_selectedArenaKind ?? ArenaKindSmith) + "\"" + betPart + "}";
-                var rpc = await NakamaBootstrap.Instance.Client.RpcAsync(NakamaBootstrap.Instance.Session, RpcArenaPoll, payload);
+                var rpc = await NakamaBootstrap.Instance.Client.RpcAsync(NakamaBootstrap.Instance.Session, RpcArenaPoll, payload, canceller: cancellation.Token);
                 var raw = rpc?.Payload ?? "{}";
                 var model = JsonUtility.FromJson<ArenaPollResponse>(raw);
                 if (model == null || !model.ok)
                     return;
 
-                MainThreadDispatcher.Enqueue(() =>
+                await MainThreadDispatcher.RunAsync(() =>
                 {
                     if (this != null && isActiveAndEnabled && IsCurrentPollVersion(requestVersion)
-                        && LocalAccountCacheScope.IsCurrent(requestedScope)) ApplyPoll(model);
+                        && LocalAccountCacheScope.IsCurrent(requestedScope))
+                    {
+                        ApplyPoll(model);
+                        _bracketSnapshotScope = requestedScope;
+                        accepted = true;
+                    }
                 });
             }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
             catch (Exception e)
             {
                 Debug.LogWarning("[Arena8] poll: " + e.Message);
+            }
+            finally
+            {
+                _pollCancellation = null;
+                if (this != null && isActiveAndEnabled) RequestPoll(accepted ? NextPollDelay() : 2f);
             }
         }
 
@@ -735,13 +816,29 @@ namespace Project.UI
         private void ApplyPollPresentation(ArenaPollResponse m, bool allowSceneArm)
         {
             if (m == null) return;
-            if (string.Equals(m.queue_kind, ArenaKindSmith, StringComparison.OrdinalIgnoreCase))
+            if (!string.IsNullOrEmpty(m.unchanged_id))
+            {
+                if (_lastTournament == null || _lastTournament.id != m.unchanged_id || _lastTournament.revision != m.unchanged_revision)
+                {
+                    RequestPoll();
+                    return;
+                }
+                _lastTournament.countdown_left = m.countdown_left;
+                ApplyCountdownSnapshot(_lastTournament);
+                if (allowSceneArm) TryArmFightScene(_lastTournament);
+                return;
+            }
+            var offersChanged = !m.bracket_only && UpdateOffers(m.queue_kind, m.offers);
+            if (!m.bracket_only && string.Equals(m.queue_kind, ArenaKindSmith, StringComparison.OrdinalIgnoreCase))
             {
                 _smithRulesVersion = m.rules_version > 0 ? m.rules_version : 1;
                 _smithOffers = m.smith_offers;
             }
             var tournamentActive = m.tournament != null && m.tournament.active && !m.tournament.eliminated;
             SetParticipationLocked(_busyJoin || m.in_queue || tournamentActive);
+            if (offersChanged && !_participationLocked && _modalRoot != null && _modalRoot.activeSelf
+                && string.Equals(m.queue_kind, _selectedArenaKind, StringComparison.Ordinal))
+                RebuildBetModalRowsForKind(_selectedArenaKind);
             UpdateQueueUi(m);
 
             if (m.tournament != null && m.tournament.active && m.tournament.eliminated)
@@ -910,7 +1007,16 @@ namespace Project.UI
             var prizeLine = FormatPrizePreviewLine(t);
             var wins = Mathf.Max(0, t.bet_wins);
             var losses = Mathf.Max(0, t.bet_losses);
-            _prizeFooterText.text = prizeLine + (_bettingUiEnabled ? "\nСтавки: верно " + wins + " · неверно " + losses : "");
+            var rules = HasBettingAura(t)
+                ? $" · +{t.bet_win_pct}% / −{t.bet_loss_pct}%"
+                : "";
+            var bettingLine = _bettingUiEnabled ? $"\nСтавки: верно {wins} · неверно {losses}{rules}" : "";
+            var meadLine = t.mead_active ? "\n<color=#E6BD70>Действует Медок</color>" : "";
+            _prizeFooterText.text = prizeLine + bettingLine + meadLine;
+            var layout = _prizeFooterText.GetComponent<LayoutElement>();
+            var extraHeight = (t.mead_active ? 40 : 0) + (prizeLine.Contains("\n") ? 36 : 0);
+            layout.preferredHeight = PrizeFooterPreferredHeight + extraHeight;
+            layout.minHeight = PrizeFooterMinHeight + extraHeight;
         }
 
         private static string FormatPrizePreviewLine(ArenaTournamentState t)
@@ -921,14 +1027,19 @@ namespace Project.UI
             var o = Mathf.Max(0, t.prize_preview_ore);
             var baseG = Mathf.Max(0, t.prize_base_gold);
             var baseO = Mathf.Max(0, t.prize_base_ore);
-            var deltaScore = t.bet_score;
-            var deltaPct = deltaScore * 20;
-            var deltaSuffix = deltaScore == 0
+            // Older servers send only the score. The current server sends the exact applied percent.
+            var deltaPct = t.bet_win_pct > 0 ? t.bet_prize_delta_pct : t.bet_score * 20;
+            var deltaSuffix = deltaPct == 0
                 ? ""
-                : (deltaScore > 0 ? $" (+{deltaPct}%)" : $" ({deltaPct}%)");
+                : (deltaPct > 0 ? $" (+{deltaPct}%)" : $" ({deltaPct}%)");
 
             if (kind == ArenaKindSmith && t.rules_version >= 2)
-                return $"Возможный приз: {Mathf.Max(0, t.prize_ingots)} слитков + рецепт";
+            {
+                var smithPrize = $"Возможный приз: {Mathf.Max(0, t.prize_ingots)} слитков + рецепт";
+                return HasBettingAura(t) && (baseG > 0 || baseO > 0)
+                    ? $"{smithPrize}\n+ {g} зол. / {o} руды{deltaSuffix}"
+                    : smithPrize;
+            }
 
             if (kind == ArenaKindOre)
                 return $"Возможный приз: {o} руды{deltaSuffix}";
@@ -940,6 +1051,9 @@ namespace Project.UI
                 return $"Возможный приз: {g} зол. / {o} руды{deltaSuffix}";
             return $"Возможный приз: —{deltaSuffix}";
         }
+
+        private static bool HasBettingAura(ArenaTournamentState t) =>
+            t.bet_win_pct > 0 && (t.bet_win_pct != 20 || t.bet_loss_pct != 20);
 
         private static string BracketOverlayMainTitle(string kindRaw)
         {
@@ -1210,7 +1324,7 @@ namespace Project.UI
                     UnityEngine.Object.Destroy(_bracketRoot);
                     _bracketRoot = null;
                 }
-                SceneManager.LoadScene(duelMatch3SceneName);
+                ExpeditionSceneTransition.Load(duelMatch3SceneName);
             }
         }
 
@@ -1285,10 +1399,14 @@ namespace Project.UI
                 return;
             EnsureBetModalBuilt();
             if (_modalRoot == null) return;
-            _selectedArenaKind = string.IsNullOrWhiteSpace(kind) ? ArenaKindSmith : kind.Trim().ToLowerInvariant();
+            var mode = string.IsNullOrWhiteSpace(kind) ? ArenaKindSmith : kind.Trim().ToLowerInvariant();
+            if (_selectedArenaKind != mode) _previewBetTier = "";
+            _selectedArenaKind = mode;
             RebuildBetModalRowsForKind(_selectedArenaKind);
             _modalRoot.SetActive(true);
             _modalRoot.transform.SetAsLastSibling();
+            _pollVersion++;
+            RequestPoll();
         }
 
         public void CloseBetModal()
@@ -1318,7 +1436,7 @@ namespace Project.UI
             await QueueJoinAsync("500");
         }
 
-        private async Task QueueJoinAsync(string tier)
+        private async Task QueueJoinAsync(string tier, string offerTerms = null)
         {
             if (!ServerConnectionGuard.CanPlay) { ServerConnectionGuard.ShowUnavailable(); return; }
             if (_busyJoin || _participationLocked)
@@ -1343,10 +1461,14 @@ namespace Project.UI
                 var payload = JsonUtility.ToJson(new ArenaJoinPayload
                 {
                     bet_tier = tier,
+                    offer_terms = offerTerms,
                     session_epoch = NakamaBootstrap.GetLocalSessionEpoch(),
                     arena_kind = _selectedArenaKind ?? ArenaKindSmith,
                 });
-                var rpc = await NakamaBootstrap.Instance.Client.RpcAsync(NakamaBootstrap.Instance.Session, RpcArenaJoin, payload);
+                using var lifetime = new CancellationTokenSource();
+                _capacityWait = lifetime;
+                var rpc = await BattleCapacity.RpcAsync(NakamaBootstrap.Instance.Session, "arena", BattleCapacity.NewAttempt(),
+                    RpcArenaJoin, payload, lifetime.Token);
                 if (this == null || !isActiveAndEnabled || !LocalAccountCacheScope.IsCurrent(requestedScope)) return;
                 var raw = rpc?.Payload ?? "{}";
                 var resp = JsonUtility.FromJson<ArenaJoinResponse>(raw);
@@ -1372,10 +1494,13 @@ namespace Project.UI
                         ShowToast("Недостаточно золота для ставки", 2.6f);
                     else if (string.Equals(resp?.err, "bet_tier_mismatch", StringComparison.Ordinal))
                         ShowToast("Очередь занята другой ставкой", 2.6f);
+                    else if (string.Equals(resp?.err, "arena_offer_changed", StringComparison.Ordinal))
+                        ShowToast("Условия изменились. Выберите взнос заново.", 3f);
                     else if (string.Equals(resp?.err, "tournaments_locked", StringComparison.Ordinal))
                         ShowToast("Турнир пока недоступен", 2.6f);
                 }
             }
+            catch (OperationCanceledException) { }
             catch (Exception e)
             {
                 Debug.LogWarning("[Arena8] join: " + e.Message);
@@ -1384,8 +1509,9 @@ namespace Project.UI
             }
             finally
             {
+                _capacityWait = null;
                 _busyJoin = false;
-                if (this != null && isActiveAndEnabled && _participationLocked) _ = PollOnceFireAndForget();
+                if (this != null && isActiveAndEnabled && _participationLocked) RequestPoll();
             }
         }
 
@@ -1411,14 +1537,14 @@ namespace Project.UI
                         if (this == null || !isActiveAndEnabled || !LocalAccountCacheScope.IsCurrent(requestedScope)) return;
                         ApplyConfirmedQueueLeave();
                     });
-                    _ = PollOnceFireAndForget();
+                    RequestPoll();
                 }
                 else
                 {
                     Debug.LogWarning("[Arena8] leave failed: " + (resp?.err ?? raw));
                     ExpeditionAudio.Play(ExpeditionCue.UiBlocked);
                     ShowToast("Не удалось выйти из очереди", 2.2f);
-                    _ = PollOnceFireAndForget();
+                    RequestPoll();
                 }
             }
             catch (Exception e)
@@ -1624,23 +1750,43 @@ namespace Project.UI
                     : (k == ArenaKindOre ? "Турнир руды: ставка и награда при победе" : "Турнир золота: ставка и награда при победе");
 
             var rowIndex = 0;
+            _offersByMode.TryGetValue(k, out var offers);
+            string Terms(string tier) => offers == null ? null : Array.Find(offers, offer => offer?.bet_tier == tier)?.offer_terms;
             if (k == ArenaKindOre)
             {
-                MakeFixedBetRow(_modalPanel, rowIndex++, "500", "х 500", "2500", iconOre);
-                MakeFixedBetRow(_modalPanel, rowIndex++, "2000", "х 2000", "10000", iconOre);
+                MakeFixedBetRow(_modalPanel, rowIndex++, "500", "х 500", "2500", iconOre, Terms("500"));
+                MakeFixedBetRow(_modalPanel, rowIndex++, "2000", "х 2000", "10000", iconOre, Terms("2000"));
             }
             else if (k == ArenaKindGold)
             {
-                MakeFixedBetRow(_modalPanel, rowIndex++, "600", "х 600", "3000", iconGold);
-                MakeFixedBetRow(_modalPanel, rowIndex++, "2400", "х 2400", "12000", iconGold);
+                MakeFixedBetRow(_modalPanel, rowIndex++, "600", "х 600", "3000", iconGold, Terms("600"));
+                MakeFixedBetRow(_modalPanel, rowIndex++, "2400", "х 2400", "12000", iconGold, Terms("2400"));
             }
             else
             {
-                MakeBetRow(_modalPanel, rowIndex++, "green", "х " + SmithEntryAmount("green", 10), "300 · 300", iconGreenIngot);
-                MakeBetRow(_modalPanel, rowIndex++, "blue", "х " + SmithEntryAmount("blue", 15), "600 · 600", iconBlueIngot);
-                MakeBetRow(_modalPanel, rowIndex++, "purple", "х " + SmithEntryAmount("purple", 20), "1200 · 1200", iconPurpleIngot);
+                MakeBetRow(_modalPanel, rowIndex++, "green", "х " + SmithEntryAmount("green", 10), "300 · 300", iconGreenIngot, Terms("green"));
+                MakeBetRow(_modalPanel, rowIndex++, "blue", "х " + SmithEntryAmount("blue", 15), "600 · 600", iconBlueIngot, Terms("blue"));
+                MakeBetRow(_modalPanel, rowIndex++, "purple", "х " + SmithEntryAmount("purple", 20), "1200 · 1200", iconPurpleIngot, Terms("purple"));
             }
-            ExpeditionArenaOverlays.ApplyStakeChooser(_modalRoot.transform, _modalTitle, _modalCloseButtonTr, k, _smithRulesVersion);
+            ExpeditionArenaOverlays.ApplyStakeChooser(_modalRoot.transform, _modalTitle, _modalCloseButtonTr, k, _smithRulesVersion, offers);
+        }
+
+        private bool UpdateOffers(string mode, ExpeditionTournamentOffer[] offers)
+        {
+            if (string.IsNullOrEmpty(mode) || offers == null || offers.Length == 0) return false;
+            if (_offersByMode.TryGetValue(mode, out var previous) && previous.Length == offers.Length)
+            {
+                var same = true;
+                for (var i = 0; i < offers.Length; i++)
+                    if (previous[i]?.bet_tier != offers[i]?.bet_tier || previous[i]?.offer_terms != offers[i]?.offer_terms)
+                    {
+                        same = false;
+                        break;
+                    }
+                if (same) return false;
+            }
+            _offersByMode[mode] = offers;
+            return true;
         }
 
         private int SmithEntryAmount(string tier, int fallback)
@@ -1689,7 +1835,7 @@ namespace Project.UI
             le.preferredHeight = 0f;
         }
 
-        private void MakeFixedBetRow(Transform parent, int rowIndex, string betTier, string cost, string prize, Sprite icon)
+        private void MakeFixedBetRow(Transform parent, int rowIndex, string betTier, string cost, string prize, Sprite icon, string offerTerms)
         {
             var tier = string.IsNullOrWhiteSpace(betTier) ? "500" : betTier.Trim();
             var row = new GameObject("Row_fixed_" + tier);
@@ -1748,7 +1894,7 @@ namespace Project.UI
 
             var btn = row.AddComponent<Button>();
             btn.targetGraphic = rowImg;
-            btn.onClick.AddListener(() => _ = QueueJoinAsync(tier));
+            btn.onClick.AddListener(() => _ = QueueJoinAsync(tier, offerTerms));
         }
 
         private void EnsureToastBuilt()
@@ -1822,7 +1968,7 @@ namespace Project.UI
             _toastRoutine = null;
         }
 
-        private void MakeBetRow(Transform parent, int rowIndex, string tier, string cost, string prize, Sprite ingotSp)
+        private void MakeBetRow(Transform parent, int rowIndex, string tier, string cost, string prize, Sprite ingotSp, string offerTerms)
         {
             var row = new GameObject("Row_" + tier);
             row.transform.SetParent(parent, false);
@@ -1884,12 +2030,7 @@ namespace Project.UI
 
             var btn = row.AddComponent<Button>();
             btn.targetGraphic = rowImg;
-            btn.onClick.AddListener(() =>
-            {
-                if (tier == "green") OnPickBetGreen();
-                else if (tier == "blue") OnPickBetBlue();
-                else OnPickBetPurple();
-            });
+            btn.onClick.AddListener(() => _ = QueueJoinAsync(tier, offerTerms));
         }
 
         private void ApplyBetRowBg(Image rowImg, int rowIndexZeroBased)

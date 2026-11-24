@@ -5,6 +5,13 @@ prokrust-play.ru {
         X-Content-Type-Options nosniff
     }
     redir /escape /escape/ 308
+    redir /escape/privacy /escape/privacy/ 308
+    handle_path /escape/privacy/* {
+        root * /var/www/escape/privacy
+        header Cache-Control "no-cache"
+        header Referrer-Policy "no-referrer"
+        file_server
+    }
     handle_path /escape/downloads/* {
         root * /var/www/escape/downloads
         header Cache-Control "public, max-age=31536000, immutable"

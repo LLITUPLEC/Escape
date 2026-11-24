@@ -67,6 +67,7 @@ def main():
     spec.loader.exec_module(module)
     release, apk_name, apk, audio = module.validate_bundle(stage, expected_version=version)
     assert release['version'] == version and release['sha256'] == plan['apkSha256'] and release['bytes'] == plan['apkBytes']
+    assert release.get('version_code', plan['versionCode']) == plan['versionCode']
     assert apk_name == plan['apkFilename'] and len(audio) == plan['selectedAudioFiles']
     module.publish(stage, validate_only=True, expected_version=version)
     assert sha(live_helper) == expected_old

@@ -13,11 +13,13 @@ M.catalog={
   railwarden={matter=40,hp_basis_points=200,armor_basis_points=200},
   beastbreaker={matter=300,hp_basis_points=500,armor_basis_points=500,heal_basis_points=500,damage_basis_points=500},
   alchemist={matter=50,tesseract=1,heal_flat=300},
+  arena_regent={matter=0,damage_basis_points=1000},
+  rift_duelist={matter=0,hp_basis_points=500,damage_basis_points=500},
 }
 function M.validate(id,receipt)
   assert(id~="dawnwarden"and M.catalog[id]and type(receipt)=="table","cosmetics_invalid_reward_receipt")
   if receipt.version==1 then
-    assert(receipt.matter==5 and receipt.hp_basis_points==50,"cosmetics_invalid_reward_receipt")
+    assert(M.catalog[id].matter > 0 and receipt.matter==5 and receipt.hp_basis_points==50,"cosmetics_invalid_reward_receipt")
     for _,key in ipairs({"tesseract","armor_basis_points","damage_basis_points","heal_basis_points","crit_basis_points","heal_flat"})do
       assert((receipt[key]or 0)==0,"cosmetics_invalid_reward_receipt")
     end
@@ -45,6 +47,11 @@ end
 function M.fractions(total)
   return {hp=total.hp_basis_points/10000,armor=total.armor_basis_points/10000,damage=total.damage_basis_points/10000,
     healing=total.heal_basis_points/10000,crit_chance=total.crit_basis_points/10000,healing_flat=total.heal_flat}
+end
+function M.max_bonuses()
+  local total=M.empty()
+  for _,reward in pairs(M.catalog)do M.add(total,reward)end
+  return M.fractions(total)
 end
 function M.bonus_text(reward)
   local parts={}

@@ -20,6 +20,7 @@ namespace Project.UI
             icon.raycastTarget = false;
             var button = root.gameObject.AddComponent<Button>();
             button.targetGraphic = hit;
+            Project.Audio.ExpeditionAudio.BindButton(button);
             button.transition = Selectable.Transition.ColorTint;
             var colors = button.colors;
             colors.normalColor = Color.white;

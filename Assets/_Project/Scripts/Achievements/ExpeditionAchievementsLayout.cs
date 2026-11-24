@@ -18,6 +18,7 @@ namespace Project.Achievements
         private TMP_Text _empty;
         private TMP_Text _collection;
         private Image _backdrop;
+        private Sprite _tabFrame, _selectedTabFrame;
         private ExpeditionPanelArrival _pageArrival;
         private bool _inShell, _geometryDirty;
         private Vector2Int _lastScreenSize;
@@ -68,7 +69,9 @@ namespace Project.Achievements
             _collection = ExpeditionUi.Text(header, "CollectedMedals", "", 24, .044f, .10f, .49f, .40f);
             _collection.color = ExpeditionTheme.Amber;
 
-            var tabBar = ExpeditionUi.Rect(sheet, "JournalTabs", .03f, .754f, .97f, .824f);
+            _tabFrame = Resources.Load<Sprite>("Expedition/Shop/Frames/shelf-tab");
+            _selectedTabFrame = Resources.Load<Sprite>("Expedition/Frames/hero-appearance-frame");
+            var tabBar = ExpeditionUi.Rect(sheet, "JournalTabs", .03f, .717f, .97f, .824f);
             var sections = AchievementSections.All;
             for (var i = 0; i < sections.Count; i++)
             {
@@ -78,13 +81,16 @@ namespace Project.Achievements
                 var button = ExpeditionUi.Button(tabBar, "JournalTab-" + section.Id, section.TitleRu,
                     left + .004f, 0, right - .004f, 1, () => selectTab(section.Tab), false, 31);
                 var label = button.transform.Find("Label").GetComponent<TMP_Text>();
-                ExpeditionUi.SetRect(label.rectTransform, .024f, .04f, .976f, .47f);
+                button.image.type = Image.Type.Sliced;
+                button.image.pixelsPerUnitMultiplier = 4f;
+                ExpeditionUi.SetRect(label.rectTransform, .065f, .14f, .935f, .48f);
+                label.margin = Vector4.zero;
                 label.enableAutoSizing = true;
                 label.fontSizeMin = 22;
                 label.fontSizeMax = 31;
                 label.textWrappingMode = TextWrappingModes.NoWrap;
                 label.fontStyle = FontStyles.Bold;
-                var emblem = ExpeditionUi.Fill(button.transform, "BookmarkEmblem", .32f, .46f, .68f, .95f, Color.white);
+                var emblem = ExpeditionUi.Fill(button.transform, "BookmarkEmblem", .34f, .50f, .66f, .86f, Color.white);
                 emblem.preserveAspect = true;
                 emblem.sprite = ExpeditionTheme.Icon(section.Tab switch
                 {
@@ -98,7 +104,7 @@ namespace Project.Achievements
                 _tabs.Add(section.Tab, new JournalTab { Button = button, Label = label, Emblem = emblem, Badge = badge });
             }
 
-            var scrollSurface = ExpeditionUi.Fill(sheet, "JournalScroll", .03f, .018f, .97f, .748f, JournalSurface);
+            var scrollSurface = ExpeditionUi.Fill(sheet, "JournalScroll", .03f, .018f, .97f, .711f, JournalSurface);
             scrollSurface.raycastTarget = true;
             _scroll = scrollSurface.gameObject.AddComponent<ScrollRect>();
             ExpeditionUi.Fill(scrollSurface.transform, "AlbumBinding", .493f, .003f, .507f, .997f, new Color32(13, 27, 31, 255));
@@ -145,8 +151,8 @@ namespace Project.Achievements
             {
                 var tab = entry.Value;
                 var active = entry.Key == selected;
-                tab.Button.image.sprite = ExpeditionArt.Frame(active) ?? ExpeditionTheme.Plate;
-                tab.Label.color = active ? new Color32(35, 27, 18, 255) : ExpeditionTheme.Ivory;
+                tab.Button.image.sprite = (active ? _selectedTabFrame : _tabFrame) ?? ExpeditionArt.Frame();
+                tab.Label.color = active ? new Color32(255, 218, 141, 255) : ExpeditionTheme.Ivory;
                 tab.Emblem.color = active ? Color.white : new Color32(184, 167, 143, 255);
             }
             _pageArrival?.Play();

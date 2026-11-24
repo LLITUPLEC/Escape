@@ -8,6 +8,9 @@ namespace Project.UI
     [DisallowMultipleComponent]
     public sealed class ExpeditionSceneWorld : MonoBehaviour
     {
+        internal const string ShelterArt = "shelter-mine-light";
+        private const float ShelterWallClearanceUv = .90f;
+
         private RectTransform _viewport, _picture, _groundTarget, _figure;
         private Image _image;
         private string _art, _groundArt;
@@ -83,24 +86,32 @@ namespace Project.UI
                 center = target - Vector2.Scale(_groundUv - Vector2.one * .5f, source * scale);
                 center.x = Mathf.Clamp(center.x, (size.x - source.x * scale) * .5f, (source.x * scale - size.x) * .5f);
             }
+            else if (_art == ShelterArt)
+            {
+                // Keep the hanging lantern on screen when the world is wider than the viewport.
+                center.x = (size.x - source.x * scale) * .5f;
+            }
             _picture.anchorMin = _picture.anchorMax = _picture.pivot = Vector2.one * .5f;
             _picture.sizeDelta = source * scale;
             _picture.anchoredPosition = center;
-            if ((_art == "hub-backdrop" || _art == "shelter-mine-light") && _figure != null)
+            if ((_art == "hub-backdrop" || _art == ShelterArt) && _figure != null)
             {
-                var point = _picture.TransformPoint(Vector2.Scale(_figureUv - Vector2.one * .5f, _picture.rect.size));
-                var parent = _figure.parent as RectTransform;
-                Vector2 position = parent.InverseTransformPoint(point);
+                var parent = (RectTransform)_figure.parent;
+                var position = ExpeditionCombatantGrounding.GroundPoint(_picture, parent, _figureUv.x, _figureUv.y);
                 _figure.anchorMin = _figure.anchorMax = Vector2.one * .5f;
-                if (_art == "shelter-mine-light" && _figureImage != null && _figureImage.sprite != null)
+                if (_art == ShelterArt && _figureImage != null && _figureImage.sprite != null)
                 {
                     ExpeditionCombatantGrounding.TryGet(_figureImage.sprite, out var footprint);
                     _figure.pivot = footprint?.Contact ?? new Vector2(.5f, .02f);
-                    _figure.sizeDelta = ExpeditionCombatantGrounding.FullImageSize(_figureImage.sprite, footprint, parent.rect.width * .43f, parent.rect.height * .385f);
-                    // The contact point follows the painted floor. Keep the opaque body clear of the left controls and physical right edge on tall screens.
+                    // Fit the silhouette between the controls and the painted wall, keeping its contact on the floor.
+                    var wallPoint = ExpeditionCombatantGrounding.GroundPoint(_picture, parent, ShelterWallClearanceUv, _figureUv.y);
+                    var left = parent.rect.xMin + parent.rect.width * .37f;
+                    var right = Mathf.Min(wallPoint.x, parent.rect.xMin + parent.rect.width * .91f);
+                    var width = Mathf.Min(parent.rect.width * .43f, Mathf.Max(1f, right - left));
+                    _figure.sizeDelta = ExpeditionCombatantGrounding.FullImageSize(_figureImage.sprite, footprint, width, parent.rect.height * .385f);
                     var solid = footprint?.SolidBounds ?? new Rect(0, 0, 1, 1);
-                    var min = parent.rect.xMin + parent.rect.width * .37f - (solid.xMin - _figure.pivot.x) * _figure.sizeDelta.x;
-                    var max = parent.rect.xMin + parent.rect.width * .965f - (solid.xMax - _figure.pivot.x) * _figure.sizeDelta.x;
+                    var min = left - (solid.xMin - _figure.pivot.x) * _figure.sizeDelta.x;
+                    var max = right - (solid.xMax - _figure.pivot.x) * _figure.sizeDelta.x;
                     position.x = Mathf.Clamp(position.x, min, Mathf.Max(min, max));
                 }
                 else
@@ -111,7 +122,7 @@ namespace Project.UI
                 _figure.anchoredPosition = position;
                 if (_figureShadow != null)
                 {
-                    _figureShadow.enabled = _art == "shelter-mine-light" && _figureImage != null && _figureImage.sprite != null && _figureImage.enabled;
+                    _figureShadow.enabled = _art == ShelterArt && _figureImage != null && _figureImage.sprite != null && _figureImage.enabled;
                     if (_figureShadow.enabled)
                     {
                         ExpeditionCombatantGrounding.TryGet(_figureImage.sprite, out var footprint);

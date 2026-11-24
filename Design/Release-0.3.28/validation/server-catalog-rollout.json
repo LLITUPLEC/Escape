@@ -1,0 +1,72 @@
+{
+  "passed": true,
+  "sha256": "edebe17370eff4544fcc54d4b7150ad597b1bc340988ce31332fcc677cce799d",
+  "verifiedUtc": "2026-11-14T14:50:08.322856+00:00",
+  "itemsAdded": 27,
+  "offersAdded": 6,
+  "shop": {
+    "passed": true,
+    "legacyOfferCount": 22,
+    "currentOfferCount": 28,
+    "newPrices": {
+      "scroll_pve_frenzy": [
+        "gold",
+        5000,
+        0
+      ],
+      "mead_tournament": [
+        "gold",
+        1200,
+        1000
+      ],
+      "avicenna_postulates": [
+        "gold",
+        2000,
+        2000
+      ],
+      "recipe_relic_capacitor_green": [
+        "matter",
+        40,
+        0
+      ],
+      "recipe_relic_bastion_green": [
+        "matter",
+        40,
+        0
+      ],
+      "recipe_relic_echo_green": [
+        "matter",
+        40,
+        0
+      ]
+    },
+    "temporaryAccountDeleted": true
+  },
+  "auraCopyUpdated": [
+    "core-race"
+  ],
+  "catalogReadback": true,
+  "apiHealthy": true,
+  "isolated": {
+    "relic-supplies": {
+      "exit": 0,
+      "checks": 9,
+      "errors": 0
+    },
+    "consumables": {
+      "exit": 0,
+      "checks": 32,
+      "errors": 0
+    },
+    "aura-schedule": {
+      "exit": 0,
+      "checks": 22,
+      "errors": 0
+    },
+    "arena": {
+      "exit": 0,
+      "checks": 116,
+      "errors": 0
+    }
+  }
+}

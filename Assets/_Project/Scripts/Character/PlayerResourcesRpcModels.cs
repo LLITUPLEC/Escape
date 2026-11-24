@@ -10,6 +10,9 @@ namespace Project.Character
 
         public int energy;
         public int energy_max;
+        public int energy_regen_cap;
+        public int energy_regen_seconds;
+        public EnergyPurchaseTerms energy_purchase;
         public long ore;
         public long gold;
         public long ingots;
@@ -23,6 +26,44 @@ namespace Project.Character
         public string reason;
         public int spent;
         public int required;
+
+        internal PlayerResourcesRpcResponse CopyWallet() => (PlayerResourcesRpcResponse)MemberwiseClone();
+
+        internal void ApplyDisplayDelta(long goldDelta, long oreDelta, long matterDelta, long energyDelta, int energyLimit,
+            long minerKeyDelta = 0, long darkKeyDelta = 0)
+        {
+            gold = Adjust(gold, goldDelta);
+            ore = Adjust(ore, oreDelta);
+            matter = Adjust(matter, matterDelta);
+            energy = (int)Math.Min(energyLimit, Adjust(energy, energyDelta));
+            if (minerKeyDelta != 0 || darkKeyDelta != 0)
+            {
+                miner_key = Adjust(miner_key, minerKeyDelta);
+                dark_key = Adjust(dark_key, darkKeyDelta);
+                keys = Adjust(miner_key, dark_key);
+            }
+        }
+
+        private static long Adjust(long amount, long delta) => delta > 0 && amount > long.MaxValue - delta
+            ? long.MaxValue : Math.Max(0, amount + delta);
+    }
+
+    [Serializable] public sealed class MineAdmissionWallet
+    {
+        public int schema, energy;
+        public long ore, gold, matter, miner_key, dark_key;
+    }
+
+    [Serializable] internal sealed class MineAdmissionCost
+    {
+        public string resource;
+        public int amount;
+    }
+
+    [Serializable]
+    public sealed class EnergyPurchaseTerms
+    {
+        public int schema, matter_cost, matter_grant, gold_cost, gold_grant;
     }
 
     [Serializable]
@@ -42,5 +83,6 @@ namespace Project.Character
         public string mode;
         /// <summary>Сколько пакетов купить (1..50). Сервер умножает cost/grant.</summary>
         public int count;
+        public int expected_unit_cost, expected_unit_grant;
     }
 }

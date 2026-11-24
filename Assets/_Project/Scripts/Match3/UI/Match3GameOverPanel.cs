@@ -178,15 +178,17 @@ namespace Project.Match3
                     size.minHeight = size.preferredHeight = 166; size.flexibleHeight = 0;
                     var plate = ExpeditionUi.Ensure<Image>(row.gameObject);
                     ExpeditionUi.StylePanel(plate, Color.white); plate.raycastTarget = false;
+                    var withMead = row.Find("MeadBonus") != null;
                     var icon = row.Find("Icon")?.GetComponent<Image>();
                     if (icon != null)
                     {
-                        ExpeditionUi.SetRect(icon.rectTransform, .075f, .20f, .425f, .82f);
+                        ExpeditionUi.SetRect(icon.rectTransform, .075f, .20f, withMead ? .25f : .425f, .82f);
                         icon.preserveAspect = true; icon.raycastTarget = false;
                     }
                     var value = row.Find("Value")?.GetComponent<TMP_Text>();
                     if (value == null) continue;
-                    ExpeditionMatchStates.Place(value, row, icon != null ? .455f : .08f, .16f, .925f, .84f,
+                    var valueLeft = icon == null ? .08f : withMead ? .27f : .455f;
+                    ExpeditionMatchStates.Place(value, row, valueLeft, .16f, withMead ? .63f : .925f, .84f,
                         rewardValueFontSize, TextAlignmentOptions.MidlineLeft);
                     value.fontSizeMin = 23; value.fontSizeMax = rewardValueFontSize;
                     value.color = ExpeditionTheme.Ivory;
@@ -205,7 +207,8 @@ namespace Project.Match3
             _resetScroll = false;
         }
 
-        public void Show(bool won, string customRewardText = null, string customTitle = null, bool cancelled = false)
+        public void Show(bool won, string customRewardText = null, string customTitle = null, bool cancelled = false,
+            string outcomeNotice = null)
         {
             if (!_expeditionStyle) UseExpeditionStyle();
             BindBackCallback();
@@ -225,9 +228,9 @@ namespace Project.Match3
             rewardText.text = customRewardText ?? string.Empty;
             rewardText.gameObject.SetActive(!string.IsNullOrWhiteSpace(rewardText.text));
             var refund = !string.IsNullOrEmpty(customRewardText) && customRewardText.IndexOf("взнос возвращён", StringComparison.OrdinalIgnoreCase) >= 0;
-            _noticeFrame.gameObject.SetActive(refund || cancelled);
-            if (refund) _notice.text = customRewardText.Split('\n')[0].Trim();
-            if (cancelled) _notice.text = "Бой не начался. Победы и поражения не засчитаны.";
+            _notice.text = cancelled ? "Бой не начался. Победы и поражения не засчитаны."
+                : refund ? customRewardText.Split('\n')[0].Trim() : outcomeNotice ?? string.Empty;
+            _noticeFrame.gameObject.SetActive(!string.IsNullOrWhiteSpace(_notice.text));
             _resetScroll = true;
             RequestRewardRefresh();
         }

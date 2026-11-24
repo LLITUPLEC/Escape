@@ -92,6 +92,29 @@ test("cancel pending refunds recorded fee once after config change", function()
   assert(Entry.pay("a", COST)); assert(Entry.cancel("a")); assert(Entry.cancel("a"))
   assert(wallet("a").matter == 100 and active("a").status == "cancelled")
 end)
+test("an uncharged quote may be cancelled twice without minting funds",function()
+  assert(Entry.pay("a",COST,true) and active("a").debit_at_start)
+  assert(wallet("a").matter==100)
+  assert(Entry.cancel("a") and Entry.cancel("a") and wallet("a").matter==100)
+end)
+test("deferred race charges both humans once in their successful match bind",function()
+  assert(Entry.pay("a",COST,true) and Entry.pay("b",COST,true))
+  assert(wallet("a").matter==100 and wallet("b").matter==100)
+  seed("b",1)
+  assert(not Entry.claim({"a","b"},"late") and wallet("a").matter==100 and not receipt("a","late"))
+  seed("b",100)
+  fail_write=true
+  assert(not Entry.claim({"a","b"},"late") and wallet("a").matter==100 and wallet("b").matter==100)
+  fail_write=false
+  assert(Entry.claim({"a","b"},"late") and Entry.claim({"a","b"},"late"))
+  assert(wallet("a").matter==98 and wallet("b").matter==98 and #batches[#batches]==6)
+end)
+test("new deferred and old paid race quotes can claim the same match",function()
+  assert(Entry.pay("a",COST) and Entry.pay("b",COST,true))
+  assert(wallet("a").matter==98 and wallet("b").matter==100)
+  assert(Entry.claim({"a","b"},"mixed") and Entry.claim({"a","b"},"mixed"))
+  assert(wallet("a").matter==98 and wallet("b").matter==98)
+end)
 test("insufficient funds and duplicate resource lines cannot overdraw", function()
   seed("a", 3)
   local ok, err = Entry.pay("a", { { resource = "matter", amount = 2 }, { resource = "matter", amount = 2 } })
@@ -278,7 +301,7 @@ test("private receipts never grant client read or write access", function()
 end)
 
 local rpc_created = 0
-local RaceApi = require("duel_match3_race_api")({
+local race_deps = {
   CFG = { RACE_ENTRY_MATTER = 2 },
   ContestGoals = { race_entry_costs = function() return COST end,
     race_public_config = function() return { goal_mana = 200, entry = COST, rewards = {} } end },
@@ -289,7 +312,8 @@ local RaceApi = require("duel_match3_race_api")({
   make_bot_user_id = function(bot) return "zz-bot-" .. bot end,
   try_match_create = function() rpc_created = rpc_created + 1; return "match-" .. rpc_created end,
   race_goal_mana = function() return 200 end,
-})
+}
+local RaceApi = require("duel_match3_race_api")(race_deps)
 test("actual bot RPC requires entry before creating any match", function()
   rpc_created = 0
   local result = RaceApi.duel_match3_race_create({ user_id = "a" }, {session_epoch=0})
@@ -305,12 +329,119 @@ test("read-only info remains compatible with Unity empty payload", function()
   assert(not RaceApi.duel_match3_race_enter({ user_id = "a" }, "{}").ok)
 end)
 
-local hooks, matched = {}, nil
+test("server bot availability and wait time follow the operator switches", function()
+  local Settings = require("duel_server_settings")
+  assert(Settings.save("*", {["bots.race.enabled"]=false,["bots.race.wait_seconds"]=35}))
+  local info = RaceApi.duel_match3_race_info({user_id="a"}, "{}")
+  assert(info.ok and info.bot_available==false and info.bot_wait_seconds==35)
+  local _, version = Settings.read()
+  assert(Settings.save(version,{["bots.race.enabled"]=true,["bots.enabled"]=false}))
+  assert(RaceApi.duel_match3_race_info({user_id="a"}, "{}").bot_available==false)
+end)
+test("master and Race mode gate use one coherent settings version",function()
+  local Settings=package.loaded["modules.duel_server_settings"] or require("duel_server_settings")
+  local original_read,reads=Settings.read,0
+  local versions={
+    {["bots.enabled"]=true,["bots.race.enabled"]=false},
+    {["bots.enabled"]=false,["bots.race.enabled"]=true},
+  }
+  Settings.read=function()reads=reads+1;return versions[(reads-1)%2+1]end
+  local info=RaceApi.duel_match3_race_info({user_id="a"},"{}")
+  Settings.read=original_read
+  assert(info.ok and not info.bot_available and reads==1)
+end)
+test("disabled bot fallback refunds an old client's exact pending fee once", function()
+  rpc_created = 0
+  assert(RaceApi.duel_match3_race_enter({user_id="a"}, "epoch").ok)
+  local reference = active("a").receipt_id
+  assert(require("duel_server_settings").save("*", {["bots.race.enabled"]=false}))
+  local reply = RaceApi.duel_match3_race_create({user_id="a"}, {request_id=reference})
+  assert(not reply.ok and reply.bots_disabled and reply.entry_refunded and reply.err:find("Взнос возвращён",1,true))
+  assert(wallet("a").matter==100 and active("a").status=="cancelled" and rpc_created==0)
+  assert(not RaceApi.duel_match3_race_create({user_id="a"}, {request_id=reference}).ok)
+  assert(wallet("a").matter==100 and rpc_created==0)
+end)
+test("new client can retain the paid receipt and continue a human queue with bots disabled", function()
+  rpc_created = 0
+  assert(RaceApi.duel_match3_race_enter({user_id="a"}, "epoch").ok)
+  local reference = active("a").receipt_id
+  assert(require("duel_server_settings").save("*", {["bots.enabled"]=false}))
+  local reply = RaceApi.duel_match3_race_create({user_id="a"}, {request_id=reference,keep_entry_for_human=true})
+  assert(not reply.ok and reply.err=="race_bots_disabled" and reply.bots_disabled and not reply.entry_refunded)
+  assert(active("a").status=="pending" and wallet("a").matter==98 and rpc_created==0)
+  assert(Entry.pay("b",COST) and Entry.claim({"a","b"},"human-run","human-match"))
+  assert(active("a").status=="bound" and active("a").receipt_id==reference)
+end)
+test("a late disabled create cannot refund a newer pending admission", function()
+  assert(Entry.pay("a", COST))
+  local old = active("a").receipt_id
+  assert(Entry.cancel("a") and Entry.pay("a", COST))
+  local current = active("a").receipt_id
+  assert(require("duel_server_settings").save("*", {["bots.race.enabled"]=false}))
+  local reply = RaceApi.duel_match3_race_create({user_id="a"}, {request_id=old})
+  assert(not reply.ok and reply.err=="admission_mismatch" and current~=old)
+  assert(active("a").status=="pending" and active("a").receipt_id==current and wallet("a").matter==98)
+end)
+test("disabled fallback never claims a refund when its canonical write fails", function()
+  rpc_created = 0
+  assert(Entry.pay("a", COST))
+  assert(require("duel_server_settings").save("*", {["bots.race.enabled"]=false}))
+  fail_write = true
+  local reply = RaceApi.duel_match3_race_create({user_id="a"}, {request_id=active("a").receipt_id})
+  assert(not reply.ok and not reply.entry_refunded and rpc_created==0)
+  assert(wallet("a").matter==98 and active("a").status=="pending")
+end)
+test("an admitted Race match remains recoverable after bots are disabled", function()
+  assert(Entry.pay("a", COST) and Entry.claim({"a","zz-bot-race_bot"},"played","admitted-match"))
+  assert(require("duel_server_settings").save("*", {["bots.enabled"]=false}))
+  local deps = copy(race_deps)
+  deps.recover_match = function() return {ok=true,active=true,pvp_race=true,match_id="admitted-match"} end
+  local recovering = require("duel_match3_race_api")(deps)
+  local reply = recovering.duel_match3_race_create({user_id="a"},{request_id=active("a").receipt_id})
+  assert(reply.ok and reply.resumed and reply.match_id=="admitted-match")
+  assert(wallet("a").matter==98 and active("a").status=="bound")
+end)
+test("an active friendly Race is not a public fallback admission", function()
+  assert(Entry.pay("a", COST))
+  local request_id = active("a").receipt_id
+  local deps = copy(race_deps)
+  deps.recover_match = function() return {ok=true,active=true,pvp_race=true,friendly_match=true,match_id="friend-match"} end
+  local reply = require("duel_match3_race_api")(deps).duel_match3_race_create({user_id="a"},{request_id=request_id})
+  assert(not reply.ok and reply.err=="match_in_progress" and reply.active_match.match_id=="friend-match")
+  assert(wallet("a").matter==98 and active("a").status=="pending" and active("a").receipt_id==request_id)
+end)
+
+local hooks, after_hooks, matched, pinned, unpinned = {}, {}, nil, nil, nil
+package.loaded["modules.duel_match_capacity"]={before=function() return true end,
+  pin=function(...) pinned={...} end,unpin=function(...) unpinned={...} end}
 nk.register_rt_before = function(fn, name) hooks[name] = fn end
+nk.register_rt_after = function(fn,name) after_hooks[name]=fn end
 nk.register_matchmaker_matched = function(fn) matched = fn end
-package.loaded["modules.duel_api_rate_limit"] = { consume = function() end }
+package.loaded["modules.duel_api_rate_limit"] = { consume = function() end, require_current = function() end }
 dofile("Server/nakama/modules/duel_api_rate_guard.lua")
 dofile("Server/nakama/modules/duel_matchmaker.lua")
+test("MatchmakerAdd after hook pins only an issued outgoing ticket to the incoming mode and request",function()
+  local ctx={user_id="a",session_id="socket-a"}
+  local input={cid="1",matchmaker_add={string_properties={mode="match3",rules="race",capacity_request_id="race-1"}}}
+  pinned=nil
+  after_hooks.MatchmakerAdd(ctx,{cid="1",error={code=7}},input)
+  after_hooks.MatchmakerAdd(ctx,{cid="1",matchmaker_ticket={ticket=""}},input)
+  assert(not pinned)
+  after_hooks.MatchmakerAdd(ctx,{cid="1",matchmaker_ticket={ticket="ticket-1"}},input)
+  assert(table.concat(pinned,",")=="a,race,socket-a,ticket-1,race-1")
+  after_hooks.MatchmakerAdd(ctx,{cid="2",matchmaker_ticket={ticket="ticket-2"}},
+    {cid="2",matchmaker_add={string_properties={mode="match3"}}})
+  assert(table.concat(pinned,",")=="a,classic,socket-a,ticket-2")
+end)
+test("MatchmakerRemove after hook unpins only the ticket named by a successful request",function()
+  local ctx={user_id="a",session_id="socket-a"}
+  local input={cid="3",matchmaker_remove={ticket="ticket-2"}}
+  unpinned=nil
+  after_hooks.MatchmakerRemove(ctx,{cid="3",error={code=5}},input)
+  assert(not unpinned)
+  after_hooks.MatchmakerRemove(ctx,{cid="3"},input)
+  assert(table.concat(unpinned,",")=="a,socket-a,ticket-2")
+end)
 test("actual realtime hooks reject unpaid tickets before creation", function()
   local payload = { matchmaker_add = { string_properties = { mode = "match3", rules = "race" } } }
   local ok, err = pcall(hooks.MatchmakerAdd, { user_id = "a" }, payload)
@@ -361,7 +492,8 @@ end
 local start = assert(source:find("local function match_join(context", 1, true))
 local stop = assert(source:find("local function augment_arena_game_over_payload", start, true))
 local env = setmetatable({
-  nk = nk, RaceApi = { Entry = Entry }, Runtime = { Rounds=require("modules.duel_match3_rounds"), Presence = require("modules.duel_match3_presence") },
+  nk = nk, RaceApi = { Entry = Entry }, Runtime = { Rounds=require("modules.duel_match3_rounds"),
+    Presence = require("modules.duel_match3_presence"), TestAccounts={remember_unlisted=function()end} },
   count_present_players = function(match) local n = 0; for _ in pairs(match.presences) do n = n + 1 end; return n end,
   sorted_two_players = function() return { "a", "b" } end,
   new_stats = function() error("stats initialized before entry claim") end,

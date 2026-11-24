@@ -48,8 +48,8 @@ namespace Project.Editor
             }
             foreach (var expected in new[]
             {
-                (ExpeditionCue.TournamentCountdown, "tik_timer.wav"), (ExpeditionCue.BattleStart, "start_battle_2.wav"),
-                (ExpeditionCue.CascadeFall, "fall.wav"), (ExpeditionCue.ExtraTurn, "5+.wav")
+                (ExpeditionCue.TournamentCountdown, "tik_timer.wav"), (ExpeditionCue.BattleStart, "start_battle.wav"),
+                (ExpeditionCue.CascadeFall, "fall.wav"), (ExpeditionCue.ExtraTurn, "5++.wav")
             })
             {
                 var path = "Assets/_Project/Audio/SFX/Match3/" + expected.Item2;

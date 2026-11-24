@@ -1,0 +1,17 @@
+{
+  "passed": true,
+  "checkedUtc": "2026-11-20T19:46:56.643023+00:00",
+  "referenceFiles": 2467,
+  "candidateFiles": 2467,
+  "referenceManifestSha256": "1784984a631829f7333892f1fb2d4a26571b9b6130e21ecbaa1f3930ffda1690",
+  "candidateManifestSha256": "1e337442b69eb09a6c288ba8a1dd6268e7a3108c10b5ecc42bf02095f9f62eeb",
+  "missing": [],
+  "added": [],
+  "changed": [
+    "ProjectSettings/ProjectSettings.asset"
+  ],
+  "phase": "before-publication",
+  "allowedDifference": "Exact 0.3.36 / 38 to 0.3.37 / 39 identity update",
+  "expectedBuildSettingsSha256": "faf2ec4e1c2de9021615cec4b047872e009c79a89249019167e335d3681063f3",
+  "snapshotManifestSha256": "fb58e1ceab2164baa7bd78cab33a0ec950bb2f40ef552539d58415a89b1d9324"
+}

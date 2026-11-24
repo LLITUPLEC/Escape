@@ -1,0 +1,35 @@
+{
+  "passed": true,
+  "sha256": "10ba083049ff03cc81dcd9fdb15be735d371dbee92594c3e8597348bb5cc6cbd",
+  "verifiedUtc": "2026-11-15T20:56:51.791153+00:00",
+  "apiHealthy": true,
+  "singleCraftVerified": true,
+  "meadBonusPercent": 60,
+  "meadShopDescriptionVerified": true,
+  "isolated": {
+    "workshop-single": {
+      "exit": 0,
+      "checks": 6,
+      "errors": 0
+    },
+    "arena-mead": {
+      "exit": 0,
+      "checks": 118,
+      "errors": 0
+    },
+    "relic-supplies": {
+      "exit": 0,
+      "checks": 9,
+      "errors": 0
+    }
+  },
+  "shop": {
+    "passed": true,
+    "legacyOffers": 22,
+    "currentOffers": 28,
+    "meadPercent": 60,
+    "meadGoldPrice": 1200,
+    "meadOrePrice": 1000,
+    "temporaryAccountDeleted": true
+  }
+}

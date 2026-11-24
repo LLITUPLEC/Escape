@@ -258,6 +258,18 @@ namespace Project.Editor
                         Require(calls[tier] == 1 && !chooser.ConfirmButton.interactable, "Explicit confirmation did not invoke exactly one original local callback.");
                     }
                     checks.Add(mode + ": all current tiers show explicit stake/prize currencies, base net only for same currency, no auto-entry; local selection + exactly-once explicit confirmation.");
+                    if (kind == "ore")
+                    {
+                        var quote = new ExpeditionTournamentOffer { bet_tier = "500", entry_amount = 650, ore = 4200,
+                            forecast_percent = 31, offer_terms = "fixture" };
+                        ExpeditionTournamentStakeChooser.Apply(modal, title, close.transform, kind, version, new[] { quote });
+                        var row = panel.Find("Row_500");
+                        row.GetComponent<Button>().onClick.Invoke();
+                        Require(row.Find("StakeAmount").GetComponent<TMP_Text>().text == "650", "The server quote did not replace the displayed entry amount.");
+                        Require(panel.Find("StakeRules").GetComponent<TMP_Text>().text.Contains("31%"), "The selected server forecast rate did not replace the default.");
+                        Require(chooser.ConfirmButton.GetComponentInChildren<TMP_Text>().text.Contains("650"), "The confirmation did not use the displayed entry amount.");
+                        checks.Add("Changed offers supply the displayed stake, confirmation and forecast rate.");
+                    }
                     UnityEngine.Object.DestroyImmediate(modal.gameObject);
                 }
                 var report = new Report { passed = true, completed = true, checkedUtc = DateTime.UtcNow.ToString("O"), checks = checks.ToArray(), screenshots = shots.ToArray(), rpcOrAccountActions = false };

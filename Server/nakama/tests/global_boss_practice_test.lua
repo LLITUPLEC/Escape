@@ -18,7 +18,7 @@ local config=Boss.config();config.max_hp=50000;config.base_damage=3500;config.ma
 F.put(Boss.COLLECTION,SYSTEM,'config',config)
 F.put('duel_player_cosmetics','hero','appearance_v1',{unlock_reward_receipts={phoenix={version=1,matter=5,hp_basis_points=50}}})
 F.put('progress','hero','profile',{energy=0,gold=1,level=2})
-F.put('sheet','hero','v1',{inventory={},consumables={armed={item_id='elixir_assault'}}})
+F.put('sheet','hero','v1',{inventory={},consumables={armed={item_id='elixir_assault',activation_id='practice-elixir'}}})
 local before=copy(F.db);local function untouched(n)check(same(before,F.db)and#F.writes==0,n)end
 check(not Boss.rpc_practice({},{}).ok,'practice requires authentication')
 check(not Boss.rpc_practice({user_id='hero'},{session_epoch=6}).ok,'practice rejects stale login epoch')
@@ -32,8 +32,8 @@ untouched('practice admission cannot initialize an event or spend any account re
 local emitted={};local player_applied=0
 Battle.configure({api=Boss,CFG=CFG,new_stats=Engine.new_stats,new_board=Engine.new_board,ensure_board=Engine.ensure_board,
  init_cheat_rows=Engine.init_cheat_rows,ensure_queue=function()end,update_cheat_rows=Engine.update_cheat_rows,
- read_sheet=function()error('practice cannot read/consume armed consumables')end,
- effects={normalize=function()error('practice cannot normalize consumables')end,apply=function()error('practice cannot apply consumables')end},
+ read_sheet=function()return F.get('sheet','hero','v1')end,
+ effects=require('modules.duel_consumable_effects'),
  apply_player=function(actor,uid,read_only)
   assert(read_only and uid=='hero');player_applied=player_applied+1
   actor.hp=100000;actor.max_hp=100000;actor.initial_hp=100000;actor.base_damage=5000;actor.base_armor=0;actor.base_crit=1;actor.mana=100
@@ -50,7 +50,8 @@ local function message(op,data)return{{sender={user_id='hero'},op_code=op,data=d
 local s=launch(1)
 check(s.stats[s.bot_user_id].hp==50000 and s.stats.hero.hp==s.stats.hero.max_hp,'practice starts both sides at full HP')
 check(s.stats[s.bot_user_id].base_damage==3500 and s.global_boss.boss_own_turn==0 and s.global_boss.next_scream_turn==1,'practice resets adaptation and scream to original config')
-check(not s._consumable_bindings,'practice leaves armed consumables and bounty completely outside the battle')
+check(s._consumable_bindings.hero.item_id=='elixir_assault' and s.stats.hero.consumable_damage_mult==1.2,
+ 'practice previews the active PvE elixir without consuming it')
 -- A real petard action uses the actual shipping resolve and mana/cooldown rules.
 Battle.loop({},s,1,message(17));Battle.loop({},s,2,message(CFG.OP_ACTION_REQUEST,{actionType=4,fromX=-1,fromY=-1,toX=-1,toY=-1,cx=-1,cy=-1}))
 check(s.global_boss.my_damage>0 and s.stats[s.bot_user_id].hp<50000,'actual engine damage is recorded only in the private practice HP')

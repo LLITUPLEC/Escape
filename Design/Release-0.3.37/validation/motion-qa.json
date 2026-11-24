@@ -1,0 +1,56 @@
+{
+  "version": "0.3.37",
+  "testedSource": "1784984a631829f7333892f1fb2d4a26571b9b6130e21ecbaa1f3930ffda1690",
+  "candidateSource": "1e337442b69eb09a6c288ba8a1dd6268e7a3108c10b5ecc42bf02095f9f62eeb",
+  "unityVersion": "6000.3.9f1",
+  "checkedUtc": "2026-11-20T19:22:35.1120318Z",
+  "shelter": {
+    "resolution": [
+      1080,
+      1920
+    ],
+    "fps": 12,
+    "frames": 24,
+    "changedPixels": {
+      "lampsAndDust": 73516,
+      "buttonSheen": 2744,
+      "tapSparks": 707
+    },
+    "websiteImageSha256": "e26331deb78f1fdb918f078f5ddd79a1e341db38b3695fd1c09ecac9844535a4"
+  },
+  "nativeRender": {
+    "checks": 248,
+    "images": 17,
+    "resolutions": [
+      "1080x1920",
+      "1080x2400"
+    ]
+  },
+  "battleEntry": {
+    "checks": 6,
+    "mineReturns": 36,
+    "revealWaits": 2
+  },
+  "reconnect": {
+    "checks": 115,
+    "offlineFixture": true
+  },
+  "achievements": {
+    "checks": 943,
+    "images": 17
+  },
+  "physicalAndroidTest": false,
+  "sceneTransitionPlayMode": {
+    "environment": "Unity 6000.3.9f1, two offline test scenes",
+    "inputs": "Production scene transition, lift and UI rendering, with isolated appearance and audio dependencies",
+    "ordinaryLoad": true,
+    "repeatSameScene": true,
+    "redirectDuringSceneLoaded": true,
+    "redirectBeforeLoad": true,
+    "unscaledTime": true,
+    "overlayReusedAndDisabledAfterEachLoad": true,
+    "destinationButtonClicks": 4,
+    "eventsSha256": "8a0588ba986da41ebb2db53908bd71ffe0352322e76ed6662d79bc3ee571199f",
+    "successfulRuns": 2
+  }
+}

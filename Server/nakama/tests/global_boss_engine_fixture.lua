@@ -2,6 +2,7 @@
 -- Both live battles and calibration use these exact resolve/AI functions.
 package.path="Server/nakama/?.lua;"..package.path
 local nk={json_encode=function(v)return v end,json_decode=function(v)return v end,
+ storage_read=function()return{}end,
  logger_error=function()end,logger_warn=function()end,logger_info=function()end,
  register_rpc=function()end,register_req_before=function()end,register_req_after=function()end}
 package.loaded.nakama=nk
@@ -9,8 +10,10 @@ local f=assert(io.open("Server/nakama/modules/duel_match3.lua","r"));local sourc
 local prefix=assert(source:find("local function parse_action",1,true))
 local suffix=assert(source:find("local function validate_action_basic",prefix,true))
 local finish=assert(source:find("local function match_init",suffix,true))
-local code=source:sub(1,prefix-1)..source:sub(suffix,finish-1)..[[
+local init_finish=assert(source:find("local function match_join_attempt",finish,true))
+local code=source:sub(1,prefix-1)..source:sub(suffix,init_finish-1)..[[
 return {CFG=CFG,Runtime=Runtime,new_stats=new_stats,new_board=init_board,ensure_board=ensure_active_board_has_valid_swaps,make_sync=make_sync_msg,
+ init_match=match_init,bot_delay=bot_think_delay_ticks,bot_quality=bot_sim_quality_y_min,armor=get_armor,shield=apply_shield_stack,affix_turn=apply_turn_end_affix_effects,
  choose=choose_bot_action,resolve=resolve_action,validate=validate_action_basic,action_cost=action_mana_cost,
  tick_cooldowns=tick_cooldowns,tick_buffs=tick_buffs_end_turn,finish_turn=finish_turn_and_broadcast,
  init_cheat_rows=init_cheat_rows,update_cheat_rows=update_cheat_rows_from_board,

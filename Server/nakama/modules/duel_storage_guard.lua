@@ -1,6 +1,8 @@
 -- Runtime storage writes bypass client request hooks. Reserve game state for
 -- server code, including the very first create (permissions alone cannot do it).
 local nk = require("nakama")
+local auth_ok, Authority = pcall(require, "modules.duel_session_authority")
+if not auth_ok then Authority = require("duel_session_authority") end
 
 local function server_collection(collection)
   if type(collection) ~= "string" then return false end
@@ -24,11 +26,15 @@ local function guard_objects(payload, field)
 end
 
 nk.register_req_before(function(ctx, payload)
-  return guard_objects(payload, "objects")
+  local permitted = guard_objects(payload, "objects")
+  if permitted then Authority.require_current(ctx) end
+  return permitted
 end, "WriteStorageObjects")
 
 nk.register_req_before(function(ctx, payload)
-  return guard_objects(payload, "object_ids")
+  local permitted = guard_objects(payload, "object_ids")
+  if permitted then Authority.require_current(ctx) end
+  return permitted
 end, "DeleteStorageObjects")
 
 return { is_server_collection = server_collection }

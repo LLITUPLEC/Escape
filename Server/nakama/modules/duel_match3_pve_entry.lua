@@ -57,9 +57,9 @@ function M.new(deps)
   local progress_read, progress_write = assert(deps.read_pve_progress), assert(deps.build_pve_progress_write)
   local journal = deps.journal or Journal.new()
   local now = deps.now or os.time
-  local function alive(match_id)
+  local function alive(match_id, uid)
     if tostring(match_id or "") == "" then return nil, "pve_match_proof_missing" end
-    local ok, value, err = pcall(deps.match_get or nk.match_get, match_id)
+    local ok, value, err = pcall(deps.match_get or nk.match_get, match_id, uid)
     if not ok or err ~= nil then return nil, "match_probe_unavailable" end
     return value ~= nil
   end
@@ -88,7 +88,7 @@ function M.new(deps)
         if prestart then
           if receipt.match_id ~= prestart.match_id or receipt.run_id ~= prestart.run_id then return false,"pve_entry_in_use"end
         else
-          local live, probe_err = alive(receipt.match_id)
+          local live, probe_err = alive(receipt.match_id, uid)
           if live == nil then return false, probe_err end
           if live then return true, nil, receipt end
         end
@@ -183,7 +183,7 @@ function M.new(deps)
         return true, nil, active, progress
       end
       if active and active.status == "consumed" then
-        local live, err = alive(active.match_id)
+        local live, err = alive(active.match_id, uid)
         if live == nil then return false, err end
         if live then return false, "pve_match_in_progress" end
       end
@@ -255,6 +255,16 @@ function M.new(deps)
     end
     if write_wallet then writes[#writes + 1] = progress_write(uid, progress, wallet_version) end
     return writes
+  end
+
+  function E.defeat_receipt(uid, token)
+    local row, version = read(uid, "launch:" .. token)
+    assert(row and row.status == "consumed", "mine_entry_not_consumed")
+    return row, version
+  end
+
+  function E.defeat_write(uid, token, receipt, version)
+    return object(uid, "launch:" .. token, receipt, version)
   end
 
   function E.consume(uid, token, run_id)

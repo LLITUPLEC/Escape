@@ -1,0 +1,15 @@
+{
+  "passed": true,
+  "apk": "Escape-Expedition-0.3.38-RuStore.apk",
+  "package": "com.UnityTechnologies.com.unity.template.urpblank",
+  "version": "0.3.38",
+  "versionCode": 40,
+  "bytes": 135178503,
+  "sha256": "1e84dbfb0b595e71a017387d77b82c91e0d3c8573a328d2da4674f193e803553",
+  "certificateSha256": "db747528c865c06eac347c086c251013e29e042e639138a4ffc55b349348bd83",
+  "websiteSha256": "1d5c7c4f0f799a67e7e814517b07d18bdac92f645e895986555956e81d93339a",
+  "websiteApkUnchanged": true,
+  "payloadEntriesVerified": 418,
+  "physicalDeviceTested": false,
+  "uploadedToStore": false
+}

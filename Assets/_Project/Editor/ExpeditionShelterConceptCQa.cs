@@ -106,8 +106,7 @@ namespace Project.Editor
                 var modalHost = ExpeditionUi.Rect(root.transform, "ExpeditionModalHost", 0, 0, 1, 1);
                 var header = content.gameObject.AddComponent<ExpeditionResourceHeader>(); header.enabled = false;
                 var build = typeof(ExpeditionResourceHeader).GetMethods(I).Single(method => method.Name == "Build" && method.GetParameters().Length == 4);
-                // No bootstrap exists while Build starts its fetches: every service returns not_initialized synchronously.
-                // A disabled legacy menu suppresses the scene-owned resource polling coroutine.
+                // The disabled presentation has no connected gameplay session.
                 build.Invoke(header, new object[] { content, modalHost, menu, true });
                 Check(Label(header, "_name") == "Загрузка…" && new[] { "_energy", "_gold", "_ore", "_matter" }.All(field => Label(header, field).Contains("—")), "Unhydrated C header has neutral identity and all four resource placeholders " + name, report);
 
@@ -118,11 +117,9 @@ namespace Project.Editor
                 Set(bootstrap, "<Session>k__BackingField", session); Static(typeof(NakamaBootstrap), "<Instance>k__BackingField", bootstrap);
                 var scope = LocalAccountCacheScope.Current;
                 SeedServices(scope); SeedAchievements(scope);
-                Set(header, "_accountScope", scope);
-                var profile = JsonUtility.FromJson<CharacterGetRpcResponse>("{\"ok\":true,\"progression\":{\"level\":8,\"xp\":25000}}");
-                var nickname = JsonUtility.FromJson<NicknameStatusRpcResponse>("{\"ok\":true,\"username\":\"ProKrust\"}");
-                var resources = JsonUtility.FromJson<PlayerResourcesRpcResponse>("{\"ok\":true,\"ore\":12450,\"gold\":2380,\"matter\":160,\"energy\":8,\"energy_max\":20000}");
-                var applied = (bool)Call(header, "TryApplyHydration", profile, nickname, resources, scope, (int)Get(header, "_profileVersion"), CancellationToken.None);
+                Call(header, "SyncAccountScope");
+                var snapshot = JsonUtility.FromJson<ShelterSnapshot>("{\"ok\":true,\"level\":8,\"xp\":25000,\"username\":\"ProKrust\",\"resources\":{\"ok\":true,\"ore\":12450,\"gold\":2380,\"matter\":160,\"energy\":8,\"energy_max\":20000}}");
+                var applied = (bool)Call(header, "TryApplyHydration", snapshot, scope, (int)Get(header, "_profileVersion"), CancellationToken.None);
                 Check(applied && header.HydratedCurrentAccount && Label(header, "_name") == "ProKrust" && Label(header, "_level") == "Уровень 8", "Actual complete same-account server DTOs hydrate the C profile " + name, report);
                 Check(Label(header, "_ore") == CompactResourceAmount.Format(12450) && Label(header, "_gold") == "2380" && Label(header, "_matter") == "160" && Label(header, "_energy") == "8", "All four C resource cells render authoritative wallet values; energy omits the20000 capacity " + name, report);
                 var xpText = new string(Label(header, "_xpValue").Where(character => !char.IsWhiteSpace(character)).ToArray());
@@ -178,8 +175,8 @@ namespace Project.Editor
                 VerifyCountBadges(body, friendState, scene, camera, target, name, report);
                 Save(scene, camera, target, name, report);
                 VerifyGeometry(content, body, header, world, name, report);
-                profile.progression.level = PlayerLevelXpTable.MaxLevel; profile.progression.xp = PlayerLevelXpTable.Thresholds.Last();
-                Call(header, "TryApplyHydration", profile, nickname, resources, scope, (int)Get(header, "_profileVersion"), CancellationToken.None);
+                snapshot.level = PlayerLevelXpTable.MaxLevel; snapshot.xp = PlayerLevelXpTable.Thresholds.Last();
+                Call(header, "TryApplyHydration", snapshot, scope, (int)Get(header, "_profileVersion"), CancellationToken.None);
                 Check(Label(header, "_xpValue") == "MAX", "C profile handles the actual maximum game level without inventing a next XP threshold " + name, report);
                 Call(header, "SetShelterExpanded", false);
                 Canvas.ForceUpdateCanvases(); Call(header, "LayoutShelterHeader"); Canvas.ForceUpdateCanvases();

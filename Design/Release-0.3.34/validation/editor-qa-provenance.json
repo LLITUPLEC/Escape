@@ -1,0 +1,16 @@
+{
+  "runtimeSourceDifferences": [],
+  "editorOnlyQaCorrections": [
+    {
+      "path": "Assets/_Project/Editor/ExpeditionAchievementJournalQa.cs",
+      "buildEditorTestSha256": "aa6f3086bab19539d5e5615dcebe9339e4590cc5e57e0890144d373993c27137",
+      "validatedEditorTestSha256": "7f552b5f7a26320d8dbd8ba2050ecede7395ef72cc552c69ace32ce29e8f9f28"
+    },
+    {
+      "path": "Assets/_Project/Editor/ExpeditionBattleReconnectQa.cs",
+      "buildEditorTestSha256": "cbc3458f0b22f8130bb6982862a6e2a632446c33ec1d49158033fbe732967395",
+      "validatedEditorTestSha256": "aba1040dfad80b61b3bcc1e43f728ba024302e6dc3d294adf22e3064bba54d4c"
+    }
+  ],
+  "reason": "Updated offline fallback count assertion and queue test tuple handling/main-thread dispatcher fixture after the Android build started. Runtime source, Resources, assets and dependencies remained identical."
+}

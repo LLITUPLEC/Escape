@@ -1,0 +1,49 @@
+{
+  "passed": true,
+  "version": "0.3.32",
+  "engine": "Unity 6000.3.9f1",
+  "checkedUtc": "2026-11-17T05:07:45.6576242Z",
+  "verification": "Native Editor rendering with offline sample data",
+  "physicalDeviceTested": false,
+  "profiles": [
+    {
+      "width": 1080,
+      "height": 1920,
+      "insets": {
+        "right": 0,
+        "top": 0,
+        "bottom": 0,
+        "left": 0
+      }
+    },
+    {
+      "width": 1080,
+      "height": 2400,
+      "insets": {
+        "right": 6,
+        "top": 80,
+        "bottom": 40,
+        "left": 18
+      }
+    }
+  ],
+  "poses": [
+    "male",
+    "female"
+  ],
+  "checks": 664,
+  "screenshots": 60,
+  "nativeReportSha256": "bdd4e11bb335d452fc108a3a7ed42ae3d68bdd91b38b781ce85e64396aa44d33",
+  "tallPhoenixPreviewSha256": "bdf0b355da3120c4165016f782010713dea9e36e9f7a72e397c53d0074401653",
+  "publicPreviewSha256": "21eec0e97a0958f23f06f5d898b364df058cabac357fa448721936fd335b1e4a",
+  "publicPreviewVfxChangedPixels": 8313,
+  "phoenixFaceAndNeckMovementPixels": 0,
+  "checked": [
+    "Full viewport coverage",
+    "Lantern in frame",
+    "Silhouette clearance from left controls and right wall",
+    "Feet remain on painted floor",
+    "Layered idle poses and visible VFX",
+    "Phoenix face and neck geometry stay fixed"
+  ]
+}

@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import socket
@@ -35,6 +36,9 @@ def capture_runtime_diagnostics(cmd, escape, scenario):
 
 
 def suite_arguments(escape, root, project, scenario):
+    if scenario == "escape-admin":
+        return ["python3", str(escape / "escape_admin_probe.py"), "--config", str(root / "secrets/server.yml"),
+            "--report", str(escape / "multiclient-isolated-escape-admin.json")]
     if scenario == "recovery":
         return ["python3", str(escape / "recovery_probe.py"), "--url", "http://127.0.0.1:28350",
             "--console-url", "http://127.0.0.1:28351", "--config", str(root / "secrets/server.yml"),
@@ -45,7 +49,7 @@ def suite_arguments(escape, root, project, scenario):
         "--url", "http://127.0.0.1:28350", "--console-url", "http://127.0.0.1:28351",
         "--config", str(root / "secrets/server.yml"), "--scenario", scenario,
         "--report", str(escape / ("multiclient-isolated-" + scenario + ".json"))]
-    if scenario in ("all", "lifecycle", "smith", "daily", "consumables", "cosmetics", "guidance", "global-boss", "global-boss-practice", "equipment-sets", "reconnect-0317", "shop"):
+    if scenario in ("all", "lifecycle", "arena-mead", "smith", "daily", "consumables", "cosmetics", "guidance", "global-boss", "global-boss-practice", "equipment-sets", "practice-equipment", "reconnect-0317", "shop", "relic-supplies", "workshop-single", "mine-abilities"):
         result.extend(["--item-catalog", str(root / "item-catalog.json")])
     if scenario == "all":
         result.extend(["--catalog-migration-helper", str(root / "catalog-migration/merge_consumable_catalog.py"),
@@ -56,11 +60,17 @@ def suite_arguments(escape, root, project, scenario):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scenario", default="arena")
+    parser.add_argument("--isolated-stage", action="store_true", help="Use a private release validation directory under /opt/escape")
     args = parser.parse_args()
-    escape = Path("/opt/escape").resolve()
+    project_root = Path("/opt/escape").resolve()
+    escape = Path.cwd().resolve() if args.isolated_stage else project_root
+    if args.isolated_stage and (escape.parent != project_root or
+        not re.fullmatch(r"release[0-9]{3,12}-validation-[a-f0-9]{12}", escape.name) or
+        Path(__file__).resolve().parent != escape):
+        raise SystemExit("Run the isolated stage copy in its private release validation directory")
     if Path.cwd().resolve() != escape or not (escape / "runtime/duel_match3.lua").is_file():
         raise SystemExit("Run from the existing /opt/escape project only")
-    if args.scenario in ("recovery", "all", "lifecycle", "smith", "daily", "consumables", "cosmetics", "guidance", "global-boss", "global-boss-practice", "equipment-sets", "reconnect-0317", "shop") and not (escape / "recovery-item-catalog.json").is_file():
+    if args.scenario in ("recovery", "all", "lifecycle", "arena-mead", "smith", "daily", "consumables", "cosmetics", "guidance", "global-boss", "global-boss-practice", "equipment-sets", "practice-equipment", "reconnect-0317", "shop", "relic-supplies", "workshop-single", "mine-abilities") and not (escape / "recovery-item-catalog.json").is_file():
         raise SystemExit("Install canonical repository item defs as /opt/escape/recovery-item-catalog.json first")
     if args.scenario == "all" and not (escape / "multiclient-catalog-migration/merge_consumable_catalog.py").is_file():
         raise SystemExit("Install the isolated consumable migration fixture before --scenario all")
@@ -82,8 +92,10 @@ def main():
     os.umask(0o077)
     (root / "postgres-data").mkdir(mode=0o700)
     shutil.copytree(escape / "runtime", root / "runtime")
-    if recovery or args.scenario in ("all", "lifecycle", "smith", "daily", "consumables", "cosmetics", "guidance", "global-boss", "global-boss-practice", "equipment-sets", "reconnect-0317", "shop"):
+    if recovery or args.scenario in ("all", "lifecycle", "arena-mead", "smith", "daily", "consumables", "cosmetics", "guidance", "global-boss", "global-boss-practice", "equipment-sets", "practice-equipment", "reconnect-0317", "shop", "relic-supplies", "workshop-single", "mine-abilities"):
         shutil.copy2(escape / "recovery-item-catalog.json", root / "item-catalog.json")
+    if args.scenario == "relic-supplies":
+        shutil.copy2(escape / "shop-catalog.json", root / "shop-catalog.json")
     if args.scenario == "all":
         shutil.copytree(escape / "multiclient-catalog-migration", root / "catalog-migration")
     overlay = escape / "multiclient-runtime-overlay"
@@ -106,7 +118,8 @@ def main():
         "session": {"encryption_key": secrets.token_hex(32), "refresh_encryption_key": secrets.token_hex(32),
             "token_expiry_sec": 7200, "refresh_token_expiry_sec": 604800},
         "console": {"username": "test-admin", "password": secrets.token_urlsafe(32), "signing_key": secrets.token_hex(32)},
-        "runtime": {"path": "/nakama/data/modules", "http_key": secrets.token_hex(32), "lua_min_count": 4, "lua_max_count": 16},
+        "runtime": {"path": "/nakama/data/modules", "http_key": secrets.token_hex(32), "lua_min_count": 4, "lua_max_count": 16,
+            "lua_read_only_globals": False},
     }
     (root / "secrets/server.yml").write_text(json.dumps(config), encoding="utf-8")
     compose = {

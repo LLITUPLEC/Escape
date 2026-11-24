@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1fddd765c599ff49b3b5ac00ac799ab, type: 3}
+  m_Name: eq_t3_normal_gloves
+  m_EditorClassIdentifier: Assembly-CSharp::Project.Character.ItemDefinition
+  itemId: eq_t3_normal_gloves
+  displayName: "\u041E\u0431\u043C\u043E\u0442\u043A\u0438 \u0442\u043A\u0430\u043D\u0435\u0432\u044B\u0435"
+  colorDisplayName: {r: 0.08947661, g: 0.8037735, b: 0.13971134, a: 1}
+  description: "Тканевые обмотки защищают ладони при работе с инструментом."
+  kind: 0
+  maxStack: 1
+  tier: 3
+  quality: 0
+  recipeTargetSlot: 0
+  craftRecipeId:
+  craftOre: 0
+  craftGold: 0
+  craftIngotDef:
+  craftIngotN: 0
+  craftTesseractN: 0
+  craftItemId:
+  craftMinutes: 0
+  salePrice: 100
+  icon: {fileID: 21300000, guid: a627d089717565847936142fc4d7b354, type: 3}
+  equippable: 1
+  slot: 3
+  modifiers: []
+  hp: 782
+  damage: 129
+  armor: 0
+  healing: 473
+  critChance: 0.0135

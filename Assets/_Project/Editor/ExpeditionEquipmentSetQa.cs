@@ -20,7 +20,7 @@ namespace Project.Editor
     public static class ExpeditionEquipmentSetQa
     {
         private const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
-        private const string Output = "Design/Validation-2026-10-28/equipment";
+        private const string Output = ".cache/qa/equipment-set";
         [Serializable] private sealed class Report
         {
             public bool passed, networkActions, accountWrites;
@@ -103,7 +103,8 @@ namespace Project.Editor
                 Check(Get<TMP_Text>(view, "hpText").text == profile.stats.hp.ToString() && Get<TMP_Text>(view, "damageText").text == profile.stats.damage.ToString(), "Visible stats lag behind the complete equipment response.");
                 layout.ApplySetActivationFrame(.18f);
                 var rims = view.GetComponentsInChildren<Image>(true).Where(image => image.name == "ExpeditionSetActivationRim").ToArray();
-                Check(rims.Length == 8 && rims.All(image => image.enabled && image.color.a > .3f && !image.raycastTarget), "Activation must highlight eight frames without blocking input.");
+                var highlighted = rims.Where(image => image.enabled).ToArray();
+                Check(highlighted.Length == 8 && highlighted.All(image => image.color.a > .3f && !image.raycastTarget), "Activation must highlight the equipment set's eight frames without blocking input.");
                 Save(canvas, camera, target, "hero-set-activation", report);
                 layout.ApplySetActivationFrame(2);
                 Check(rims.All(image => !image.enabled) && layout.EquipmentSetActive, "Pulse should stop, active set badge should remain.");
@@ -113,12 +114,13 @@ namespace Project.Editor
                 var badge = ExpeditionUi.Find(view.transform, "ExpeditionEquipmentSetBadge") as RectTransform;
                 var slotRects = Get<List<RectTransform>>(layout, "_slots");
                 var slotIds = Get<List<int>>(layout, "_slotIds");
-                var handBounds = slotRects.Where((_, index) => slotIds[index] >= 6)
-                    .Select(rect => RectTransformUtility.CalculateRelativeRectTransformBounds(badge.parent, rect))
-                    .OrderBy(bounds => bounds.center.x).ToArray();
-                var badgeBounds = RectTransformUtility.CalculateRelativeRectTransformBounds(badge.parent, badge);
-                Check(handBounds.Length == 2 && badgeBounds.min.x > handBounds[0].max.x && badgeBounds.max.x < handBounds[1].min.x,
-                    "Active set buff must stay in the gap between both hand slots.");
+                var handFrames = slotRects.Where((_, index) => slotIds[index] >= (int)EquipmentSlotId.WeaponLeft)
+                    .OrderBy(rect => rect.localPosition.x).ToArray();
+                float Left(RectTransform rect) => rect.localPosition.x + rect.rect.xMin;
+                float Right(RectTransform rect) => rect.localPosition.x + rect.rect.xMax;
+                Check(handFrames.Length == 3 && Right(badge) < Left(handFrames[0]) &&
+                    handFrames.Zip(handFrames.Skip(1), (left, right) => Left(right) - Right(left)).All(gap => gap > 0 && gap <= 12),
+                    "The set bonus stays clear of the closely spaced weapon and relic slots.");
                 var buffLabel = badge.GetComponentInChildren<TMP_Text>(); buffLabel.ForceMeshUpdate();
                 Check(!buffLabel.isTextOverflowing && buffLabel.text.Contains("8/8") && buffLabel.text.Contains("+25%"), "Compact set buff text is clipped.");
 
@@ -127,7 +129,7 @@ namespace Project.Editor
                 Set(controller, "view", view); Set(controller, "itemCatalog", catalog); Set(controller, "_lastProfile", profile);
                 var item = catalog.Get(full[4]);
                 var text = (string)Call(controller, "BuildStatsDescription", item);
-                Check(text.Contains("Комплект T1") && text.Contains("8/8") && text.Contains("активен") && text.Contains("+25%"), "Production card writer omitted set status.");
+                Check(text.Contains("Комплект") && text.Contains("8/8") && text.Contains("активен") && text.Contains("+25%"), "Production card writer omitted set status.");
                 var modalRoot = Clone("CharacterItemInfoModal", canvas.transform, scene);
                 var modal = modalRoot.GetComponent<CharacterItemInfoModalView>();
                 Call(modal, "EnsureDefaults"); modal.gameObject.SetActive(true);
@@ -138,6 +140,19 @@ namespace Project.Editor
                 modal.PanelRect.localScale = Vector3.one;
                 Save(canvas, camera, target, "equipment-set-card", report);
                 UnityEngine.Object.DestroyImmediate(modalRoot);
+
+                var mixedTier = (string[])full.Clone();
+                mixedTier[0] = "eq_t2_epic_helmet";
+                mixedTier[1] = "eq_t3_epic_shoulders";
+                var mixedTierProfile = Profile(mixedTier, catalog);
+                view.ApplyCharacterResponse(mixedTierProfile, catalog);
+                var mixedTierItem = catalog.Get(mixedTier[0]);
+                var mixedTierCard = EquipmentSetBonus.CardText(mixedTierItem, mixedTier, catalog);
+                Check(layout.EquipmentSetActive && layout.SetActivationCount == 1 &&
+                    mixedTierCard.Contains("8/8") && mixedTierCard.Contains("+25%") &&
+                    Get<TMP_Text>(view, "hpText").text == mixedTierProfile.stats.hp.ToString(),
+                    "A mixed-tier set of one quality must preserve the bonus and avoid replaying its activation.");
+                report.checks.Add("Mixed T1/T2/T3 of the same quality preserves the full set bonus on the card, badge, and accepted stats without replaying the activation.");
 
                 view.ApplyCharacterResponse(Profile(seven, catalog), catalog);
                 Check(!layout.EquipmentSetActive && !ExpeditionUi.Find(view.transform, "ExpeditionEquipmentSetBadge").gameObject.activeSelf && rims.All(image => !image.enabled), "Unequip left stale set UI.");

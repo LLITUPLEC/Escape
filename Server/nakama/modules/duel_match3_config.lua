@@ -56,24 +56,21 @@ local CFG = {  SIZE = 6,
   REGEN_HP_PCT = 0.03,
   CHEAT_ROWS_COUNT = 2,
   CHEAT_ROWS_TOTAL = 6 * 2,
-  CHEAT_WHITELIST_COLLECTION = "duel_match3_cheat_whitelist",
-  CHEAT_WHITELIST_KEY = "emails",
-  -- Debug preview access is granted only by the system-owned allowlist.
-  CHEAT_WHITELIST_USER_ID = "00000000-0000-0000-0000-000000000000",
   OP_BOARD_SYNC = 10,
   OP_GAME_OVER = 11,
   OP_PLAYER_LEFT = 12,
   OP_ACTION_REQUEST = 13,
   OP_ACTION_REJECT = 14,
-  OP_SELECTION_SYNC = 15,
+  OP_SELECTION_SYNC = 15, -- Reserved for legacy clients. Incoming selections are ignored.
   OP_SNAPSHOT_REQUEST = 16,
   --- Уведомление: соперник временно потерял связь (клиент показывает ожидание; матч не завершается сразу).
   OP_PEER_DISCONNECT = 18,
+  OP_TEST_BOOST_STATS = 19,
   --- Сколько секунд ждать переподключения ушедшего игрока в PvP, прежде чем засчитать поражение.
   RECONNECT_GRACE_SECONDS = 300,
   -- Admission has no played result. Tournament no-shows must not hold a bracket.
   MATCH_ADMISSION_SECONDS = 20,
-  ARENA_RECONNECT_GRACE_SECONDS = 20,
+  ARENA_RECONNECT_GRACE_SECONDS = 45,
   TURN_READY_TIMEOUT_SECONDS = 8,
   STATS_COLLECTION = "duel_match3_stats",
   STATS_KEY = "summary",
@@ -111,14 +108,22 @@ local CFG = {  SIZE = 6,
   BOT_USER_ID_PREFIX = "zz-bot-",
   LEVEL_XP = { 0, 100, 320, 804, 1869, 4212, 9367, 20708, 45658, 100548, 221306, 486974 },
   PVE_MAX_LEVEL = 12,
+  PLAYER_BASE_HP = 150,
+  PLAYER_HP_PER_LEVEL = 30,
+  PLAYER_DAMAGE_PER_LEVEL = 1,
+  PLAYER_ARMOR_PER_LEVEL = 1,
+  PLAYER_HEALING_PER_LEVEL = 1,
+  PLAYER_BASE_CRIT = 0.005,
+  PLAYER_CRIT_PER_LEVEL = 0.005,
   MINE_MONSTER_NAMES = {
     "Острый скол", "Ржавый гвоздь", "Гнилой свищ", "Крушило",
     "Сухой грохот", "Мёртвый плывун", "Чёрная копоть", "Забой",
     "Слепой бурав", "Липкий ломун", "Тихий шорох", "Жила",
   },
-  --- Максимальный запас энергии (покупки, «потолок» для HUD). Реген по времени — только до PVE_ENERGY_REGEN_CAP.
+  --- Абсолютный запас для покупок; восстановление имеет отдельный порог по уровню.
   PVE_ENERGY_MAX_BASE = 20000,
   PVE_ENERGY_REGEN_CAP = 100,
+  PVE_ENERGY_REGEN_PER_LEVEL = 10,
   PVE_ENERGY_REGEN_SECONDS = 60,
   PVE_ENERGY_BUY_MATTER_COST = 1,
   PVE_ENERGY_BUY_MATTER_GRANT = 100,
@@ -210,6 +215,12 @@ function CFG.clamp_int(v, lo, hi)
   return n
 end
 
+function CFG.pve_energy_regen_cap(level)
+  local config = CFG.runtime_snapshot()
+  local bounded_level = CFG.clamp_int(level, 1, CFG.PVE_MAX_LEVEL)
+  return config.PVE_ENERGY_REGEN_CAP + (bounded_level - 1) * config.PVE_ENERGY_REGEN_PER_LEVEL
+end
+
 -- Replace only exact names shipped by earlier catalogs. Administrative custom
 -- names remain authoritative; no storage record is rewritten by this resolver.
 local MINE_LEGACY_NAMES = {
@@ -226,13 +237,14 @@ function CFG.mine_monster_name(floor, stored_name)
 end
 
 function CFG.character_stats_base_for_level(level)
+  local config = CFG.runtime_snapshot()
   local lvl = CFG.clamp_int(level, 1, CFG.PVE_MAX_LEVEL)
   local bonus_levels = math.max(0, lvl - 1)
-  local hp = 150 + bonus_levels * 30
-  local damage = bonus_levels
-  local armor = bonus_levels
-  local crit = 0.005 + bonus_levels * 0.005
-  local healing = bonus_levels
+  local hp = config.PLAYER_BASE_HP + bonus_levels * config.PLAYER_HP_PER_LEVEL
+  local damage = bonus_levels * config.PLAYER_DAMAGE_PER_LEVEL
+  local armor = bonus_levels * config.PLAYER_ARMOR_PER_LEVEL
+  local crit = config.PLAYER_BASE_CRIT + bonus_levels * config.PLAYER_CRIT_PER_LEVEL
+  local healing = bonus_levels * config.PLAYER_HEALING_PER_LEVEL
   return {
     hp = hp,
     damage = damage,
@@ -241,5 +253,43 @@ function CFG.character_stats_base_for_level(level)
     healing = healing,
   }
 end
+
+local catalog_ok, SettingsCatalog = pcall(require, "modules.duel_server_settings_catalog")
+if not catalog_ok then SettingsCatalog = require("duel_server_settings_catalog") end
+local configurable_defaults = {}
+for name in pairs(SettingsCatalog.config) do
+  if CFG[name] ~= nil then
+    configurable_defaults[name] = CFG[name]
+    CFG[name] = nil
+  end
+end
+local settings_module
+local function settings()
+  if not settings_module then
+    local ok, module = pcall(require, "modules.duel_server_settings")
+    if not ok then ok, module = pcall(require, "duel_server_settings") end
+    if ok then settings_module = module end
+  end
+  return settings_module
+end
+function CFG.runtime_snapshot()
+  local module = settings()
+  local values = module and type(module.cached_values) == "function" and module.cached_values() or nil
+  local result = {}
+  for name, fallback in pairs(configurable_defaults) do
+    local existing = rawget(CFG, name)
+    if existing ~= nil then result[name] = existing
+    elseif values and type(module.value) == "function" then result[name] = module.value(values, SettingsCatalog.config[name])
+    else result[name] = fallback end
+  end
+  return result
+end
+setmetatable(CFG, { __index = function(_, name)
+  local fallback = configurable_defaults[name]
+  if fallback == nil then return nil end
+  local module = settings()
+  if not module or type(module.config_override) ~= "function" then return fallback end
+  return module.config_override(name, fallback)
+end })
 
 return CFG

@@ -12,8 +12,13 @@ namespace Project.Character
         public StatsMap stats;
         /// <summary>Authoritative changed ingot price. A rejected craft never spends; review before another explicit click.</summary>
         public WorkshopCraftQuote craft_quote;
+        public WorkshopRushTerms workshop_rush;
+        public bool tier2_green_unlocked, tier2_blue_unlocked, tier2_purple_unlocked;
+        public bool tier3_smith_iii_unlocked, tier3_beastbreaker_unlocked;
+        public string promoted_item_id;
+        public bool promotion_replayed;
 
-        /// <summary>8 строк в порядке EquipmentSlotId (0..7); пустая строка — пустой слот.</summary>
+        /// <summary>Слоты в порядке EquipmentSlotId, включая реликвию в конце.</summary>
         public string[] equipment_def_ids;
 
         /// <summary>25–50 открытых ячеек сундука; пустая строка — пусто.</summary>
@@ -29,11 +34,28 @@ namespace Project.Character
         /// <summary>Выученные рецепты (def_id из каталога рецептов).</summary>
         public string[] learned_recipe_ids;
 
-        /// <summary>8 слотов мастерской (индекс = EquipmentSlotId): предмет в крафте или пусто.</summary>
+        /// <summary>Слоты мастерской (индекс = EquipmentSlotId): предмет в крафте или пусто.</summary>
         public string[] workshop_output_def_ids;
 
         /// <summary>Unix-время окончания крафта по слоту; 0 если слот свободен.</summary>
         public int[] workshop_ends_at;
+
+        /// <summary>Длительность крафта при запуске, в секундах. 0 для пустых слотов и старых заказов.</summary>
+        public int[] workshop_duration_seconds;
+    }
+
+    [Serializable]
+    public sealed class WorkshopRushTerms
+    {
+        public int schema, gold, seconds;
+        public WorkshopBoostTerm[] boosts;
+    }
+
+    [Serializable]
+    public sealed class WorkshopBoostTerm
+    {
+        public string def_id;
+        public int seconds;
     }
 
     [Serializable]
@@ -54,11 +76,22 @@ namespace Project.Character
     public sealed class ConsumableStatus
     {
         public int schema;
-        public long server_now, armed_at, bounty_started_at, bounty_ends_at, next_use_seq;
+        public long server_now, armed_at, bounty_started_at, bounty_ends_at, frenzy_ends_at, next_use_seq;
+        public bool mead_armed;
         public string armed_item_id;
         public bool bounty_active;
+        public float bounty_multiplier;
+        public ConsumableRule[] rules;
         [NonSerialized] public bool localTimeKnown;
         [NonSerialized] public float localReceivedAt;
+    }
+
+    [Serializable]
+    public sealed class ConsumableRule
+    {
+        public string item_id, terms;
+        public float damage, armor, healing, crit, bounty;
+        public int healing_add, turn_seconds, seconds, bonus_percent;
     }
 
     [Serializable]
@@ -71,6 +104,8 @@ namespace Project.Character
         public int max_level;
         public int energy;
         public int energy_max;
+        public int energy_regen_cap;
+        public int energy_regen_seconds;
         public long ore;
         public long ingots;
         public long matter;

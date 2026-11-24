@@ -13,7 +13,11 @@ namespace Project.Character
         public sealed class Theme
         {
             public readonly string Id, Name, Description;
-            public Theme(string id, string name, string description) { Id = id; Name = name; Description = description; }
+            public readonly bool IsLegendary;
+            public Theme(string id, string name, string description, bool isLegendary = false)
+            {
+                Id = id; Name = name; Description = description; IsLegendary = isLegendary;
+            }
         }
 
         public static readonly IReadOnlyList<Theme> Themes = Array.AsReadOnly(new[]
@@ -27,7 +31,9 @@ namespace Project.Character
             new Theme("bookmaker", "Хозяин ставок", "Холодный расчёт и безошибочный взгляд на исход турнира."),
             new Theme("railwarden", "Страж магистрали", "Хранитель подземных путей и ветеран стремительных спусков."),
             new Theme("beastbreaker", "Укротитель глубин", "Охотник, которому покорились самые грозные обитатели шахты."),
-            new Theme("alchemist", "Алхимик шахты", "Знаток редких реагентов, защитных составов и секретных рецептов.")
+            new Theme("alchemist", "Алхимик шахты", "Знаток редких реагентов, защитных составов и секретных рецептов."),
+            new Theme("arena_regent", "Венец арены", "После пятисот финалов даже гул трибун стихает перед выходом чемпиона.", isLegendary: true),
+            new Theme("rift_duelist", "Клинок разлома", "Тысяча дуэлей оставила трещины в доспехе. Из каждой пробивается свет разлома.", isLegendary: true)
         });
 
         [Serializable]
@@ -62,6 +68,12 @@ namespace Project.Character
         public static string Id(int theme) => Id(theme, AccountGender.IsFemale);
         public static string Id(int theme, bool female) => Themes[Mathf.Clamp(theme, 0, Themes.Count - 1)].Id + (female ? "-female" : "-male");
         public static bool IsTheme(string id) { foreach (var theme in Themes) if (theme.Id == id) return true; return false; }
+        internal static bool IsLegendaryBody(string spriteName)
+        {
+            foreach (var theme in Themes)
+                if (theme.IsLegendary && (spriteName == theme.Id + "-male-body" || spriteName == theme.Id + "-female-body")) return true;
+            return false;
+        }
         public static string ThemeFromId(string id)
         {
             if (!IsValidId(id)) return null;

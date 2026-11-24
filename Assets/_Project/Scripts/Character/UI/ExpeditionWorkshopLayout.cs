@@ -1,394 +1,813 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Project.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using Project.UI;
 
 namespace Project.Character.UI
 {
-    /// <summary>Forge environment, eight production queues, selected recipe and an on-demand learned recipe drawer.</summary>
     [DisallowMultipleComponent]
     public sealed class ExpeditionWorkshopLayout : MonoBehaviour
     {
         public static readonly Color Ink = new Color32(11, 27, 31, 255);
-        public static readonly Color Panel = new Color32(24, 49, 56, 255);
+        private static readonly Color Panel = new Color32(24, 49, 56, 255);
         public static readonly Color Ivory = new Color32(235, 223, 198, 255);
-        public static readonly Color Muted = new Color32(157, 183, 176, 255);
+        private static readonly Color Muted = new Color32(166, 192, 189, 255);
         public static readonly Color Amber = new Color32(237, 170, 83, 255);
+        private static readonly Color Teal = new Color32(82, 218, 201, 255);
+        private static readonly Color Red = new Color32(243, 144, 113, 255);
+        private static readonly Color Ready = new Color32(180, 223, 147, 255);
+        private static readonly Color LockedText = new Color32(174, 181, 181, 255);
+        private static readonly Color LockedFrame = new Color32(114, 123, 124, 255);
+        private static readonly CultureInfo Russian = CultureInfo.GetCultureInfo("ru-RU");
+        private const float MaterialsBottom = .268f;
+        private const float MaterialsTop = .414f;
+
         public struct MaterialState { public Sprite icon; public string name; public long owned, required; }
         public struct PrerequisiteState { public Sprite icon; public string name; public ItemQualityTier quality; public bool owned; }
-        private readonly Image[] _slots = new Image[8];
-        private readonly Text[] _emptyMarks = new Text[8];
-        private readonly Image[] _progress = new Image[8];
-        private readonly Text[] _timers = new Text[8];
-        private readonly bool[] _occupied = new bool[8], _ready = new bool[8];
-        private readonly Image[] _materialIcons = new Image[4];
-        private readonly Text[] _materialValues = new Text[4];
-        private readonly RectTransform[] _materialCells = new RectTransform[4];
-        private Text _queueTitle, _duration, _fodder, _emptyItemHint;
-        private Text _fodderStatus;
-        private RectTransform _fodderRoot;
-        private Image _fodderIcon, _fodderFrame;
-        private Image _itemPreview;
-        private GameObject _picker;
-        private Button _claimReady, _chooseRecipe;
-        private bool _built;
-        private RectTransform _safeContent, _recipePanel, _recipeScroll;
+        public struct Blueprint
+        {
+            public string outputId, name, category, ownership;
+            public int slot;
+            public Sprite icon;
+            public Color accent;
+            public bool learned, unread, owned;
+        }
+        public struct RushChoice
+        {
+            public string definitionId, title, cost, duration, after;
+            public Sprite icon;
+            public bool available;
+        }
+        public struct Job
+        {
+            public int slot;
+            public string title, remaining;
+            public Sprite icon;
+            public ItemQualityTier? quality;
+            public float progress;
+            public bool ready;
+        }
+
+        private sealed class MaterialCard
+        {
+            public RectTransform root;
+            public Image icon;
+            public TMP_Text name, amount, owned;
+        }
+
+        private sealed class JobRow
+        {
+            public Button button;
+            public Image icon;
+            public TMP_Text title, status;
+            public int slot;
+        }
+
+        private sealed class RushRow
+        {
+            public Button button;
+            public Image icon, frame;
+            public TMP_Text title, cost, duration;
+        }
+
+        private readonly MaterialCard[] _materials = new MaterialCard[4];
+        private readonly JobRow[] _jobs = new JobRow[EquipmentSlots.Count];
+        private readonly (RectTransform Root, Image Icon, TMP_Text Value)[] _jobStats = new (RectTransform, Image, TMP_Text)[5];
+        private readonly RushRow[] _rushRows = new RushRow[4];
+        private IReadOnlyList<Blueprint> _blueprints = Array.Empty<Blueprint>();
+        private IReadOnlyList<RushChoice> _rushChoices = Array.Empty<RushChoice>();
+        private static readonly string[] BlueprintGroups = { "Шлемы", "Наплечники", "Нагрудники", "Перчатки", "Поножи", "Обувь", "Левое оружие", "Правое оружие", "Реликвии" };
+        private readonly Button[] _filters = new Button[EquipmentSlots.Count + 1];
+        private readonly Image[] _filterFrames = new Image[EquipmentSlots.Count + 1];
+        private int _filter = -1, _activeSlot = -1, _selectedRush = -1;
+        private bool _built, _showBlueprints, _catalogOpened;
+        private RectTransform _recipePanel, _recipeScroll, _shelf, _workbench, _jobDetail, _jobShelf, _ribbonTrack, _ribbonFill, _prerequisite;
+        private RectTransform _catalogContent, _recipeOverlay, _rushOverlay;
+        private RectTransform _forgeStage;
+        private Image _forgeAnvil;
         private Text _recipeHeader;
+        private TMP_Text _shelfTitle, _emptyShelf, _itemTitle, _stats, _details, _duration, _note, _recipeFeedback;
+        private TMP_Text _jobTitle, _jobTimer, _readyLabel, _prerequisiteText, _activeItemTitle, _activeDescription, _jobNote, _rushItem, _rushPreview;
+        private Image _itemIcon, _itemAccent, _jobIcon, _activeItemIcon, _prerequisiteIcon, _workbenchUnderline, _blueprintsUnderline;
+        private Button _openCraft, _claimReady, _workbenchTab, _blueprintsTab, _confirmRush, _browseBlueprints;
+        private ScrollRect _catalogScroll;
+        private Action<string> _chooseBlueprint;
+        private Action<int> _chooseJob;
+        private Action<bool> _changedTab;
+        private Action<string> _acceptedRush;
+        private string _jobActionFeedback;
+
         public RectTransform RecipePanel => _recipePanel;
         public RectTransform RecipeScroll => _recipeScroll;
         public Text RecipeHeader => _recipeHeader;
+        public Button JobClaimButton { get; private set; }
+        public Button JobRushButton { get; private set; }
+        public bool ShowingBlueprints => _showBlueprints;
 
         public static ExpeditionWorkshopLayout Install(RectTransform background, Transform slots, Action claimReady = null)
         {
             if (background == null || slots == null) return null;
+            var existing = background.GetComponent<ExpeditionWorkshopLayout>();
+            if (existing != null && existing._built) return existing;
+            if (background.Find("WorkshopRecipePanel") == null) return null;
             var view = ExpeditionUi.Ensure<ExpeditionWorkshopLayout>(background.gameObject);
-            if (!view._built) view.Build(background, slots, claimReady);
-            view.ApplyRecipePanelLayout();
+            view.Build(background, slots, claimReady);
             return view;
+        }
+
+        public void BindSelection(Action<string> chooseBlueprint, Action<int> chooseJob, Action<bool> changedTab = null)
+        {
+            _chooseBlueprint = chooseBlueprint;
+            _chooseJob = chooseJob;
+            _changedTab = changedTab;
         }
 
         private void Build(RectTransform background, Transform slots, Action claimReady)
         {
             _built = true;
-            // The shared full-screen environment also owns forge embers.
-            _safeContent = ExpeditionUi.Rect(background, "WorkshopSafeArea", 0, 0, 1, 1);
-            _safeContent.gameObject.AddComponent<ExpeditionSafeArea>();
+            var safe = ExpeditionUi.Rect(background, "WorkbenchSafeArea", 0, 0, 1, 1);
+            safe.gameObject.AddComponent<ExpeditionSafeArea>();
+            slots.gameObject.SetActive(false);
+            var back = background.Find("BackButton")?.GetComponent<Button>();
+            var title = background.Find("Title");
+            if (title != null) title.gameObject.SetActive(false);
+            if (back != null)
+            {
+                back.gameObject.SetActive(false);
+                var returnButton = ExpeditionUi.Button(safe, "WorkshopReturn", "‹", .027f, .915f, .139f, .987f, null, false, 62);
+                returnButton.gameObject.AddComponent<SceneLoadButton>();
+            }
+            Label(safe, "WorkbenchTitle", "Мастерская", 59, Ivory, .16f, .92f, .95f, .985f, bold: true);
+            var oldHint = background.Find("Hint")?.GetComponent<Text>();
+            if (oldHint != null)
+            {
+                oldHint.transform.SetParent(safe, false);
+                ExpeditionUi.SetRect(oldHint.rectTransform, .035f, .112f, .965f, .135f);
+                StyleLegacy(oldHint, 20, Muted);
+            }
+
+            _workbenchTab = ExpeditionUi.Button(safe, "WorkbenchTab", "Верстак", .027f, .843f, .491f, .903f,
+                () => SetTab(false), false, 38);
+            _blueprintsTab = ExpeditionUi.Button(safe, "BlueprintsTab", "Чертежи", .509f, .843f, .973f, .903f,
+                () => SetTab(true), false, 38);
+            _workbenchUnderline = ExpeditionUi.Fill(_workbenchTab.transform, "Selected", .035f, .025f, .965f, .075f, Teal);
+            _blueprintsUnderline = ExpeditionUi.Fill(_blueprintsTab.transform, "Selected", .035f, .025f, .965f, .075f, Teal);
+            _workbench = ExpeditionUi.Rect(safe, "WorkbenchView", 0, 0, 1, 1);
+            BuildRibbon(_workbench, claimReady);
+            BuildJobShelf(_workbench);
+            BuildSelectedJob(_workbench);
+            BuildBlueprintShelf(safe);
+            BuildDetails(background, safe);
+            BuildRushConfirmation(safe);
+            SetJobPreview(null, null, null, null, null, "Загружаем мастерскую…");
+            SetTab(false);
+        }
+
+        private void BuildRibbon(Transform safe, Action claimReady)
+        {
+            var ribbon = Plate(safe, "WorkbenchStatus", .024f, .786f, .976f, .84f);
+            _openCraft = ExpeditionUi.Button(ribbon, "OpenRunningCraft", "", .012f, .075f, .695f, .935f,
+                () => { if (_activeSlot >= 0) _chooseJob?.Invoke(_activeSlot); }, false, 24);
+            var hit = _openCraft.targetGraphic as Image;
+            hit.sprite = null;
+            hit.color = Color.clear;
+            _openCraft.transition = Selectable.Transition.None;
+            _jobIcon = Picture(_openCraft.transform, "JobIcon", ExpeditionTheme.Icon("anvil"), .01f, .12f, .12f, .88f);
+            _jobTitle = Label(_openCraft.transform, "JobTitle", "Верстак свободен", 27, Ivory, .14f, .42f, .97f, .96f, bold: true);
+            _jobTitle.richText = true;
+            _jobTimer = Label(_openCraft.transform, "JobTimer", "", 24, Teal, .14f, .04f, .45f, .42f, bold: true);
+            _ribbonTrack = ExpeditionUi.Fill(_openCraft.transform, "ProgressTrack", .46f, .134f, .974f, .279f, Ink).rectTransform;
+            _ribbonFill = ExpeditionUi.Fill(_ribbonTrack, "Progress", 0, .08f, 0, .92f, Teal).rectTransform;
+            _claimReady = ExpeditionUi.Button(ribbon, "ClaimReady", "Забрать", .704f, .105f, .98f, .895f,
+                () => claimReady?.Invoke(), true, 25);
+            _readyLabel = _claimReady.GetComponentInChildren<TMP_Text>();
+            SetWorkState(default, 0, 0, true);
+            _jobTitle.text = "Загрузка мастерской…";
+        }
+
+        private void BuildBlueprintShelf(Transform safe)
+        {
+            _shelf = Plate(safe, "BlueprintShelf", .024f, .142f, .976f, .833f);
+            _shelfTitle = Label(_shelf, "BlueprintHeading", "Каталог чертежей", 35, Ivory, .036f, .927f, .967f, .985f, bold: true);
+            for (var i = 0; i < _filters.Length; i++)
+            {
+                var slot = i - 1;
+                var x = .035f + i % 5 * .187f;
+                var y = i < 5 ? .869f : .815f;
+                _filters[i] = ExpeditionUi.Button(_shelf, "BlueprintFilter_" + slot, slot < 0 ? "Все" : BlueprintGroups[slot],
+                    x, y, x + .18f, y + .047f, () => SetFilter(slot), false, 23);
+                var background = (Image)_filters[i].targetGraphic;
+                background.sprite = null;
+                background.type = Image.Type.Simple;
+                _filterFrames[i] = Rim(_filters[i].transform, .012f, .027f, .988f, .973f);
+                _filterFrames[i].name = "ThinFilterFrame";
+                _filterFrames[i].pixelsPerUnitMultiplier = 18f;
+                var text = _filters[i].GetComponentInChildren<TMP_Text>();
+                text.margin = new Vector4(8, 2, 8, 2);
+                text.enableAutoSizing = true;
+                text.fontSizeMin = 16;
+                text.fontSizeMax = 23;
+            }
+            var viewport = ExpeditionUi.Fill(_shelf, "BlueprintViewport", .035f, .039f, .950f, .795f, new Color32(11, 27, 31, 210));
+            _catalogScroll = BuildScroll(viewport, "BlueprintCatalog", 10, out _catalogContent);
+            var rail = ExpeditionUi.Fill(_shelf, "BlueprintScrollRail", .954f, .042f, .970f, .792f, Ink);
+            rail.raycastTarget = true;
+            var handle = ExpeditionUi.Fill(rail.transform, "Handle", .15f, 0, .85f, 1, Teal);
+            var bar = rail.gameObject.AddComponent<Scrollbar>();
+            bar.targetGraphic = handle;
+            bar.handleRect = handle.rectTransform;
+            bar.direction = Scrollbar.Direction.BottomToTop;
+            bar.SetValueWithoutNotify(1f);
+            _catalogScroll.verticalScrollbar = bar;
+            _catalogScroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+            _emptyShelf = Label(_shelf, "NoBlueprints", "Каталог чертежей пока недоступен.", 27, Muted,
+                .10f, .14f, .90f, .75f, TextAlignmentOptions.Center);
+            DrawCatalog(true);
+        }
+
+        private void BuildDetails(RectTransform background, Transform safe)
+        {
             _recipePanel = background.Find("WorkshopRecipePanel") as RectTransform;
-            foreach (var name in new[] { "Title", "BackButton" }) { var old = background.Find(name); if (old != null) old.gameObject.SetActive(false); }
-            var hint = background.Find("Hint")?.GetComponent<Text>();
-            if (hint != null)
-            {
-                hint.transform.SetParent(_safeContent, false);
-                Rect(hint.rectTransform, .05f, .594f, .95f, .623f);
-                StyleText(hint, 21, Ivory, TextAnchor.MiddleCenter);
-            }
-            var queue = Plate(_safeContent, "ProductionQueues", .018f, .363f, .982f, .591f);
-            _queueTitle = Text(queue.transform, "QueueTitle", "Очередь 0/8", 33, Ivory, TextAnchor.MiddleLeft, .035f, .83f, .53f, .97f, true);
-            _claimReady = Button(queue.transform, "ClaimReady", "ЗАБРАТЬ ГОТОВОЕ", false, .58f, .845f, .965f, .967f);
-            _claimReady.onClick.AddListener(() => claimReady?.Invoke());
-            _claimReady.interactable = false;
-            slots.SetParent(queue.transform, false);
-            Rect(slots as RectTransform, .025f, .04f, .975f, .82f);
-            var slotsImage = slots.GetComponent<Image>();
-            if (slotsImage != null) { slotsImage.sprite = null; slotsImage.color = Color.clear; slotsImage.raycastTarget = false; }
-            foreach (var group in slots.GetComponents<LayoutGroup>()) group.enabled = false;
-            foreach (var fitter in slots.GetComponents<ContentSizeFitter>()) fitter.enabled = false;
-            for (var i = 0; i < 8; i++) BuildSlot(slots, i);
-            var equipment = slots.Find("EquipmentWorkshopLayout");
-            if (equipment != null) equipment.gameObject.SetActive(false);
-            BuildSelectedRecipe();
-            BuildRecipePicker(background);
-        }
-
-        private void BuildSlot(Transform slots, int index)
-        {
-            var slot = Find(slots, "Slot_" + index);
-            if (slot == null) return;
-            slot.SetParent(slots, false);
-            var column = index % 4;
-            var top = index < 4;
-            Rect(slot as RectTransform, column * .25f + .006f, top ? .515f : .015f, (column + 1) * .25f - .006f, top ? .985f : .485f);
-            var aspect = slot.GetComponent<AspectRatioFitter>();
-            if (aspect != null) aspect.enabled = false;
-            var element = slot.GetComponent<LayoutElement>();
-            if (element != null) element.ignoreLayout = true;
-            var image = slot.GetComponent<Image>();
-            if (image != null) { ExpeditionUi.StylePanel(image, Ink); image.raycastTarget = true; }
-            _slots[index] = image;
-            // StyleButton touches every child Text. Apply it before the slot-specific geometry/type sizes.
-            var button = slot.GetComponent<Button>();
-            if (button != null) { StyleButton(button, false); if (image != null) ExpeditionUi.StylePanel(image, Ink); }
-            var label = slot.Find("SlotLabel")?.GetComponent<Text>();
-            if (label != null) { Rect(label.rectTransform, .09f, .715f, .91f, .91f); StyleSlotText(label, 18, Muted); }
-            var icon = slot.Find("Icon")?.GetComponent<Image>();
-            if (icon != null)
-            {
-                Rect(icon.rectTransform, .14f, .305f, .86f, .705f);
-                icon.type = UnityEngine.UI.Image.Type.Simple;
-                icon.preserveAspect = true; icon.raycastTarget = false; icon.enabled = icon.sprite != null;
-            }
-            var timer = slot.Find("Timer")?.GetComponent<Text>();
-            if (timer != null) { Rect(timer.rectTransform, .09f, .075f, .91f, .275f); StyleSlotText(timer, 18, Amber); }
-            _timers[index] = timer;
-            var outline = slot.GetComponent<Outline>();
-            if (outline != null) { outline.effectColor = Amber; outline.effectDistance = new Vector2(2, -2); }
-            _emptyMarks[index] = Text(slot, "EmptyQueueMark", "+", 36, new Color32(104, 126, 121, 255), TextAnchor.MiddleCenter, .25f, .31f, .75f, .70f);
-            var track = Image(slot, "ProgressTrack", new Color32(9, 20, 23, 255), .09f, .285f, .91f, .31f);
-            _progress[index] = Image(track.transform, "ActualProgress", Amber, 0, .1f, 0, .9f);
-            track.gameObject.SetActive(false);
-        }
-
-        private void BuildSelectedRecipe()
-        {
-            if (_recipePanel == null) return;
-            _recipePanel.SetParent(_safeContent, false);
-            var image = _recipePanel.GetComponent<Image>();
-            if (image != null) ExpeditionUi.StylePanel(image, Panel);
-            var itemFrame = Plate(_recipePanel, "SelectedItemFrame", .022f, .265f, .345f, .947f);
-            _itemPreview = Image(itemFrame.transform, "ActualItemIcon", Color.white, .045f, .035f, .955f, .965f);
-            _itemPreview.preserveAspect = true;
-            _itemPreview.enabled = false;
-            _emptyItemHint = Text(_recipePanel, "ChooseItemHint", "Выберите изученный рецепт. Новые рецепты можно найти в шахте.",
-                28, Ivory, TextAnchor.MiddleLeft, .37f, .55f, .965f, .95f);
-            _chooseRecipe = Button(_recipePanel, "ChooseRecipe", "РЕЦЕПТЫ ›", false, .023f, .06f, .345f, .235f);
-            _chooseRecipe.onClick.AddListener(() => OpenRecipes());
-            _duration = Text(_recipePanel, "CraftDuration", "", 20, Ivory, TextAnchor.MiddleLeft, .365f, .221f, .97f, .269f);
-            _fodderRoot = ExpeditionUi.Rect(_recipePanel, "PrerequisiteItem", .37f, .27f, .97f, .382f);
-            _fodderFrame = Plate(_fodderRoot, "PrerequisiteFrame", 0, .025f, .09f, .975f);
-            _fodderIcon = Image(_fodderFrame.transform, "PrerequisiteIcon", Color.white, .08f, .08f, .92f, .92f);
-            _fodderIcon.preserveAspect = true;
-            _fodder = Text(_fodderRoot, "FodderRequirement", "", 21, Ivory, TextAnchor.MiddleLeft, .115f, .45f, 1, 1);
-            _fodderStatus = Text(_fodderRoot, "PrerequisiteStatus", "", 17, Muted, TextAnchor.MiddleLeft, .115f, 0, 1, .47f);
-            _fodderRoot.gameObject.SetActive(false);
-            for (var i = 0; i < 4; i++)
-            {
-                var cell = ExpeditionUi.Rect(_recipePanel, "Material_" + i, .37f, .34f, .66f, .52f);
-                _materialCells[i] = cell;
-                _materialIcons[i] = Image(cell, "Icon", Color.white, 0, .1f, .28f, .9f);
-                _materialIcons[i].preserveAspect = true;
-                _materialValues[i] = Text(cell, "OwnedRequired", "", 23, Ivory, TextAnchor.MiddleLeft, .30f, .04f, 1, .96f);
-                cell.gameObject.SetActive(false);
-            }
-        }
-
-        private void BuildRecipePicker(RectTransform background)
-        {
-            if (_recipePanel == null) return;
             _recipeHeader = _recipePanel.Find("RecipeHeader")?.GetComponent<Text>();
             _recipeScroll = _recipePanel.Find("RecipeScroll") as RectTransform;
-            _picker = ExpeditionUi.Rect(background, "LearnedRecipePicker", 0, 0, 1, 1).gameObject;
-            var canvas = _picker.AddComponent<Canvas>();
-            canvas.overrideSorting = true; canvas.sortingOrder = 245;
-            _picker.AddComponent<GraphicRaycaster>();
-            var scrim = Image(_picker.transform, "DismissScrim", new Color(.01f, .025f, .03f, .74f), 0, 0, 1, 1);
-            scrim.raycastTarget = true;
-            var dismiss = scrim.gameObject.AddComponent<Button>();
-            dismiss.transition = Selectable.Transition.None;
-            dismiss.onClick.AddListener(CloseRecipes);
-            var safe = ExpeditionUi.Rect(_picker.transform, "SafeArea", 0, 0, 1, 1);
-            safe.gameObject.AddComponent<ExpeditionSafeArea>();
-            var sheet = Plate(safe, "RecipeDrawer", .035f, .16f, .965f, .84f);
-            if (_recipeHeader != null)
-            {
-                _recipeHeader.transform.SetParent(sheet.transform, false);
-                Rect(_recipeHeader.rectTransform, .035f, .89f, .83f, .973f);
-                StyleText(_recipeHeader, 32, Ivory, TextAnchor.MiddleLeft);
-            }
-            Button(sheet.transform, "CloseRecipes", "×", false, .86f, .905f, .965f, .972f).onClick.AddListener(CloseRecipes);
-            Text(sheet.transform, "PickerHint", "Изученные рецепты выбранной очереди", 22, Muted, TextAnchor.MiddleLeft, .04f, .84f, .96f, .9f);
-            if (_recipeScroll != null)
-            {
-                _recipeScroll.SetParent(sheet.transform, false);
-                Rect(_recipeScroll, .03f, .04f, .97f, .83f);
-                var image = _recipeScroll.GetComponent<Image>();
-                if (image != null) { image.sprite = null; image.color = new Color32(11, 27, 31, 255); image.raycastTarget = true; }
-                var scroll = _recipeScroll.GetComponent<ScrollRect>();
-                if (scroll != null) { scroll.scrollSensitivity = 45; scroll.movementType = ScrollRect.MovementType.Clamped; }
-                var layout = _recipeScroll.Find("Viewport/Content")?.GetComponent<VerticalLayoutGroup>();
-                if (layout != null) { layout.spacing = 9; layout.padding = new RectOffset(10, 10, 8, 8); }
-            }
-            _picker.SetActive(false);
-        }
+            var legacyStats = _recipePanel.Find("ItemStatsText");
+            var legacyDetail = _recipePanel.Find("DetailText");
+            foreach (var legacy in new Transform[] { _recipeHeader != null ? _recipeHeader.transform : null, _recipeScroll, legacyStats, legacyDetail })
+                if (legacy != null) legacy.gameObject.SetActive(false);
 
-        public void ApplyRecipePanelLayout()
-        {
-            if (_recipePanel == null) return;
-            Rect(_recipePanel, .018f, .112f, .982f, .355f);
-            var stats = _recipePanel.Find("ItemStatsText")?.GetComponent<Text>();
-            if (stats != null) ApplyItemStatsLayout(stats.rectTransform);
-            var details = _recipePanel.Find("DetailText")?.GetComponent<Text>();
-            if (details != null) { Rect(details.rectTransform, .37f, .34f, .965f, .535f); StyleText(details, 23, Muted, TextAnchor.UpperLeft); }
+            _recipeOverlay = CreateOverlay(safe, "RecipeDetailOverlay", CloseBlueprintDetails);
+            _recipeFeedback = Label(_recipeOverlay, "RecipeFeedback", "", 24, Red, .043f, .112f, .957f, .154f, TextAlignmentOptions.Center);
+            _recipePanel.SetParent(_recipeOverlay, false);
+            ExpeditionUi.SetRect(_recipePanel, .035f, .154f, .965f, .862f);
+            var panelImage = ExpeditionUi.Ensure<Image>(_recipePanel.gameObject);
+            ExpeditionUi.StylePanel(panelImage, Panel);
+            panelImage.raycastTarget = true;
+            var inset = ExpeditionUi.Fill(_recipePanel, "WorkbenchSurface", .022f, .025f, .978f, .976f, new Color32(12, 31, 37, 228));
+            inset.transform.SetAsFirstSibling();
+            _itemTitle = Label(_recipePanel, "WorkbenchItemTitle", "", 50, Ivory, .045f, .859f, .838f, .976f, bold: true);
+            ExpeditionUi.Button(_recipePanel, "CloseRecipeDetails", "×", .852f, .889f, .961f, .969f, CloseBlueprintDetails, false, 40);
+            var art = ExpeditionUi.Fill(_recipePanel, "BlueprintArt", .043f, .432f, .44f, .85f, new Color32(22, 55, 63, 255));
+            _itemAccent = Rim(art.transform, .01f, .013f, .99f, .987f);
+            _itemIcon = Picture(art.transform, "ActualItemIcon", null, .055f, .035f, .945f, .965f);
+            _stats = Label(_recipePanel, "WorkbenchStats", "", 33, Ivory, .47f, .61f, .958f, .84f, TextAlignmentOptions.TopLeft, true);
+            _details = Label(_recipePanel, "WorkbenchDescription", "", 25, Muted, .47f, .49f, .958f, .605f, TextAlignmentOptions.TopLeft);
+            ExpeditionUi.Fill(_recipePanel, "DurationRule", .47f, .48f, .955f, .485f, new Color32(81, 116, 118, 255));
+            _duration = Label(_recipePanel, "CraftDuration", "", 35, Amber, .47f, .423f, .955f, .48f, bold: true);
+            for (var i = 0; i < _materials.Length; i++)
+            {
+                var root = Plate(_recipePanel, "Material_" + i, .043f, MaterialsBottom, .27f, MaterialsTop);
+                _materials[i] = new MaterialCard
+                {
+                    root = root,
+                    icon = Picture(root, "Icon", null, .06f, .36f, .39f, .91f),
+                    amount = Label(root, "Required", "", 34, Ivory, .40f, .44f, .965f, .925f, TextAlignmentOptions.Center, true),
+                    name = Label(root, "Name", "", 23, Ivory, .055f, .253f, .945f, .475f, TextAlignmentOptions.Center),
+                    owned = Label(root, "OwnedRequired", "", 18, Muted, .055f, .092f, .945f, .253f, TextAlignmentOptions.Center),
+                };
+                root.gameObject.SetActive(false);
+            }
+            _prerequisite = ExpeditionUi.Rect(_recipePanel, "PrerequisiteItem", .048f, .137f, .953f, .257f);
+            _prerequisiteIcon = Picture(_prerequisite, "PrerequisiteIcon", null, 0, .035f, .13f, .965f);
+            _prerequisiteText = Label(_prerequisite, "FodderRequirement", "", 44, Ivory, .153f, .035f, 1f, .965f);
+            _prerequisiteText.richText = true;
+            _prerequisite.gameObject.SetActive(false);
+            _note = Label(_recipePanel, "WorkbenchNotice", "", 30, Ivory, .055f, .024f, .945f, .132f, TextAlignmentOptions.MidlineLeft);
             var buttons = _recipePanel.Find("Buttons") as RectTransform;
             if (buttons != null)
             {
-                Rect(buttons, .37f, .055f, .972f, .218f);
-                var group = buttons.GetComponent<HorizontalLayoutGroup>();
-                if (group != null) { group.spacing = 8; group.childForceExpandWidth = true; group.childForceExpandHeight = true; }
-                foreach (var button in buttons.GetComponentsInChildren<Button>(true)) StyleButton(button, button.name != "RushButton");
+                ExpeditionUi.SetRect(buttons, .045f, .027f, .955f, .129f);
+                foreach (var button in buttons.GetComponentsInChildren<Button>(true))
+                {
+                    if (button.name != "CreateButton")
+                    {
+                        button.gameObject.SetActive(false);
+                        continue;
+                    }
+                    var element = button.GetComponent<LayoutElement>();
+                    if (element != null) element.preferredWidth = -1;
+                    ExpeditionUi.StyleButton(button, button.name != "RushButton", 39);
+                    foreach (var text in button.GetComponentsInChildren<Text>(true)) StyleLegacy(text, 38, Ink);
+                }
+            }
+            CloseBlueprintDetails();
+        }
+
+        private void BuildSelectedJob(Transform workbench)
+        {
+            _jobDetail = Plate(workbench, "WorkbenchJobDetail", .024f, .145f, .976f, .777f);
+            _activeItemTitle = Label(_jobDetail, "ActiveItemTitle", "", 50, Ivory, .04f, .852f, .96f, .968f, TextAlignmentOptions.Center, true);
+            var stage = ExpeditionUi.Fill(_jobDetail, "JobArt", .055f, .455f, .945f, .837f, new Color32(12, 31, 37, 228));
+            _forgeStage = ExpeditionUi.Rect(stage.transform, "ActiveForge", 0, 0, 1, 1);
+            _forgeAnvil = Picture(_forgeStage, "Anvil", ExpeditionTheme.Icon("anvil"), .37f, .027f, .63f, .33f);
+            ExpeditionLocalAtmosphere.Install(_forgeStage, true);
+            _forgeStage.gameObject.SetActive(false);
+            _activeItemIcon = Picture(stage.transform, "ActiveItemIcon", null, .025f, .035f, .975f, .965f);
+            var stats = ExpeditionUi.Rect(_jobDetail, "ActiveStats", .055f, .33f, .945f, .449f);
+            for (var i = 0; i < _jobStats.Length; i++)
+            {
+                var cell = ExpeditionUi.Rect(stats, "Stat_" + i, 0, 0, 1, 1);
+                var icon = Picture(cell, "Icon", null, .03f, .12f, .38f, .88f);
+                var value = Label(cell, "Value", "", 35, Ivory, .405f, .055f, .99f, .945f, bold: true);
+                value.textWrappingMode = TextWrappingModes.NoWrap;
+                _jobStats[i] = (cell, icon, value);
+            }
+            _activeDescription = Label(_jobDetail, "ActiveDescription", "", 26, Muted, .06f, .205f, .94f, .324f, TextAlignmentOptions.Center);
+            _jobNote = Label(_jobDetail, "JobNote", "", 28, Muted, .06f, .137f, .94f, .205f, TextAlignmentOptions.Center);
+            JobRushButton = ExpeditionUi.Button(_jobDetail, "RushJob", "Ускорить", .12f, .045f, .88f, .128f, null, false, 33);
+            JobClaimButton = ExpeditionUi.Button(_jobDetail, "ClaimJob", "Забрать в сундук", .12f, .045f, .88f, .128f, null, true, 33);
+            _browseBlueprints = ExpeditionUi.Button(_jobDetail, "BrowseBlueprints", "Открыть чертежи", .12f, .045f, .88f, .128f,
+                () => SetTab(true), false, 33);
+        }
+
+        private RectTransform CreateOverlay(Transform safe, string name, Action dismiss)
+        {
+            var overlay = ExpeditionUi.Rect(safe, name, 0, 0, 1, 1);
+            var canvas = overlay.gameObject.AddComponent<Canvas>();
+            canvas.overrideSorting = true;
+            canvas.sortingOrder = 245;
+            overlay.gameObject.AddComponent<GraphicRaycaster>();
+            var shade = ExpeditionUi.Fill(overlay, "Shade", 0, 0, 1, 1, new Color(0, 0, 0, .78f));
+            shade.raycastTarget = true;
+            var backdrop = shade.gameObject.AddComponent<Button>();
+            backdrop.transition = Selectable.Transition.None;
+            backdrop.onClick.AddListener(() => dismiss());
+            return overlay;
+        }
+
+        private void BuildRushConfirmation(Transform safe)
+        {
+            _rushOverlay = CreateOverlay(safe, "RushConfirmation", CloseRushConfirmation);
+            var card = Plate(_rushOverlay, "RushCard", .055f, .214f, .945f, .786f);
+            card.GetComponent<Image>().raycastTarget = true;
+            Label(card, "RushTitle", "Ускорить изготовление", 43, Ivory, .06f, .876f, .94f, .964f,
+                TextAlignmentOptions.Center, true);
+            _rushItem = Label(card, "RushItem", "", 29, Muted, .075f, .803f, .925f, .874f, TextAlignmentOptions.Center);
+            for (var i = 0; i < _rushRows.Length; i++)
+            {
+                var choice = i;
+                var top = .775f - .135f * i;
+                var button = ExpeditionUi.Button(card, "RushOption_" + i, "", .06f, top - .116f, .94f, top,
+                    () => SelectRush(choice), false, 30);
+                _rushRows[i] = new RushRow
+                {
+                    button = button,
+                    icon = Picture(button.transform, "Icon", null, .020f, .165f, .136f, .835f),
+                    title = Label(button.transform, "Name", "", 33, Ivory, .159f, .45f, .742f, .92f, bold: true),
+                    cost = Label(button.transform, "Cost", "", 24, Muted, .160f, .10f, .735f, .46f),
+                    duration = Label(button.transform, "Duration", "", 31, Amber, .754f, .12f, .958f, .88f,
+                        TextAlignmentOptions.MidlineRight, true),
+                    frame = Rim(button.transform, .006f, .041f, .994f, .959f),
+                };
+            }
+            _rushPreview = Label(card, "RushPreview", "", 27, Teal, .06f, .145f, .94f, .235f, TextAlignmentOptions.Center);
+            ExpeditionUi.Button(card, "RushCancel", "Отмена", .06f, .045f, .484f, .139f, CloseRushConfirmation, false, 30);
+            _confirmRush = ExpeditionUi.Button(card, "RushConfirm", "Ускорить", .515f, .045f, .94f, .139f, AcceptRush, true, 30);
+            CloseRushConfirmation();
+        }
+
+        private void BuildJobShelf(Transform safe)
+        {
+            _jobShelf = Plate(safe, "WorkbenchJobs", .024f, .620f, .976f, .781f);
+            Label(_jobShelf, "JobHeading", "Изготовление", 30, Ivory, .042f, .747f, .955f, .988f, bold: true);
+            var viewport = ExpeditionUi.Fill(_jobShelf, "JobsViewport", .026f, .046f, .975f, .739f, Color.clear);
+            BuildScroll(viewport, "JobsContent", 5f, out var content);
+            for (var i = 0; i < _jobs.Length; i++)
+            {
+                var button = ExpeditionUi.Button(content, "Job_" + i, "", 0, 0, 1, 1, null, false, 26);
+                button.gameObject.AddComponent<LayoutElement>().preferredHeight = 70;
+                var row = new JobRow
+                {
+                    button = button,
+                    icon = Picture(button.transform, "JobIcon", null, .017f, .09f, .083f, .91f),
+                    title = Label(button.transform, "JobName", "", 28, Ivory, .096f, .045f, .687f, .955f),
+                    status = Label(button.transform, "JobStatus", "", 26, Teal, .69f, .045f, .965f, .955f, TextAlignmentOptions.MidlineRight, true)
+                };
+                button.onClick.AddListener(() => _chooseJob?.Invoke(row.slot));
+                button.gameObject.SetActive(false);
+                _jobs[i] = row;
+            }
+            _jobShelf.gameObject.SetActive(false);
+        }
+
+        public void SetTab(bool blueprints)
+        {
+            var changed = _showBlueprints != blueprints;
+            _showBlueprints = blueprints;
+            _blueprintsUnderline.enabled = blueprints;
+            _workbenchUnderline.enabled = !blueprints;
+            _blueprintsTab.GetComponentInChildren<TMP_Text>().color = blueprints ? Teal : Ivory;
+            _workbenchTab.GetComponentInChildren<TMP_Text>().color = blueprints ? Ivory : Teal;
+            _shelf.gameObject.SetActive(blueprints);
+            _workbench.gameObject.SetActive(!blueprints);
+            if (blueprints && !_catalogOpened)
+            {
+                _catalogOpened = true;
+                RestoreCatalogOffset(0f);
+            }
+            if (changed)
+            {
+                CloseBlueprintDetails();
+                CloseRushConfirmation();
+                _changedTab?.Invoke(blueprints);
             }
         }
 
-        public void ApplyItemStatsLayout(RectTransform stats)
+        public void SetBlueprints(IReadOnlyList<Blueprint> blueprints, bool resetScroll)
         {
-            Rect(stats, .37f, .55f, .965f, .95f);
-            var text = stats.GetComponent<Text>();
-            if (text == null) return;
-            StyleText(text, 25, Ivory, TextAnchor.UpperLeft);
-            text.lineSpacing = 1.02f;
-            text.resizeTextForBestFit = true; text.resizeTextMinSize = 19; text.resizeTextMaxSize = 25;
+            _blueprints = blueprints ?? Array.Empty<Blueprint>();
+            if (resetScroll || _filter >= 0 && !_blueprints.Any(row => row.slot == _filter)) _filter = -1;
+            DrawCatalog(resetScroll);
         }
 
-        public void SetItemPreview(Sprite icon, string duration, bool chooseEnabled)
+        private void SetFilter(int slot)
         {
-            if (_itemPreview != null)
-            {
-                _itemPreview.sprite = icon != null ? icon : ExpeditionTheme.Icon("blueprint");
-                _itemPreview.enabled = _itemPreview.sprite != null;
-                _itemPreview.color = icon != null ? Color.white : new Color(1, 1, 1, .45f);
-            }
-            if (_emptyItemHint != null)
-            {
-                _emptyItemHint.gameObject.SetActive(icon == null);
-                _emptyItemHint.text = chooseEnabled ? "Выберите изученный рецепт. Новые рецепты можно найти в шахте." : "Загружаем сведения о снаряжении…";
-            }
-            if (_duration != null) _duration.text = duration ?? "";
-            if (_chooseRecipe != null) _chooseRecipe.interactable = chooseEnabled;
-            foreach (var cell in _materialCells) if (cell != null) cell.gameObject.SetActive(false);
-            if (_fodder != null) _fodder.text = "";
-            if (_fodderRoot != null) _fodderRoot.gameObject.SetActive(false);
-            var details = _recipePanel != null ? _recipePanel.Find("DetailText") : null;
-            if (details != null) details.gameObject.SetActive(true);
+            if (_filter == slot) return;
+            _filter = slot;
+            DrawCatalog(true);
         }
 
-        public void SetMaterials(MaterialState[] materials, PrerequisiteState prerequisite)
+        private void DrawCatalog(bool resetScroll)
         {
-            var count = Mathf.Min(materials?.Length ?? 0, 4);
-            for (var i = 0; i < 4; i++)
+            var offset = resetScroll ? 0f : _catalogContent.anchoredPosition.y;
+            for (var i = _catalogContent.childCount - 1; i >= 0; i--)
             {
-                var show = i < count;
-                _materialCells[i].gameObject.SetActive(show);
-                if (!show) continue;
-                var col = i % 2; var row = i / 2;
-                var y0 = count <= 2 ? .382f : row == 0 ? .462f : .382f;
-                var y1 = count <= 2 ? .54f : row == 0 ? .54f : .46f;
-                Rect(_materialCells[i], .37f + col * .305f, y0, .66f + col * .305f, y1);
+                var child = _catalogContent.GetChild(i);
+                child.gameObject.SetActive(false);
+                if (Application.isPlaying) Destroy(child.gameObject);
+                else DestroyImmediate(child.gameObject);
+            }
+            var highlighted = _blueprints.Count(recipe => recipe.unread);
+            var learned = _blueprints.Count(recipe => recipe.learned);
+            _shelfTitle.text = $"Изучено {learned} из {_blueprints.Count}" + (highlighted > 0 ? $"    Новые · {highlighted}" : "");
+            _blueprintsTab.GetComponentInChildren<TMP_Text>().text = highlighted > 0 ? $"Чертежи · {highlighted}" : "Чертежи";
+            _emptyShelf.gameObject.SetActive(_blueprints.Count == 0);
+            for (var i = 0; i < _filters.Length; i++)
+            {
+                var slot = i - 1;
+                var button = _filters[i];
+                button.interactable = slot < 0 || _blueprints.Any(row => row.slot == slot);
+                var selected = _filter == slot;
+                button.targetGraphic.color = selected ? new Color32(17, 67, 68, 255) : new Color32(17, 36, 40, 255);
+                _filterFrames[i].color = selected ? Teal : button.interactable ? Muted : new Color32(86, 107, 106, 255);
+                button.GetComponentInChildren<TMP_Text>().color = selected ? Teal : button.interactable ? Ivory : Muted;
+            }
+            var groups = _blueprints.Where(row => _filter < 0 || row.slot == _filter)
+                .GroupBy(row => row.slot).OrderBy(group => group.Key);
+            foreach (var group in groups)
+            {
+                var heading = Label(_catalogContent, "BlueprintCategory_" + group.Key, $"{BlueprintGroups[group.Key]} · {group.Count()}",
+                    30, Amber, 0, 0, 1, 1, bold: true);
+                heading.gameObject.AddComponent<LayoutElement>().preferredHeight = 54;
+                foreach (var entry in group)
+                {
+                    var row = ExpeditionUi.Rect(_catalogContent, "RecipeRow", 0, 0, 1, 1);
+                    row.gameObject.AddComponent<LayoutElement>().preferredHeight = 104;
+                    AddRecipeCard(row, entry);
+                }
+            }
+            RestoreCatalogOffset(offset);
+        }
+
+        private void RestoreCatalogOffset(float offset)
+        {
+            _catalogScroll.StopMovement();
+            LayoutRebuilder.ForceRebuildLayoutImmediate(_catalogContent);
+            var max = Mathf.Max(0f, _catalogContent.rect.height - _catalogScroll.viewport.rect.height);
+            var clamped = Mathf.Clamp(offset, 0f, max);
+            _catalogContent.anchoredPosition = new Vector2(0f, clamped);
+            if (_catalogScroll.verticalScrollbar != null)
+                _catalogScroll.verticalScrollbar.SetValueWithoutNotify(max > 0f ? 1f - clamped / max : 1f);
+        }
+
+        private void AddRecipeCard(Transform row, Blueprint recipe)
+        {
+            var button = ExpeditionUi.Button(row, "Blueprint_" + recipe.outputId, "", 0, 0, 1, 1,
+                () => _chooseBlueprint?.Invoke(recipe.outputId), false, 28);
+            if (!recipe.learned) button.targetGraphic.color = new Color32(140, 149, 149, 255);
+            var icon = Picture(button.transform, "RecipeResultIcon", recipe.icon, .024f, .095f, .136f, .905f);
+            if (!recipe.learned) icon.color = new Color32(182, 186, 186, 208);
+            Label(button.transform, "ItemName", recipe.name, 32, recipe.learned ? RarityNameColor(recipe.accent) : LockedText,
+                .153f, .394f, .703f, .94f, bold: true);
+            Label(button.transform, "ItemCategory", recipe.category, 22, recipe.learned ? Muted : LockedText, .155f, .085f, .697f, .425f);
+            Label(button.transform, "RecipeOwnership", recipe.ownership, 23, recipe.learned && recipe.owned ? Ready : LockedText,
+                .708f, recipe.unread ? .413f : .105f, .967f, .917f, TextAlignmentOptions.MidlineRight);
+            Rim(button.transform, .006f, .041f, .994f, .959f).color = recipe.learned ? recipe.accent : LockedFrame;
+            if (recipe.unread)
+                Label(button.transform, "Unread", "Новый чертёж", 20, Teal, .707f, .085f, .967f, .420f, TextAlignmentOptions.MidlineRight, true);
+        }
+
+        public void OpenBlueprintDetails()
+        {
+            _recipeFeedback.text = "";
+            _recipeOverlay.gameObject.SetActive(true);
+            _recipeOverlay.SetAsLastSibling();
+        }
+
+        public void CloseBlueprintDetails() => _recipeOverlay.gameObject.SetActive(false);
+
+        public void SetRecipeFeedback(string message)
+        {
+            if (_recipeOverlay.gameObject.activeSelf) _recipeFeedback.text = message;
+        }
+
+        public void OpenRushConfirmation(string item, ItemQualityTier? quality, IReadOnlyList<RushChoice> choices, Action<string> accept)
+        {
+            _rushItem.text = item;
+            _rushItem.color = ItemNameColor(quality);
+            _acceptedRush = accept;
+            _rushChoices = choices;
+            SetJobFeedback(null);
+            var firstAvailable = -1;
+            for (var i = 0; i < _rushRows.Length; i++)
+            {
+                var row = _rushRows[i];
+                var choice = choices[i];
+                row.button.interactable = choice.available;
+                row.icon.sprite = choice.icon;
+                row.icon.enabled = choice.icon != null;
+                row.title.text = choice.title;
+                row.title.color = choice.available ? Ivory : LockedText;
+                row.cost.text = choice.cost;
+                row.cost.color = choice.available ? Muted : LockedText;
+                row.duration.text = choice.duration;
+                row.duration.color = choice.available ? Amber : LockedText;
+                if (firstAvailable < 0 && choice.available) firstAvailable = i;
+            }
+            SelectRush(firstAvailable);
+            _rushOverlay.gameObject.SetActive(true);
+            _rushOverlay.SetAsLastSibling();
+        }
+
+        private void SelectRush(int index)
+        {
+            if (index >= 0 && !_rushChoices[index].available) return;
+            _selectedRush = index;
+            for (var i = 0; i < _rushRows.Length; i++)
+                _rushRows[i].frame.color = i == index ? Teal : new Color(0, 0, 0, 0);
+            _rushPreview.text = index >= 0 ? _rushChoices[index].after : "Не хватает золота или ускорителей.";
+            _confirmRush.interactable = index >= 0;
+        }
+
+        public void CloseRushConfirmation()
+        {
+            _acceptedRush = null;
+            _rushChoices = Array.Empty<RushChoice>();
+            _selectedRush = -1;
+            _rushOverlay.gameObject.SetActive(false);
+        }
+
+        private void AcceptRush()
+        {
+            if (_selectedRush < 0) return;
+            var accept = _acceptedRush;
+            var definition = _rushChoices[_selectedRush].definitionId;
+            CloseRushConfirmation();
+            accept?.Invoke(definition);
+        }
+
+        private static ScrollRect BuildScroll(Image viewport, string contentName, float spacing, out RectTransform content)
+        {
+            viewport.raycastTarget = true;
+            viewport.gameObject.AddComponent<RectMask2D>();
+            content = ExpeditionUi.Rect(viewport.transform, contentName, 0, 1, 1, 1);
+            content.pivot = new Vector2(.5f, 1);
+            var list = content.gameObject.AddComponent<VerticalLayoutGroup>();
+            list.spacing = spacing;
+            list.padding = new RectOffset(8, 8, 4, 8);
+            list.childControlWidth = list.childControlHeight = true;
+            list.childForceExpandWidth = true;
+            list.childForceExpandHeight = false;
+            content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            var scroll = viewport.gameObject.AddComponent<ScrollRect>();
+            scroll.viewport = viewport.rectTransform;
+            scroll.content = content;
+            scroll.horizontal = false;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 40;
+            return scroll;
+        }
+
+        public void SetWorkState(Job active, int running, int ready, bool interactable)
+        {
+            _activeSlot = running + ready > 0 ? active.slot : -1;
+            _openCraft.interactable = _activeSlot >= 0;
+            _jobIcon.sprite = active.icon != null ? active.icon : ExpeditionTheme.Icon("anvil");
+            _jobIcon.enabled = _jobIcon.sprite != null;
+            _jobTitle.text = running > 0 ? "В работе · " + StyledItemName(active.title, active.quality) + (running > 1 ? $" +{running - 1}" : "") :
+                ready > 0 ? "Готово к получению" : "Верстак свободен";
+            _jobTimer.text = active.remaining ?? "";
+            _ribbonTrack.gameObject.SetActive(running > 0);
+            _ribbonFill.anchorMax = new Vector2(Mathf.Clamp01(active.progress), .92f);
+            _claimReady.gameObject.SetActive(ready > 0 && running + ready > 1);
+            _claimReady.interactable = interactable;
+            _readyLabel.text = ready > 1 ? "Забрать ×" + ready : "Забрать";
+            _jobTitle.color = ready > 0 && running == 0 ? Ready : Ivory;
+        }
+
+        public void SetJobs(IReadOnlyList<Job> jobs, int selectedSlot)
+        {
+            var craftingSelected = false;
+            var showJobList = jobs.Count > 1;
+            if (_jobShelf.gameObject.activeSelf != showJobList)
+            {
+                _jobShelf.gameObject.SetActive(showJobList);
+                ExpeditionUi.SetRect(_jobDetail, .024f, .145f, .976f, showJobList ? .614f : .777f);
+            }
+            for (var i = 0; i < _jobs.Length; i++)
+            {
+                var row = _jobs[i];
+                row.button.gameObject.SetActive(i < jobs.Count);
+                if (i >= jobs.Count) continue;
+                var job = jobs[i];
+                craftingSelected |= job.slot == selectedSlot && !job.ready;
+                row.slot = job.slot;
+                row.icon.sprite = job.icon;
+                row.icon.enabled = job.icon != null;
+                row.title.text = job.title;
+                row.title.color = ItemNameColor(job.quality);
+                row.title.fontStyle = job.slot == selectedSlot ? FontStyles.Bold : FontStyles.Normal;
+                row.status.text = job.ready ? "Готово" : job.remaining;
+                row.status.color = job.ready ? Ready : Teal;
+            }
+            if (_forgeStage.gameObject.activeSelf != craftingSelected)
+            {
+                _forgeStage.gameObject.SetActive(craftingSelected);
+                ExpeditionUi.SetRect(_activeItemIcon.rectTransform, .025f, craftingSelected ? .30f : .035f, .975f, .965f);
+            }
+        }
+
+        private void Update()
+        {
+            if (_forgeStage == null || !_forgeStage.gameObject.activeInHierarchy) return;
+            var time = Time.unscaledTime;
+            var heat = .5f + .5f * Mathf.Sin(time * 3f);
+            _forgeAnvil.color = Color.Lerp(new Color(.72f, .56f, .44f), Amber, heat);
+            _activeItemIcon.rectTransform.anchoredPosition = new Vector2(0, 6f * Mathf.Sin(time * 2f));
+            _activeItemIcon.rectTransform.localRotation = Quaternion.Euler(0, 0, 2f * Mathf.Sin(time * 1.7f));
+        }
+
+        public void SetJobPreview(Sprite icon, string title, ItemQualityTier? quality,
+            IReadOnlyList<(string Icon, string Value)> stats, string description, string note)
+        {
+            _activeItemTitle.text = title ?? "Верстак свободен";
+            _activeItemTitle.color = ItemNameColor(quality);
+            _activeItemIcon.sprite = icon != null ? icon : ExpeditionTheme.Icon("anvil");
+            _activeItemIcon.color = icon != null ? Color.white : new Color(1, 1, 1, .55f);
+            _activeItemIcon.enabled = _activeItemIcon.sprite != null;
+            SetJobStats(stats);
+            _activeDescription.text = description ?? "";
+            _jobNote.text = _jobActionFeedback ?? note ?? "";
+            _jobNote.color = _jobActionFeedback == null ? Muted : Red;
+            _browseBlueprints.gameObject.SetActive(title == null);
+            JobClaimButton.gameObject.SetActive(false);
+            JobRushButton.gameObject.SetActive(false);
+        }
+
+        private void SetJobStats(IReadOnlyList<(string Icon, string Value)> stats)
+        {
+            var count = Mathf.Min(stats?.Count ?? 0, _jobStats.Length);
+            var width = 1f / _jobStats.Length;
+            var left = (1f - count * width) * .5f;
+            for (var i = 0; i < _jobStats.Length; i++)
+            {
+                var cell = _jobStats[i];
+                cell.Root.gameObject.SetActive(i < count);
+                if (i >= count) continue;
+                ExpeditionUi.SetRect(cell.Root, left + i * width, 0, left + (i + 1) * width, 1);
+                cell.Icon.sprite = ExpeditionTheme.Icon(stats[i].Icon);
+                cell.Icon.enabled = cell.Icon.sprite != null;
+                cell.Value.text = stats[i].Value;
+            }
+        }
+
+        public void SetJobFeedback(string message)
+        {
+            _jobActionFeedback = message;
+            _jobNote.text = message ?? "";
+            _jobNote.color = message == null ? Muted : Red;
+        }
+
+        public void SetPreview(Sprite icon, Color quality, string title, string stats, string description, string duration, string note = null)
+        {
+            _itemTitle.text = title ?? "Выберите рецепт";
+            _itemTitle.color = title == null ? Ivory : RarityNameColor(quality);
+            _itemAccent.color = icon != null ? quality : Panel;
+            _itemIcon.sprite = icon != null ? icon : ExpeditionTheme.Icon("blueprint");
+            _itemIcon.color = icon != null ? Color.white : new Color(1, 1, 1, .42f);
+            _itemIcon.enabled = _itemIcon.sprite != null;
+            _stats.text = stats ?? "";
+            _details.text = description ?? "";
+            _duration.text = duration ?? "";
+            _note.text = note ?? "";
+            foreach (var material in _materials) material.root.gameObject.SetActive(false);
+            _prerequisite.gameObject.SetActive(false);
+        }
+
+        public void SetMaterials(IReadOnlyList<MaterialState> materials, PrerequisiteState prerequisite)
+        {
+            var count = Mathf.Min(materials?.Count ?? 0, _materials.Length);
+            for (var i = 0; i < _materials.Length; i++)
+            {
+                var card = _materials[i];
+                card.root.gameObject.SetActive(i < count);
+                if (i >= count) continue;
                 var material = materials[i];
-                _materialIcons[i].sprite = material.icon;
-                _materialIcons[i].enabled = material.icon != null;
-                _materialValues[i].text = material.owned + "/" + material.required;
-                _materialValues[i].color = material.owned >= material.required ? Ivory : new Color32(218, 123, 94, 255);
+                var width = .913f / count;
+                var x = .043f + i * width;
+                ExpeditionUi.SetRect(card.root, x, MaterialsBottom, x + width - .011f, MaterialsTop);
+                card.icon.sprite = material.icon;
+                card.icon.enabled = material.icon != null;
+                card.name.text = material.name;
+                card.amount.text = material.required.ToString("N0", Russian);
+                card.owned.text = "Есть " + material.owned.ToString("N0", Russian);
+                card.owned.color = material.owned >= material.required ? Ready : Red;
             }
-            var hasPrerequisite = !string.IsNullOrEmpty(prerequisite.name);
-            _fodderRoot.gameObject.SetActive(hasPrerequisite);
-            if (hasPrerequisite)
-            {
-                _fodderIcon.sprite = prerequisite.icon;
-                _fodderIcon.enabled = prerequisite.icon != null;
-                SetRarityBorder(_fodderFrame.transform, prerequisite.quality);
-                _fodder.text = prerequisite.name;
-                _fodder.color = EquipmentSlotView.QualitySlotColor(prerequisite.quality);
-                _fodderStatus.text = prerequisite.owned ? "Есть · будет поглощён" : "Нет в наличии · требуется для ковки";
-                _fodderStatus.color = prerequisite.owned ? Muted : new Color32(218, 123, 94, 255);
-            }
-            var details = _recipePanel.Find("DetailText");
-            if (details != null) details.gameObject.SetActive(false);
+            var hasPrerequisite = !string.IsNullOrWhiteSpace(prerequisite.name);
+            _prerequisite.gameObject.SetActive(hasPrerequisite);
+            if (!hasPrerequisite) return;
+            _prerequisiteIcon.sprite = prerequisite.icon;
+            _prerequisiteIcon.enabled = prerequisite.icon != null;
+            _prerequisiteText.text = StyledItemName(prerequisite.name, prerequisite.quality) +
+                (prerequisite.owned ? " · будет поглощён" : " · требуется для ковки");
+            _prerequisiteText.color = prerequisite.owned ? Ivory : Red;
         }
 
-        public void OpenRecipes() { if (_picker != null) _picker.SetActive(true); }
-        public void CloseRecipes() { if (_picker != null) _picker.SetActive(false); }
-
-        public void StyleRecipeRow(GameObject row, bool selected)
+        // Serialized scenes retain the original bindings for the controller's actions.
+        public static bool TryApplyRecipePanel(RectTransform background)
         {
-            if (row.GetComponent<Button>() == null) return;
-            var image = row.GetComponent<Image>();
-            if (image != null) { ExpeditionUi.StylePanel(image, selected ? new Color32(66, 87, 77, 255) : Panel); image.raycastTarget = true; }
-            var marker = row.transform.Find("SelectedRecipeMarker")?.GetComponent<Image>();
-            if (marker == null) marker = Image(row.transform, "SelectedRecipeMarker", Amber, .008f, .15f, .015f, .85f);
-            marker.gameObject.SetActive(selected);
-            var element = row.GetComponent<LayoutElement>();
-            if (element != null) { element.minHeight = 118; element.preferredHeight = 118; }
-            var text = row.transform.Find("Txt")?.GetComponent<Text>();
-            if (text != null) { Rect(text.rectTransform, .15f, .1f, .735f, .94f); StyleText(text, 27, Ivory, TextAnchor.MiddleLeft); }
-            var owned = row.transform.Find("OwnedStatus")?.GetComponent<TextMeshProUGUI>();
-            if (owned != null) { Rect(owned.rectTransform, .75f, .1f, .975f, .9f); owned.font = ExpeditionTheme.Font; owned.fontSize = 22; owned.enableAutoSizing = true; owned.fontSizeMin = 18; owned.fontSizeMax = 22; }
+            var view = background != null ? background.GetComponent<ExpeditionWorkshopLayout>() : null;
+            return view != null && view._built;
         }
 
         public static void SetRecipeArtwork(GameObject row, Sprite icon, ItemQualityTier quality)
         {
             if (row == null) return;
-            SetRarityBorder(row.transform, quality);
-            var frame = row.transform.Find("RecipeIconFrame")?.GetComponent<Image>();
-            if (frame == null) frame = Plate(row.transform, "RecipeIconFrame", .022f, .12f, .125f, .88f);
-            SetRarityBorder(frame.transform, quality);
-            var preview = frame.transform.Find("RecipeResultIcon")?.GetComponent<Image>();
-            if (preview == null) preview = Image(frame.transform, "RecipeResultIcon", Color.white, .07f, .07f, .93f, .93f);
-            preview.sprite = icon;
-            preview.preserveAspect = true;
-            preview.enabled = icon != null;
+            Rim(row.transform, .002f, .015f, .998f, .985f).color = EquipmentSlotView.QualitySlotColor(quality);
+            Picture(row.transform, "RecipeResultIcon", icon, .022f, .13f, .125f, .88f);
         }
 
-        private static void SetRarityBorder(Transform parent, ItemQualityTier quality)
+        private static RectTransform Plate(Transform parent, string name, float x0, float y0, float x1, float y1) =>
+            ExpeditionUi.Panel(parent, name, x0, y0, x1, y1, Panel).rectTransform;
+
+        private static Image Picture(Transform parent, string name, Sprite sprite, float x0, float y0, float x1, float y1)
         {
-            var border = parent.Find("RarityBorder")?.GetComponent<Image>();
-            if (border == null) border = Image(parent, "RarityBorder", Color.white, 0, 0, 1, 1);
-            ExpeditionUi.StylePanel(border, EquipmentSlotView.QualitySlotColor(quality));
-            border.color = EquipmentSlotView.QualitySlotColor(quality);
-            border.fillCenter = false;
-            border.pixelsPerUnitMultiplier = 7;
-            border.raycastTarget = false;
-            border.transform.SetAsLastSibling();
+            var image = ExpeditionUi.Fill(parent, name, x0, y0, x1, y1, Color.white);
+            image.sprite = sprite;
+            image.preserveAspect = true;
+            image.enabled = sprite != null;
+            return image;
         }
 
-        public void SetQueueState(int index, bool occupied, bool ready, float progress = 0f)
+        private static Image Rim(Transform parent, float x0, float y0, float x1, float y1)
         {
-            if (index < 0 || index >= 8) return;
-            _occupied[index] = occupied; _ready[index] = ready;
-            if (_slots[index] != null) _slots[index].color = ready ? new Color(.93f, 1f, .87f) : Color.white;
-            if (_emptyMarks[index] != null) _emptyMarks[index].gameObject.SetActive(!occupied);
-            if (_timers[index] != null) _timers[index].color = ready ? new Color32(176, 210, 139, 255) : occupied ? Ivory : Muted;
-            if (_progress[index] != null)
-            {
-                _progress[index].transform.parent.gameObject.SetActive(occupied && !ready);
-                var rect = _progress[index].rectTransform;
-                rect.anchorMax = new Vector2(Mathf.Clamp01(progress), .9f);
-            }
-            var count = 0; var finished = 0;
-            for (var i = 0; i < 8; i++) { if (_occupied[i]) count++; if (_ready[i]) finished++; }
-            if (_queueTitle != null) _queueTitle.text = "Очередь " + count + "/8";
-            if (_claimReady != null) _claimReady.interactable = finished > 0;
+            var image = ExpeditionUi.Panel(parent, "RarityBorder", x0, y0, x1, y1);
+            image.fillCenter = false;
+            image.pixelsPerUnitMultiplier = 7;
+            return image;
         }
 
-        public static bool TryApplyRecipePanel(RectTransform background)
+        private static Color RarityNameColor(Color quality)
         {
-            var view = background != null ? background.GetComponent<ExpeditionWorkshopLayout>() : null;
-            if (view == null || !view._built) return false;
-            view.ApplyRecipePanelLayout(); return true;
+            quality.a = 1f;
+            return Color.Lerp(quality, Color.white, .28f);
         }
 
-        public static void StyleButton(Button button, bool primary)
+        private static Color ItemNameColor(ItemQualityTier? quality) =>
+            quality.HasValue ? RarityNameColor(EquipmentSlotView.QualitySlotColor(quality.Value)) : Ivory;
+
+        private static string StyledItemName(string name, ItemQualityTier? quality)
         {
-            ExpeditionUi.StyleButton(button, primary, 25);
-            foreach (var text in button.GetComponentsInChildren<Text>(true))
-                StyleText(text, 25, primary && button.IsInteractable() ? Ink : Ivory, TextAnchor.MiddleCenter);
+            var plain = $"<noparse>{name}</noparse>";
+            return quality.HasValue ? $"<color=#{ColorUtility.ToHtmlStringRGB(ItemNameColor(quality))}>{plain}</color>" : plain;
         }
-        private static Transform Find(Transform root, string name) => ExpeditionUi.Find(root, name);
-        private static void StyleSlotText(Text text, int size, Color color)
+
+        private static TMP_Text Label(Transform parent, string name, string text, float size, Color color,
+            float x0, float y0, float x1, float y1, TextAlignmentOptions alignment = TextAlignmentOptions.MidlineLeft, bool bold = false)
         {
-            StyleText(text, size, color, TextAnchor.MiddleCenter);
-            text.fontStyle = FontStyle.Normal;
-            text.lineSpacing = 1f;
-            text.alignByGeometry = true;
-            text.resizeTextMinSize = 13;
+            var label = ExpeditionUi.Text(parent, name, text, size, x0, y0, x1, y1, alignment);
+            label.color = color;
+            label.fontStyle = bold ? FontStyles.Bold : FontStyles.Normal;
+            label.enableAutoSizing = true;
+            label.fontSizeMin = size * .70f;
+            label.fontSizeMax = size;
+            label.margin = Vector4.zero;
+            label.richText = false;
+            return label;
+        }
+
+        private static void StyleLegacy(Text text, int size, Color color)
+        {
+            text.font = ExpeditionTheme.LegacyFont;
+            text.color = color;
+            text.fontSize = size;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.resizeTextForBestFit = true;
+            text.resizeTextMinSize = Mathf.RoundToInt(size * .7f);
             text.resizeTextMaxSize = size;
-            text.horizontalOverflow = HorizontalWrapMode.Wrap;
-            text.verticalOverflow = VerticalWrapMode.Truncate;
         }
-        private static void StyleText(Text text, int size, Color color, TextAnchor alignment)
-        {
-            text.font = ExpeditionTheme.LegacyFont; text.color = color; text.fontSize = size; text.alignment = alignment;
-            text.raycastTarget = false; text.horizontalOverflow = HorizontalWrapMode.Wrap; text.verticalOverflow = VerticalWrapMode.Truncate;
-            text.resizeTextForBestFit = true; text.resizeTextMinSize = Mathf.Max(16, size - 5); text.resizeTextMaxSize = size;
-        }
-        private static Image Plate(Transform parent, string name, float x0, float y0, float x1, float y1) => ExpeditionUi.StylePanel(Image(parent, name, Color.white, x0, y0, x1, y1), Panel);
-        private static Image Image(Transform parent, string name, Color color, float x0, float y0, float x1, float y1)
-        {
-            var image = ExpeditionUi.Rect(parent, name, x0, y0, x1, y1).gameObject.AddComponent<UnityEngine.UI.Image>();
-            image.color = color; image.raycastTarget = false; return image;
-        }
-        private static Text Text(Transform parent, string name, string value, int size, Color color, TextAnchor align, float x0, float y0, float x1, float y1, bool bold = false)
-        {
-            var text = ExpeditionUi.Rect(parent, name, x0, y0, x1, y1).gameObject.AddComponent<UnityEngine.UI.Text>();
-            text.text = value; text.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal; StyleText(text, size, color, align); return text;
-        }
-        private static Button Button(Transform parent, string name, string value, bool primary, float x0, float y0, float x1, float y1)
-        {
-            var image = Image(parent, name, Color.white, x0, y0, x1, y1); image.raycastTarget = true;
-            var button = image.gameObject.AddComponent<UnityEngine.UI.Button>();
-            Text(button.transform, "Label", value, 24, primary ? Ink : Ivory, TextAnchor.MiddleCenter, .025f, .04f, .975f, .96f, true);
-            StyleButton(button, primary);
-            return button;
-        }
-        private static void Rect(RectTransform rect, float x0, float y0, float x1, float y1) => ExpeditionUi.SetRect(rect, x0, y0, x1, y1);
     }
 }

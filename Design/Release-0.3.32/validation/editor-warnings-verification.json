@@ -1,0 +1,15 @@
+{
+  "checkedUtc": "2026-11-17T05:23:01.1126355Z",
+  "version": "0.3.32",
+  "passed": true,
+  "unityBuildErrors": 0,
+  "unityBuildWarningCount": 17,
+  "compilerErrorLines": 0,
+  "compilerWarningLines": 0,
+  "unityEditorDiagnosticSymbolsWarning": true,
+  "textMeshProColdImportNullReferenceCount": 3,
+  "audioColdImportTruncationWarning": true,
+  "affectedClip": "deal_damage_50+_2",
+  "affectedClipFsbMatchesPrevious": true,
+  "logSha256": "eb2e95a4808e90ced09daa1582d47a781b290be35c9f7f55014486e5c43582e8"
+}

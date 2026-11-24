@@ -1,0 +1,13 @@
+{
+  "releaseVersion": "0.3.37",
+  "hub": {
+    "sha256": "e26331deb78f1fdb918f078f5ddd79a1e341db38b3695fd1c09ecac9844535a4",
+    "capture": "Unity Editor",
+    "source": ".cache\\qa\\presentation-motion-20261120\\hub.png"
+  },
+  "unchangedGalleryImages": [
+    "character.png",
+    "mine.png"
+  ],
+  "otherImagesFrom": "0.3.36"
+}

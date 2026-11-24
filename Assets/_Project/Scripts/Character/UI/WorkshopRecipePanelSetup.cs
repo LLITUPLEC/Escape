@@ -342,11 +342,7 @@ namespace Project.Character.UI
         {
             if (stats == null) return;
             var expedition = stats.GetComponentInParent<ExpeditionWorkshopLayout>();
-            if (expedition != null)
-            {
-                expedition.ApplyItemStatsLayout(stats);
-                return;
-            }
+            if (expedition != null) return;
             stats.anchorMin = new Vector2(0f, 1f);
             stats.anchorMax = new Vector2(1f, 1f);
             stats.pivot = new Vector2(0.5f, 1f);

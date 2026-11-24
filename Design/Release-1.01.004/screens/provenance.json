@@ -1,0 +1,14 @@
+{
+  "releaseVersion": "1.01.004",
+  "unchangedGalleryImages": [
+    "hub.png",
+    "character.png",
+    "mine.png"
+  ],
+  "otherImagesFrom": "1.01.003",
+  "sha256": {
+    "hub.png": "e26331deb78f1fdb918f078f5ddd79a1e341db38b3695fd1c09ecac9844535a4",
+    "character.png": "1f183d89765809b5093b7bbd306cc2ef02cf7440e383e521163a997791c9c090",
+    "mine.png": "dbdcc9e35298b544af2da6880376b8e203c15af6c4ebb73acd5c7f4617ad463f"
+  }
+}

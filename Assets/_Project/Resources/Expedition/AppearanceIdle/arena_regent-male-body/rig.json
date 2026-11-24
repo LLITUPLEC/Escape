@@ -1,0 +1,134 @@
+{
+  "duration": 3.05,
+  "interval": 4.0,
+  "patches": [
+    {
+      "id": "full-body",
+      "x": 0,
+      "y": 0,
+      "w": 1024,
+      "h": 1536,
+      "pivotX": 512,
+      "pivotY": 1476,
+      "dx": 20,
+      "dy": -14,
+      "angle": 0.6,
+      "grounded": true,
+      "keys": [
+        {
+          "t": 0.1,
+          "value": 0
+        },
+        {
+          "t": 0.33,
+          "value": 0.88
+        },
+        {
+          "t": 0.48,
+          "value": 1
+        },
+        {
+          "t": 0.65,
+          "value": 0.64
+        },
+        {
+          "t": 0.84,
+          "value": 0.21
+        },
+        {
+          "t": 1,
+          "value": 0
+        }
+      ]
+    }
+  ],
+  "effects": [
+    {
+      "kind": "orbit",
+      "color": "#FFD18E",
+      "x": 512,
+      "y": 470,
+      "radius": 460,
+      "dx": 0,
+      "dy": 98,
+      "start": 0.12,
+      "peak": 0.48,
+      "end": 0.86,
+      "behind": true
+    },
+    {
+      "kind": "orbit",
+      "color": "#FFC36D",
+      "x": 512,
+      "y": 470,
+      "radius": 460,
+      "dx": 0,
+      "dy": 98,
+      "start": 0.12,
+      "peak": 0.48,
+      "end": 0.86
+    },
+    {
+      "kind": "orbit",
+      "color": "#FF7B29",
+      "x": 520,
+      "y": 953,
+      "radius": 449,
+      "dx": 0,
+      "dy": -155,
+      "start": 0.29,
+      "peak": 0.65,
+      "end": 0.98,
+      "behind": true
+    },
+    {
+      "kind": "orbit",
+      "color": "#FFAA52",
+      "x": 520,
+      "y": 953,
+      "radius": 449,
+      "dx": 0,
+      "dy": -155,
+      "start": 0.29,
+      "peak": 0.65,
+      "end": 0.98
+    },
+    {
+      "kind": "sparks",
+      "color": "#FFE195",
+      "x": 186,
+      "y": 914,
+      "radius": 180,
+      "dx": -16,
+      "dy": -438,
+      "start": 0.23,
+      "peak": 0.51,
+      "end": 0.89
+    },
+    {
+      "kind": "sparks",
+      "color": "#FFB358",
+      "x": 843,
+      "y": 951,
+      "radius": 203,
+      "dx": 36,
+      "dy": -475,
+      "start": 0.32,
+      "peak": 0.6,
+      "end": 0.94
+    },
+    {
+      "kind": "glow",
+      "color": "#FFA347",
+      "x": 524,
+      "y": 542,
+      "radius": 220,
+      "dx": 0,
+      "dy": -79,
+      "start": 0.24,
+      "peak": 0.52,
+      "end": 0.83,
+      "behind": true
+    }
+  ]
+}

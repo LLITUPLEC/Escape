@@ -1,0 +1,11 @@
+{
+  "apk": "Escape-Expedition-1.01.005-20261124-205501.apk",
+  "packageId": "ru.prokrust.escape",
+  "version": "1.01.005",
+  "versionCode": 45,
+  "bytes": 136072048,
+  "sha256": "3ccf37d1e612dc23723dc0822a516adf4b62c85940eebb4fa4e24cc7fb62de50",
+  "certificateSha256": "db747528c865c06eac347c086c251013e29e042e639138a4ffc55b349348bd83",
+  "originalUnityApkSha256": "12e0dd5dc79487ff50c4ecbfb280b11f6fcf89c1d082c3fc732720aa40256cca",
+  "payloadEntriesVerified": 429
+}

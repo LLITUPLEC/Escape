@@ -21,8 +21,9 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
-    mem_limit: 384m
-    cpus: 0.5
+    mem_limit: 1g
+    memswap_limit: 1408m
+    cpus: 1.75
     logging: *logging
 
   nakama:
@@ -47,8 +48,9 @@ services:
       timeout: 5s
       start_period: 30s
       retries: 12
-    mem_limit: 512m
-    cpus: 0.75
+    mem_limit: 5g
+    memswap_limit: 6g
+    cpus: 1.75
     read_only: true
     tmpfs:
       - /tmp:rw,nosuid,noexec,size=32m
@@ -72,10 +74,13 @@ services:
       NGINX_ENTRYPOINT_QUIET_LOGS: "1"
     volumes:
       - ./nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
-      - ./admin/aura:/usr/share/nginx/html/escape-admin/aura:ro
+      - ./escape-admin-headers.conf:/etc/nginx/escape-admin-headers.conf:ro
+      - ./admin:/usr/share/nginx/html/escape-admin:ro
+      - ./maintenance:/escape-maintenance:ro
     ports:
       - "127.0.0.1:27350:8080"
       - "127.0.0.1:27352:8081"
+      - "127.0.0.1:27354:8082"
     mem_limit: 96m
     cpus: 0.25
     read_only: true
@@ -92,6 +97,37 @@ services:
       - SETGID
     security_opt:
       - no-new-privileges:true
+    logging: *logging
+
+  admin-bridge:
+    image: python:3.13-alpine@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e
+    restart: unless-stopped
+    user: "65532:65532"
+    working_dir: /app
+    command: ["python", "-B", "/app/admin_bridge.py"]
+    environment:
+      ESCAPE_ADMIN_ORIGIN: https://console.prokrust-play.ru
+    volumes:
+      - ./admin_bridge.py:/app/admin_bridge.py:ro
+      - ./admin:/app/pages:ro
+      - ./secrets/admin-bridge.json:/app/credentials.json:ro
+      - ./admin-audit:/app/audit
+      - ./maintenance-control:/app/maintenance-control:ro
+    depends_on:
+      nakama:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "2", "-O", "/dev/null", "http://127.0.0.1:8090/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 80m
+    cpus: 0.25
     logging: *logging
 
 volumes:

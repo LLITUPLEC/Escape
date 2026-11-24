@@ -1,0 +1,53 @@
+{
+  "passed": true,
+  "sha256": "3b1b26358126aebe2b5556b8672e11710270c65d5564ec7113a54835642e3f2b",
+  "verifiedUtc": "2026-11-16T20:36:01.043052+00:00",
+  "apiHealthy": true,
+  "mineAbilitiesVerified": true,
+  "energyRegenCapVerified": true,
+  "relicShopTitlesVerified": true,
+  "singleCraftVerified": true,
+  "meadBonusPercent": 30,
+  "isolated": {
+    "mine-abilities": {
+      "exit": 0,
+      "checks": 13,
+      "errors": 0
+    },
+    "energy-cap": {
+      "exit": 0,
+      "checks": 9,
+      "errors": 0
+    },
+    "workshop-single": {
+      "exit": 0,
+      "checks": 6,
+      "errors": 0
+    },
+    "arena-mead": {
+      "exit": 0,
+      "checks": 118,
+      "errors": 0
+    },
+    "relic-supplies": {
+      "exit": 0,
+      "checks": 9,
+      "errors": 0
+    }
+  },
+  "shopCatalogChanges": [
+    "recipe_relic_capacitor_green",
+    "recipe_relic_bastion_green",
+    "recipe_relic_echo_green"
+  ],
+  "publicApi": {
+    "passed": true,
+    "legacyOffers": 22,
+    "currentOffers": 28,
+    "relicShopTitlesVerified": true,
+    "meadPercent": 30,
+    "mineAbilityCatalogVerified": true,
+    "level1EnergyCap": 100,
+    "temporaryAccountDeleted": true
+  }
+}

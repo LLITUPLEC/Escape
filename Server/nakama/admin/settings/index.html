@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>Настройки сервера · Escape</title>
+    <link rel="stylesheet" href="../aura/aura.css">
+    <link rel="stylesheet" href="../admin.css">
+    <script type="module" src="../settings-page.js"></script>
+</head>
+<body data-admin-section="settings">
+<div class="admin-shell">
+    <aside id="admin-sidebar" class="admin-sidebar"></aside>
+    <main class="admin-main">
+        <header class="admin-heading"><h1>Настройки сервера</h1></header>
+        <div id="admin-auth"></div>
+        <section id="admin-content" hidden>
+            <section id="maintenance" class="card maintenance-card" aria-labelledby="maintenance-heading">
+                <div class="maintenance-heading">
+                    <h2 id="maintenance-heading">Техобслуживание</h2>
+                    <p id="maintenance-state" class="maintenance-state muted" role="status">Проверяем состояние сервера…</p>
+                </div>
+                <p id="maintenance-countdown" class="maintenance-countdown" role="timer" hidden></p>
+                <dl id="maintenance-window" class="maintenance-window" hidden>
+                    <div><dt>Отключение · МСК</dt><dd><time id="maintenance-start"></time></dd></div>
+                    <div><dt>Открытие по плану · МСК</dt><dd><time id="maintenance-end"></time></dd></div>
+                </dl>
+                <form id="maintenance-form" aria-describedby="maintenance-help">
+                    <div class="maintenance-timing">
+                        <label>Отключить через, мин <input id="maintenance-delay" type="number" min="0" max="1440" step="1" value="15" inputmode="numeric" required disabled></label>
+                        <label>Продолжительность техработ, мин <input id="maintenance-duration" type="number" min="1" max="1440" step="1" value="30" inputmode="numeric" required disabled></label>
+                    </div>
+                    <p id="maintenance-help" class="small muted">После подтверждения игра покажет предупреждение. Значение 0 закрывает сервер сразу.</p>
+                </form>
+                <div class="maintenance-actions">
+                    <button id="maintenance-schedule" class="primary" type="submit" form="maintenance-form" disabled>Запланировать отключение</button>
+                    <button id="maintenance-cancel" type="button" hidden>Отменить отключение</button>
+                    <button id="maintenance-refresh" class="quiet" type="button" disabled>Обновить статус</button>
+                </div>
+                <p id="maintenance-notice" class="notice" role="status" hidden></p>
+            </section>
+            <form id="settings-form" novalidate>
+                <div class="settings-toolbar">
+                    <label class="settings-search">Найти настройку
+                        <input id="settings-search" type="search" placeholder="Название, раздел или ключ" autocomplete="off">
+                    </label>
+                    <button id="settings-save" class="primary" type="submit" disabled>Сохранить</button>
+                    <button id="settings-reload" type="button" disabled>Загрузить заново</button>
+                    <p id="settings-notice" class="notice" role="status" hidden></p>
+                </div>
+                <div id="settings-sections" class="settings-sections"></div>
+                <p id="settings-empty" class="muted" role="status" hidden>Настройки не найдены.</p>
+            </form>
+        </section>
+    </main>
+</div>
+</body>
+</html>

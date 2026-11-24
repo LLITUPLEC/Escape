@@ -13,7 +13,7 @@ namespace Project.UI
         private CanvasGroup _group;
         private TMP_Text _modeDescription;
         private string _availableDescription;
-        private const string TournamentRequirement = "Откроется после 10 побед в шахте";
+        private static string TournamentRequirement => $"Откроется после {PlayerGuidanceService.TournamentWinsRequired} побед в шахте";
         private static readonly Color LockedDescription = new Color32(224, 188, 132, 255);
 
         public static ProgressiveContentButton Bind(Button button, bool workshop, TMP_Text modeDescription = null)
@@ -30,7 +30,7 @@ namespace Project.UI
                 button.colors = colors;
             }
             gate.Refresh();
-            PlayerGuidanceService.RequestRefresh(true);
+            PlayerGuidanceService.RequestRefresh();
             return gate;
         }
         private void OnEnable() { PlayerGuidanceService.Changed += Refresh; Refresh(); }

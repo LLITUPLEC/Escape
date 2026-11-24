@@ -49,10 +49,28 @@ namespace Project.Match3
 
     // ─── Network Messages ─────────────────────────────────────────────────────
 
+    /// <summary>The server captures these rules once when it creates the match.</summary>
+    [Serializable]
+    public sealed class M3CombatRules
+    {
+        public int TURN_SECONDS;
+        public int RECONNECT_GRACE_SECONDS, MATCH_ADMISSION_SECONDS, ARENA_RECONNECT_GRACE_SECONDS, TURN_READY_TIMEOUT_SECONDS;
+        public int CROSS_ABILITY_COST, SQUARE_ABILITY_COST, PETARD_ABILITY_COST, SHIELD_ABILITY_COST, FURY_ABILITY_COST;
+        public int CROSS_ABILITY_COOLDOWN, SQUARE_ABILITY_COOLDOWN, PETARD_ABILITY_COOLDOWN, SHIELD_ABILITY_COOLDOWN, FURY_ABILITY_COOLDOWN;
+        public int ABILITY_BASE_DAMAGE, PETARD_DAMAGE, SKULL_DAMAGE, ANKH_HEAL;
+        public float FURY_CRIT_CHANCE;
+        public int SHIELD_DURATION_TURNS, SHIELD_MAX_STACKS, SHIELD_ARMOR_PER_STACK, SHIELD_HEAL_PER_STACK;
+        public int[] GEM_MANA;
+        public int FROZEN_ABILITY_COST_BONUS;
+        public float ACID_HP_LOSS_PCT, REGEN_HP_PCT, RACE_MAX_MANA_MULT;
+        public int RACE_SKULL_MANA_DRAIN, RACE_ANKH_PETARD_BANK, RACE_PETARD_BANK_CAP, RACE_MANA_BONUS_EVERY_ACTIONS;
+    }
+
     /// <summary>Sent after every move/ability resolution by the active player.</summary>
     [Serializable]
     public class M3BoardSyncMsg
     {
+        public M3CombatRules combatRules;
         public bool globalBoss, globalBossPractice, globalBossQualified, bossScreamTriggered, bossAdaptationTriggered;
         public bool turnPaused;
         public int turnDurationSeconds;
@@ -67,6 +85,7 @@ namespace Project.Match3
         // Order: yView=0 (logical y=-2), then yView=1 (logical y=-1), each with x=0..5.
         // Only included for whitelisted users; others should receive empty array.
         public int[] cheatRows = new int[0];
+        public bool canUseTestBoost;
 
         /// <summary>Optional one-off popup message shown on the board.</summary>
         public string boardPopup;
@@ -100,6 +119,7 @@ namespace Project.Match3
         public string bConsumableId;
         public float bDamageMultiplier=1, bArmorMultiplier=1, bHealingMultiplier=1, bConsumableCritAdd;
         public long bountyEndsAt;
+        public float bountyMultiplier;
         /// <summary>«Спуск»: цель по мане на этот матч.</summary>
         public int raceGoalMana;
         /// <summary>«Спуск»: чей last-turn (пусто, если ещё не начался).</summary>
@@ -111,6 +131,7 @@ namespace Project.Match3
         public int manaDrain;
         /// <summary>Режим «Спуск» (PvP Race).</summary>
         public bool pvpRace;
+        public bool friendlyMatch;
 
         public bool extraTurn;      // active player gets another turn
         /// <summary>Кому принадлежит текущий ход после применения этого синка.</summary>
@@ -135,6 +156,8 @@ namespace Project.Match3
         public int abilityX, abilityY;
         public bool critTriggered;
         public string pveAffix;
+        public string pvpAuraAffix;
+        public bool raceBombTurnBonus;
         public System.Collections.Generic.List<M3AnimStep> animSteps = new System.Collections.Generic.List<M3AnimStep>();
     }
 
@@ -150,6 +173,7 @@ namespace Project.Match3
     [Serializable]
     public class M3GameOverMsg
     {
+        public bool friendlyMatch;
         public bool globalBoss, globalBossPractice, bossAttemptFinished, bossQualified, bossAttemptRefunded;
         public long bossGlobalHp, bossGlobalMaxHp, bossMyDamage, bossTotalDamage;
         public string winnerUserId;
@@ -183,6 +207,13 @@ namespace Project.Match3
         /// <summary>Сервер: smith | ore | gold — для достижений и UI.</summary>
         public string arenaKind;
         public M3ArenaCraftReward[] arenaCraftRewards;
+        public M3ArenaMeadReward arenaMeadReward;
+    }
+
+    [Serializable]
+    public sealed class M3ArenaMeadReward
+    {
+        public int goldBefore, goldBonus, oreBefore, oreBonus, ingotsBefore, ingotsBonus;
     }
 
     [Serializable]
@@ -233,10 +264,10 @@ namespace Project.Match3
     }
 
     [Serializable]
-    public class M3SelectionSyncMsg
+    public sealed class M3TestBoostMsg
     {
-        public int x;
-        public int y;
-        public bool selected;
+        public string userId;
+        public int baseDamage;
+        public float baseCrit;
     }
 }

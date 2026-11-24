@@ -1,0 +1,1 @@
+PASS configured JSON, opaque terms, live numeric descriptions/durations, legacy fallback, independent account snapshots, real confirmation preview, changed-quote rejection and double-click suppression. Offline only.

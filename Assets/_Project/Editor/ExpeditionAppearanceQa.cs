@@ -18,7 +18,8 @@ namespace Project.Editor
 
         public static string Run()
         {
-            Require(CharacterAppearance.Themes.Count == 10, "Ten appearance themes are required.");
+            Require(CharacterAppearance.Themes.Count == 12 && CharacterAppearance.Themes.Count(theme => theme.IsLegendary) == 2,
+                "Twelve appearance themes including two legendary skins are required.");
             var unique = new HashSet<string>(StringComparer.Ordinal);
             var assets = 0;
             for (var theme = 0; theme < CharacterAppearance.Themes.Count; theme++)
@@ -69,12 +70,12 @@ namespace Project.Editor
                 Require(panel.PreviewId == CharacterAppearance.Id(2), "Skin preview selection is incorrect.");
                 Require(CharacterAppearance.AvatarId == CharacterAppearance.BodyId, "Avatar does not match the selected skin.");
                 var grid = host.transform.Find("ExpeditionAppearancePage/AppearanceGridViewport/AppearanceGridContent");
-                Require(grid != null && grid.childCount == 10, "The scroll grid does not contain ten skins.");
+                Require(grid != null && grid.childCount == CharacterAppearance.Themes.Count, "The scroll grid does not contain the complete skin catalog.");
                 Require(CharacterAppearance.BodyId == beforeBody && CharacterAppearance.AvatarId == beforeAvatar, "Preview changed saved cosmetics.");
                 panel.Hide(); Require(!panel.IsOpen, "Appearance page did not hide.");
             }
             finally { UnityEngine.Object.DestroyImmediate(host); }
-            return "PASS: 10 themes, 20 bodies + 20 paired avatars; imported sprites, paired-only avatar migration, server/account isolation, immutable gender filtering and ten-card non-mutating skin previews.";
+            return $"PASS: {CharacterAppearance.Themes.Count} themes and {assets} imported body/portrait sprites; paired-only avatar migration, server/account isolation, immutable gender filtering and non-mutating previews.";
         }
 
         private static void Require(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }

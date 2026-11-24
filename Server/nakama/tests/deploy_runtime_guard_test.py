@@ -149,6 +149,65 @@ class GuardTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'busy'):
             DEPLOY.check_idle(Console(), OWNER)
 
+    def test_idle_counts_player_rooms_next_to_private_go_services(self):
+        service = {'api_match': {'match_id': 'local-a', 'authoritative': True, 'tick_rate': 1, 'size': 0,
+                   'label': 'escape_classic_rules_go', 'handler_name': 'escape_classic_rules_go'}}
+
+        class Shards(Console):
+            rooms = [service]
+            def call(self, method, path):
+                if '/match?' in path:
+                    return {'matches': self.rooms if 'authoritative=true' in path else []}
+                if path == '/v2/console/status': return {'nodes': [{'session_count': 0}]}
+                return {'objects': [], 'next_cursor': ''}
+            def read(self, collection, key):
+                return {'collection': collection, 'key': key, 'user_id': OWNER, 'value': {'queues': {}}}
+        console = Shards()
+        DEPLOY.check_idle(console, OWNER)
+        for rooms in ([service, {'api_match': {**service['api_match'], 'handler_name': 'escape_duel_room_go'}}],
+                      [{'api_match': {**service['api_match'], 'size': 1}}], [service] * 100):
+            with patch.object(console, 'rooms', rooms), self.assertRaisesRegex(RuntimeError, 'busy'):
+                DEPLOY.check_idle(console, OWNER)
+
+    def test_go_config_preserves_other_settings_and_is_idempotent(self):
+        initial = {'runtime': {'env': ['A=1', 'ESCAPE_DUEL_GO=0', 'A2=2'], 'pool': 5}, 'console': {'value': 'local'}}
+        updated = DEPLOY.config_with_go(json.dumps(initial).encode())
+        self.assertEqual(json.loads(updated), {**initial, 'runtime': {'pool': 5, 'env': ['A=1', 'A2=2', 'ESCAPE_DUEL_GO=1']}})
+        self.assertEqual(DEPLOY.config_with_go(updated), updated)
+
+    def test_orphan_exception_requires_only_the_observed_lost_pair(self):
+        class OrphanConsole(Console):
+            sessions = 0
+            matches = []
+            slots = [{'status': 'done'}, {'status': 'fighting', 'match_id': 'lost'}]
+
+            def call(self, method, path):
+                if path.startswith('/v2/console/match'):
+                    return {'matches': self.matches}
+                if path == '/v2/console/status':
+                    return {'nodes': [{'session_count': self.sessions}]}
+                return {'objects': [{'collection': 'arena_tournament', 'user_id': OWNER, 'key': 'bracket',
+                                     'value': {'phase': 'sf', 'sf': self.slots}}], 'next_cursor': ''}
+
+            def read(self, collection, key):
+                return {'collection': collection, 'key': key, 'user_id': OWNER, 'value': {'queues': {}}}
+
+        con = OrphanConsole()
+        allowed = ('bracket', 'lost')
+        DEPLOY.check_idle(con, OWNER, orphaned_pair=allowed)
+        for pair in (None, ('other', 'lost'), ('bracket', 'wrong')):
+            with self.assertRaisesRegex(RuntimeError, 'busy'):
+                DEPLOY.check_idle(con, OWNER, orphaned_pair=pair)
+        for attr, value in (('sessions', 1), ('matches', [{'match_id': 'live'}]),
+                            ('slots', con.slots + [{'status': 'pending'}])):
+            with patch.object(con, attr, value), self.assertRaisesRegex(RuntimeError, 'busy'):
+                DEPLOY.check_idle(con, OWNER, orphaned_pair=allowed)
+        call = con.call
+        with patch.object(con, 'call', side_effect=lambda method, path:
+                          {'matches': [{'match_id': 'server-owned'}]} if 'authoritative=true' in path
+                          else call(method, path)), self.assertRaisesRegex(RuntimeError, 'busy'):
+            DEPLOY.check_idle(con, OWNER, orphaned_pair=allowed)
+
     def test_explicit_flag_allows_only_the_busy_state(self):
         DEPLOY.check_idle(Console(), OWNER, allow_test_games=True)
 

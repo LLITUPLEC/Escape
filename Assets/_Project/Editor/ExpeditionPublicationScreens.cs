@@ -115,7 +115,7 @@ namespace Project.Editor
             var monster = AssetDatabase.LoadAssetAtPath<MonsterDefinition>("Assets/_Project/Data/Match3/Monsters/mine_5.asset");
             view.SetExpeditionContext(monster.Icon, 5, "Средняя", false); view.TitleText.text = MonsterNames.Resolve((string)Get(bot, "name"), monster, 5);
             Call(controller, "ApplyMonsterStatTexts", 150 + (int)Get(bot, "hp_bonus"), (int)Get(bot, "base_damage"), (int)Get(bot, "base_armor"), (float)Get(bot, "base_crit"), (int)Get(bot, "start_mana"), 0);
-            Call(controller, "ApplyAffixVisual", "stone_skin"); Call(controller, "PopulateMonsterRewards", bot);
+            Call(controller, "ApplyAffixVisual", "stone_skin"); Call(controller, "PopulateMonsterRewards", bot, view);
             // Runtime removes these serialized labels with Destroy before the next frame.
             // An edit-only synchronous capture has no such frame; remove only its cloned labels first.
             foreach (var button in new[] { view.FightButton, view.DismissButton })

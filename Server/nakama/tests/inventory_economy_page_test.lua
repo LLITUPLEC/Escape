@@ -1,7 +1,7 @@
 package.path = "Server/nakama/?.lua;" .. package.path
 local I=require("modules.duel_match3_inventory")
 local function copy(v)if type(v)~="table"then return v end local r={}for k,x in pairs(v)do r[k]=copy(x)end return r end
-local nk={json_encode=copy,json_decode=copy,logger_error=function()end};package.preload.nakama=function()return nk end
+local nk={json_encode=copy,json_decode=copy,logger_error=function()end,storage_read=function()return{}end};package.preload.nakama=function()return nk end
 local sheet,progress,sv,pv,writes,fail_after,before
 local defs={helmet={kind="equipment",slot="helmet",max_stack=1,sale_price=20},recipe_green={kind="recipe",max_stack=10},ingot_green={kind="material",max_stack=100}}
 local function reset()

@@ -20,7 +20,7 @@ namespace Project.Editor
     /// <summary>Actual runtime figures, source-alpha metadata, and the shipping EnvelopeParent background in disposable Edit-mode scenes. No account/controller/network lifecycle.</summary>
     public static class ExpeditionCombatantGroundingQa
     {
-        private const string Output=".cache/qa/legacy-0.3.11/grounding";
+        private static string Output => Environment.GetEnvironmentVariable("ESCAPE_GROUNDING_QA_OUTPUT") ?? ".cache/qa/legacy-0.3.11/grounding";
         [Serializable] private sealed class Case
         {
             public string sprite,viewport;
@@ -41,12 +41,18 @@ namespace Project.Editor
             public Profile(string n,int w,int h,int top=0,int bottom=0,int side=0){Name=n;Width=w;Height=h;Top=top;Bottom=bottom;Side=side;}
         }
         public static string Run() => RunTo(Output);
+        public static void RunBatch()
+        {
+            EditorSceneManager.OpenScene("Assets/_Project/Scenes/MainMenu.unity", OpenSceneMode.Single);
+            Run();
+        }
 
         public static string RunTo(string output)
         {
             Require(!EditorApplication.isPlaying,"Grounding QA runs only in Edit mode; it never opens a production battle.");
             var profiles=new[]{new Profile("portrait-1080",1080,1920),new Profile("portrait-1080-safe",1080,1920,80,40,18),
                 new Profile("tall-1440",1440,3088),new Profile("tall-1440-safe",1440,3088,120,80,32)};
+            var legendaryPreviews = new[] { "arena_regent-male", "arena_regent-female", "rift_duelist-male", "rift_duelist-female" };
             var report=new Report{checkedUtc=DateTime.UtcNow.ToString("O")};var cases=new List<Case>();var shots=new List<string>();
             Directory.CreateDirectory(output);
             var originalScene=SceneManager.GetActiveScene();var previous=RenderTexture.active;
@@ -103,7 +109,9 @@ namespace Project.Editor
                         foreach (var sprite in heroes)
                         {
                             var drawnFacingRight = sprite.name.StartsWith("phoenix-", StringComparison.Ordinal) ||
-                                                   sprite.name.StartsWith("alchemist-", StringComparison.Ordinal);
+                                                   sprite.name.StartsWith("alchemist-", StringComparison.Ordinal) ||
+                                                   sprite.name.StartsWith("arena_regent-", StringComparison.Ordinal) ||
+                                                   sprite.name == "rift_duelist-male-body";
                             left.BindPreview(sprite, true);
                             right.BindPreview(sprite, false);
                             Require((left.transform.localScale.x > 0) == drawnFacingRight &&
@@ -112,10 +120,9 @@ namespace Project.Editor
                             Verify(right, sprite, background.rectTransform, safe, rightHeader, .73f, camera, profile, cases);
                         }
                         foreach(var sprite in monsters){right.BindPreview(sprite,false);right.RefreshGrounding();Verify(right,sprite,background.rectTransform,safe,rightHeader,.73f,camera,profile,cases);}
-                        var theme=index==0?"dawnwarden-male":index==1?"railwarden-female":index==2?"beastbreaker-male":"phoenix-female";
-                        left.BindPreview(Resources.Load<Sprite>(CharacterAppearance.ResourceRoot+theme+"-body"),true);
-                        right.BindPreview(index == 3 ? Resources.Load<Sprite>(CharacterAppearance.ResourceRoot + theme + "-body") :
-                            index % 2 == 0 ? monsters[7] : monsters[2], false);
+                        var heroPreview = Resources.Load<Sprite>(CharacterAppearance.ResourceRoot + legendaryPreviews[index] + "-body");
+                        left.BindPreview(heroPreview, true);
+                        right.BindPreview(index == 3 ? heroPreview : index % 2 == 0 ? monsters[7] : monsters[2], false);
                         left.RefreshGrounding();right.RefreshGrounding();
                         var leftPoint=camera.WorldToScreenPoint(left.FootWorld);var rightPoint=camera.WorldToScreenPoint(right.FootWorld);
                         Require(Mathf.Abs(leftPoint.y-rightPoint.y)<.05f,"Both feet do not share the illustrated floor.");

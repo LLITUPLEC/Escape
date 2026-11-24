@@ -8,6 +8,7 @@ namespace Project.Match3
     public sealed class ExpeditionCombatantFigure : MonoBehaviour
     {
         private Image _source, _figure;
+        private Project.UI.ShelterOutfitIdle _outfitIdle;
         private RectTransform _rect,_backdrop,_parent,_header;
         private Image _shadow;
         private static Sprite _shadowSprite;
@@ -79,8 +80,15 @@ namespace Project.Match3
         private void LateUpdate()=>RefreshGrounding();
         private void ApplySprite(Sprite sprite)
         {
+            var animate = sprite != null && Project.Character.CharacterAppearance.IsLegendaryBody(sprite.name);
+            if (_outfitIdle != null && !animate) _outfitIdle.enabled = false;
             _figure.sprite = sprite;
             _figure.enabled = sprite != null;
+            if (animate)
+            {
+                if (_outfitIdle == null) _outfitIdle = gameObject.AddComponent<Project.UI.ShelterOutfitIdle>();
+                _outfitIdle.enabled = true;
+            }
             ExpeditionCombatantGrounding.TryGet(sprite,out _footprint);_dirty=true;
             _mirror = ShouldMirror(sprite);
             _rect.localScale = new Vector3(_mirror ? -1 : 1, 1, 1);
@@ -96,6 +104,8 @@ namespace Project.Match3
             // face left. Flip only this floor figure, leaving the HUD portrait intact.
             var facesRight = name.StartsWith("phoenix-", StringComparison.Ordinal) ||
                              name.StartsWith("alchemist-", StringComparison.Ordinal) ||
+                             name.StartsWith("arena_regent-", StringComparison.Ordinal) ||
+                             name == "rift_duelist-male-body" ||
                              name == "global-boss-body";
             return facesRight != _player;
         }

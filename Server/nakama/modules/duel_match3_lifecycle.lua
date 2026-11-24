@@ -23,11 +23,17 @@ local function response(receipt)
     match_id=receipt.match_id,
     match_cancelled=receipt.match_cancelled==true,end_reason=receipt.end_reason or "finished",
     refund_pending=receipt.refund_pending==true,refund_recorded=receipt.refund_recorded==true,energy=receipt.energy,energy_max=receipt.energy_max,
-    gold=receipt.gold,ore=receipt.ore,matter=receipt.matter}
+    gold=receipt.gold,ore=receipt.ore,matter=receipt.matter,arena_result=receipt.arena_result}
 end
-function M.lookup(uid,match_id)
+function M.lookup(uid,match_id,arena_settlement)
   local row=read(uid)
-  for _,r in ipairs(row and row.value.receipts or {}) do if r.match_id==match_id then return response(r) end end
+  for _,r in ipairs(row and row.value.receipts or {}) do
+    if r.match_id==match_id then
+      local result=response(r)
+      if arena_settlement then result.arena_settlement=r.arena_settlement end
+      return result
+    end
+  end
 end
 function M.refund_reference(uid,match_id)
   local row=read(uid)
@@ -45,6 +51,10 @@ function M.publish(state,payload)
     refund_pending=payload.refundPending==true,energy=payload.energy,energy_max=payload.energyMax,
     refund_recorded=payload.refundRecorded==true,launch_token=state.pve_run and state.pve_run.launch_token,
     gold=payload.gold,ore=payload.ore,matter=payload.matter}
+  local arena=state.arena_mirror
+  if arena and arena.title_counter_from_bracket and arena.round=="final" then
+    receipt.arena_settlement={title_counter_from_bracket=true,no_show_users=state.arena_no_show_users}
+  end
   for _=1,5 do
     local writes={}
     for _,uid in ipairs(users) do
@@ -54,7 +64,21 @@ function M.publish(state,payload)
         found=true;break
       end end
       if not found then
-        local entries={receipt};for _,r in ipairs(old) do if #entries<M.LIMIT then entries[#entries+1]=r end end
+        local saved = receipt
+        if uid == receipt.winner_user_id and payload.arenaRound == "final" and payload.arenaMeadReward then
+          saved = {}
+          for k,v in pairs(receipt) do saved[k] = v end
+          local result = {
+            winnerUserId=uid, arenaTournamentId=payload.arenaTournamentId, arenaRound=payload.arenaRound,
+            arenaBetTier=payload.arenaBetTier, arenaKind=payload.arenaKind,
+            rewardGold=payload.rewardGold, rewardOre=payload.rewardOre, arenaMeadReward=payload.arenaMeadReward,
+          }
+          for _,craft in ipairs(payload.arenaCraftRewards or {}) do
+            if craft.userId == uid then result.arenaCraftRewards = {craft}; break end
+          end
+          saved.arena_result = result
+        end
+        local entries={saved};for _,r in ipairs(old) do if #entries<M.LIMIT then entries[#entries+1]=r end end
         writes[#writes+1]={collection=M.COLLECTION,key=M.KEY,user_id=uid,value={schema=1,receipts=entries},
           version=row and row.version or "*",permission_read=0,permission_write=0}
       end
@@ -97,7 +121,7 @@ function M.new(deps)
         mid=receipt.match_id
       end
       local previous=M.lookup(uid,mid);if previous then return previous end
-      local signaled,answer=pcall(nk.match_signal,mid,nk.json_encode({kind="duel_cancel",user_id=uid,session_epoch=p.session_epoch,request_id=p.request_id}))
+      local signaled,answer=pcall(deps.signal or nk.match_signal,mid,nk.json_encode({kind="duel_cancel",user_id=uid,session_epoch=p.session_epoch,request_id=p.request_id}))
       if signaled then local decoded,value=pcall(nk.json_decode,answer);if decoded and type(value)=="table"then return value end end
       previous=M.lookup(uid,mid);if previous then return previous end
       return {ok=false,accepted=false,terminal=false,err="match_unavailable"}
@@ -128,7 +152,7 @@ function M.new(deps)
     if not allowed then return nk.json_encode({ok=false,err=err}) end
     local ok,result=pcall(function()
       local previous=M.lookup(uid,p.match_id);if previous then return previous end
-      local signaled,answer=pcall(nk.match_signal,p.match_id,nk.json_encode({kind="duel_forfeit",user_id=uid,session_epoch=p.session_epoch}))
+      local signaled,answer=pcall(deps.signal or nk.match_signal,p.match_id,nk.json_encode({kind="duel_forfeit",user_id=uid,session_epoch=p.session_epoch}))
       if signaled and type(answer)=="string" then local decoded,v=pcall(nk.json_decode,answer);if decoded and type(v)=="table" then return v end end
       previous=M.lookup(uid,p.match_id);if previous then return previous end
       return {ok=false,accepted=false,terminal=false,err="match_unavailable"}

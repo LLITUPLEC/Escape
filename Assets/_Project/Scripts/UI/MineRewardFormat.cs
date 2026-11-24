@@ -42,6 +42,8 @@ namespace Project.UI
         {
             if (string.IsNullOrEmpty(recipeItemId))
                 return string.Empty;
+            if (recipeItemId.StartsWith("recipe_relic_", StringComparison.Ordinal))
+                return "реликвии";
             var slotEn = GetTrailingSegmentAfterLastUnderscore(recipeItemId);
             return RecipeSlotNameRuFromEnglishSlot(slotEn);
         }

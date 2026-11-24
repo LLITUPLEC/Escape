@@ -16,6 +16,7 @@ import uuid
 parser = argparse.ArgumentParser()
 parser.add_argument("--url", default="http://127.0.0.1:27350")
 parser.add_argument("--config", type=Path, default=Path("secrets/server.yml"))
+parser.add_argument("--gameplay-only", action="store_true", help="Release smoke with a disposable player and ordinary game requests")
 args = parser.parse_args()
 config = json.loads(args.config.read_text())
 basic = base64.b64encode((config["socket"]["server_key"] + ":").encode()).decode()
@@ -177,7 +178,21 @@ class JsonWebSocket:
             self.sock.close()
 
 
-def websocket_check(epoch):
+def playable_swap(tiles):
+    for i in range(36):
+        for j in (i+1, i+6):
+            if j >= 36 or (j == i+1 and i//6 != j//6) or tiles[i] == tiles[j]:
+                continue
+            board = tiles.copy()
+            board[i], board[j] = board[j], board[i]
+            for k in range(36):
+                if ((k%6 < 4 and board[k] == board[k+1] == board[k+2])
+                        or (k//6 < 4 and board[k] == board[k+6] == board[k+12])):
+                    return {"actionType": 1, "fromX": i%6, "fromY": i//6, "toX": j%6, "toY": j//6}
+    raise RuntimeError("Settled mine board has no legal swap")
+
+
+def websocket_check(epoch, release=False):
     status, before = rpc("duel_match3_stats_get", {})
     check(status == 200 and before.get("ok") is True, "trusted match counters can be read before a real match")
     status, created = rpc("duel_match3_pve_create", {
@@ -185,18 +200,47 @@ def websocket_check(epoch):
     })
     check(status == 200 and created.get("ok") is True and bool(created.get("match_id")),
           "authoritative PvE match can be created")
-    ws = JsonWebSocket(args.url, token)
+    ws = JsonWebSocket(args.url, token, timeout=50 if release else 15)
     try:
         check(True, "authenticated WebSocket upgrade works")
         match_id = created["match_id"]
         ws.send_json({"cid": "smoke-join", "match_join": {"match_id": match_id}})
         board = ws.wait_match_data(match_id, 10)
         check(bool(board.get("board")) and bool(board.get("activeUserId")), "authoritative PvE board starts over WebSocket")
-        ws.send_json({"match_data_send": {"match_id": match_id, "op_code": "17", "data": ""}})
-        ready = ws.wait_match_data(match_id, 10)
+        def send(op, value=None):
+            data = "" if value is None else base64.b64encode(json.dumps(value).encode()).decode()
+            ws.send_json({"match_data_send": {"match_id": match_id, "op_code": str(op), "data": data}})
+        if release:
+            bot = created["bot_user_id"]
+            while board["activeUserId"] == bot:
+                if board.get("turnPaused"): send(17)
+                board = ws.wait_match_data(match_id, 10)
+            ws.close()
+            status, recovered = rpc("duel_match3_recover", {"match_id": match_id, "session_epoch": epoch})
+            check(status == 200 and recovered.get("active") and recovered.get("match_id") == match_id,
+                  "disposable player recovers the same mine after disconnect")
+            ws = JsonWebSocket(args.url, token, timeout=40)
+            ws.send_json({"cid": "release-rejoin", "match_join": {"match_id": match_id,
+                          "metadata": {"session_epoch": str(epoch)}}})
+            restored = ws.wait_match_data(match_id, 10)
+            check(all(board.get(k) == restored.get(k) for k in ("board", "activeUserId", "roundNumber")),
+                  "reconnect preserves the player's board and turn")
+            board = restored
+        ready = board
+        if board.get("turnPaused"):
+            send(17)
+            ready = ws.wait_match_data(match_id, 10)
         check(ready.get("turnPaused") is False and ready.get("turnEndsAtUnixMs", 0) > 0,
               "authoritative ready commits the paid battle before testing a played surrender")
-        ws.send_json({"match_data_send": {"match_id": match_id, "op_code": "12", "data": ""}})
+        if release:
+            move = playable_swap(ready["board"])
+            send(13, move)
+            played = ws.wait_match_data(match_id, 10)
+            while not played.get("actionType"):
+                played = ws.wait_match_data(match_id, 10)
+            check(played.get("actionActorUserId") == ready["activeUserId"] and played.get("animSteps")
+                  and all(played.get(k) == v for k,v in move.items()), "server confirms player's swap and cascade")
+        send(12)
         game_over = ws.wait_match_data(match_id, 11)
         check(game_over.get("winnerUserId") == created.get("bot_user_id") and game_over.get("isDraw") is not True,
               "server finishes a started PvE match after player forfeit")
@@ -225,6 +269,9 @@ def main():
         status, claim = rpc("duel_session_claim", {})
         check(status == 200 and claim.get("ok") is True, "session claim works")
         epoch = claim["session_epoch"]
+        if args.gameplay_only:
+            websocket_check(epoch, release=True)
+            return
         status, stats_before = rpc("duel_match3_stats_get", {})
         check(status == 200 and stats_before.get("ok") is True, "server initializes character and statistics")
         status, _ = rpc("duel_leaderboard_admin_purge", {"mode": "all_lb"})

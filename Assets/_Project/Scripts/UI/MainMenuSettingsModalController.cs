@@ -60,7 +60,7 @@ namespace Project.UI
         {
             "Status", "LinkedEmailLine", "ExpeditionEmailCaption", "EmailInputSlot",
             "ExpeditionPasswordCaption", "PasswordInputSlot", "LinkButton", "LoginButton",
-            "LogoutEmailButton", "DeleteAccountButton"
+            "LogoutEmailButton", "DeleteAccountButton", PrivacyPolicyLink.ButtonName
         };
 
         /// <summary>Исходная позиция Panel до сдвига от IME (мобильная клавиатура).</summary>
@@ -458,6 +458,7 @@ namespace Project.UI
                 _audioSettings = ExpeditionUi.Ensure<Project.Audio.AudioSettingsBlock>(modalPanelRect.gameObject);
                 _audioSettings.Build(modalPanelRect);
                 _audioPanel = modalPanelRect.Find("ExpeditionAudioSettings") as RectTransform;
+                PrivacyPolicyLink.AddButton(modalPanelRect, .07f, .042f, .59f, .109f);
                 if (statusText != null) { statusText.fontSizeMin = 23; statusText.fontSizeMax = 30; }
                 if (linkedEmailLineText != null) { linkedEmailLineText.fontSizeMin = 20; linkedEmailLineText.fontSizeMax = 26; }
             }
@@ -637,7 +638,7 @@ namespace Project.UI
                 {
                     if (statusText != null)
                         statusText.text =
-                            "Привязка выполнена. Вход по e-mail сохранён на устройстве; этот телефон привязан к аккаунту.";
+                            "Привязка выполнена. Вход по e-mail сохранён на устройстве.";
                 });
                 await RefreshStatusAsync(CancellationToken.None);
             }
@@ -702,18 +703,16 @@ namespace Project.UI
             try
             {
                 if (NakamaBootstrap.Instance == null) throw new InvalidOperationException("NakamaBootstrap отсутствует.");
-                await NakamaBootstrap.Instance.ClearEmailPersistenceAndReconnectAsync(CancellationToken.None);
+                await NakamaBootstrap.Instance.LogoutAsync(CancellationToken.None);
                 RunOnUiThread(() =>
                 {
                     if (statusText != null)
                         statusText.text =
-                            "Локально сброшен вход по e-mail (токены и сохранённый пароль); сейчас снова используется профиль устройства.\n" +
-                            "В консоли Nakama e-mail по-прежнему привязан к старому user_id — это нормально (сброс только локальных данных).";
+                            "Сессия завершена. Для возвращения в игру войдите по e-mail.";
                     if (linkedEmailLineText != null)
-                        linkedEmailLineText.text =
-                            "Чтобы снова играть под аккаунтом с почтой — нажмите «Войти по e-mail». Удалить почту у пользователя можно только в консоли / отдельным API.";
+                        linkedEmailLineText.text = "Ваш прогресс привязан к аккаунту.";
                 });
-                await RefreshStatusAsync(CancellationToken.None);
+                await NakamaBootstrap.Instance.CompleteInitialSetupAsync(CancellationToken.None);
             }
             catch (Exception e)
             {

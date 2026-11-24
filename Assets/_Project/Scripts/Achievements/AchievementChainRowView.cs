@@ -57,13 +57,12 @@ namespace Project.Achievements
                 var tierColor = chain.TierAccentColors != null && i < chain.TierAccentColors.Length
                     ? chain.TierAccentColors[i]
                     : Color.white;
-                var locked = AchievementUiRules.IsSlotLocked(chain, i, stat);
-                var cumulativeNeed = AchievementUiRules.CumulativeRequired(chain, i);
-                var thresholdMet = stat >= cumulativeNeed;
-                var stepNeed = Mathf.Max(1, AchievementUiRules.StepTarget(chain, i));
-                var numerator = locked ? 0 : AchievementUiRules.StepProgress(chain, i, stat);
-
                 var rewardClaimed = AchievementProgressStorage.IsStepClaimed(chain.ChainId, i);
+                var locked = !rewardClaimed && AchievementUiRules.IsSlotLocked(chain, i, stat);
+                var thresholdMet = rewardClaimed || stat >= AchievementUiRules.CumulativeRequired(chain, i);
+                var stepNeed = Mathf.Max(1, AchievementUiRules.StepTarget(chain, i));
+                var numerator = rewardClaimed ? stepNeed : locked ? 0 : AchievementUiRules.StepProgress(chain, i, stat);
+
                 var canClaimReward = AchievementRewardClaim.CanClaimStep(chain, i);
 
                 slot.Apply(chain.ChainId, i, tierColor,

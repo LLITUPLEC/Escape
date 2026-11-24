@@ -12,12 +12,13 @@ local function write_sheet(uid,s)local v=s._storage_version;s=copy(s);s._storage
 local guard=function(uid,p)return p.session_epoch==7,'session_stale'end
 Mail.configure({read_progress=F.read_progress,read_sheet=read_sheet,get_defs=function()return defs end,build_sheet_write=write_sheet,build_progress_write=F.build_progress,guard_epoch=guard})
 local counter=0
-Boss.configure({read_sheet=read_sheet,get_defs=function()return defs end,build_sheet_write=write_sheet,guard_epoch=guard,mail=Mail,
+local boss_deps={read_sheet=read_sheet,get_defs=function()return defs end,build_sheet_write=write_sheet,guard_epoch=guard,mail=Mail,
  try_match_create=function(p)
   counter=counter+1;local mid='own-match-'..counter;F.matches[mid]={match_id=mid}
   local s={owner_user_id=p.owner_user_id,match_id=mid,global_boss=p.global_boss}
   assert(Boss.bind_state(s,p.global_boss.spawn_nonce));return mid
- end})
+ end}
+Boss.configure(boss_deps)
 F.nk.storage_list=function(uid,c,n,cursor)
  local rows={};for _,row in pairs(F.db)do if row.collection==c then rows[#rows+1]=copy(row)end end
  table.sort(rows,function(a,b)return(a.user_id..a.key)<(b.user_id..b.key)end)
@@ -34,6 +35,57 @@ end
 check(Boss.config().eligibility_min_damage==1,'default eligibility requires positive damage without level restrictions')
 F.put(Boss.COLLECTION,SYSTEM,'config',{eligibility_min_damage=1000})
 local e=assert(Boss.event());check(e.max_hp%50000==0 and e.config.base_damage%500==0,'bossHP/damage round up to required multiples')
+do
+ local uid='restart-owner'
+ seed(uid,2)
+ local ready,room,takes=false,false,0
+ local gate={
+   before=function() takes=takes+1;return ready end,
+   claim=function(mode,owners) assert(owners[1]==uid); return room and ('room-'..mode) or nil end,
+   with_claim=function(token,run) assert(token);return run() end,
+   queued=function() return {ok=false,queued=true,err='capacity_queued'} end,
+ }
+ local create=boss_deps.try_match_create
+ boss_deps.capacity=gate
+ boss_deps.try_match_create=function(params)
+   assert(params.capacity_token==(params.global_boss.practice and 'room-practice' or 'room-boss'))
+   if params.global_boss.practice then return 'practice-room' end
+   return create(params)
+ end
+ local function enter() return Boss.enter(uid,'restart-request',7) end -- published client without a capacity ID
+ check(enter().queued and not Boss.get_player(uid,e.id) and Boss.token_count(read_sheet(uid))==2,
+   'full capacity leaves new boss entry, attempts and teleport untouched')
+ ready=true
+ check(enter().queued and Boss.practice_enter(uid,7).queued and Boss.token_count(read_sheet(uid))==2,
+   'a ready seat without a guaranteed room keeps paid and practice attempts waiting')
+ room=true
+ local entry=enter()
+ assert(entry.ok and entry.spent_token)
+ ready,room=false,false
+ local previous_takes=takes
+ check(enter().match_id==entry.match_id and takes==previous_takes,
+   'an existing boss fight reconnects while capacity is full without touching the queue')
+ F.matches[entry.match_id]=nil
+ local saved=Boss.get_attempt(uid,entry.attempt_id)
+ saved.bound_at=os.time()-60
+ F.put(Boss.ATTEMPT_COLLECTION,uid,saved.id,saved)
+ local _,version=F.get(Boss.ATTEMPT_COLLECTION,uid,saved.id)
+ local waiting=enter()
+ local resumed,waiting_version=F.get(Boss.ATTEMPT_COLLECTION,uid,saved.id)
+ check(waiting.queued and waiting_version==version and resumed.match_id==entry.match_id
+     and Boss.get_player(uid,e.id).attempts_used==1 and Boss.token_count(read_sheet(uid))==1,
+   'an interrupted paid boss fight waits through restart without a new spawn lease, debit or refund')
+ ready,room=true,true
+ local recovered=enter()
+ check(recovered.ok and recovered.resumed and recovered.attempt_id==entry.attempt_id
+     and recovered.match_id~=entry.match_id and Boss.get_player(uid,e.id).attempts_used==1
+     and Boss.token_count(read_sheet(uid))==1,
+   'the old client restores the same paid boss attempt in a newly admitted room')
+ check(Boss.practice_enter(uid,7).match_id=='practice-room' and Boss.token_count(read_sheet(uid))==1,
+   'practice passes its own granted room and spends no teleport')
+ boss_deps.capacity=nil
+ boss_deps.try_match_create=create
+end
 seed('a',5);seed('b',5);seed('low',5)
 local a=Boss.enter('a','request-0001',7);check(a.ok and a.spent_token and a.attempts_left==2,'all-level admission costs one token and one weekly attempt')
 local again=Boss.enter('a','request-0001',7);check(again.match_id==a.match_id and Boss.token_count(read_sheet('a'))==4,'lost entry acknowledgement resumes active attempt without new charge')
@@ -42,8 +94,17 @@ local shown=Boss.status('a')
 check(shown.hp_max==550000 and shown.base_damage==3500 and shown.base_armor==1000 and shown.base_crit==.05
  and shown.base_heal==0 and shown.no_healing and shown.max_turns==30,
  'boss section exposes current frozen-event stats even after next-event config changes')
-F.fail_after=true;local started=Boss.start('a',a.attempt_id,{value=1},{},read_sheet('a'))
+F.fail_after=true;local started=Boss.start('a',a.attempt_id,{value=1,stats={a={base_damage=9,base_crit=.1,mana=23}}},{},read_sheet('a'))
 check(started and started.snapshot.value==1,'first snapshot survives lost storage acknowledgement')
+F.fail_after=true
+assert(Boss.save_test_boost('a',a.attempt_id,0,109,.3))
+local boosted=Boss.get_attempt('a',a.attempt_id)
+check(boosted.sequence==0 and not boosted.battle_started and boosted.snapshot.stats.a.base_damage==109
+ and boosted.snapshot.stats.a.mana==23 and Boss.get_event(e.id).hp==e.max_hp,
+ 'paid boss boost persists the supplied stats once without changing the sequence or shared HP')
+local wrong_sequence, boost_error=Boss.save_test_boost('a',a.attempt_id,1,209,.5)
+check(not wrong_sequence and boost_error=='test_boost_unavailable' and Boss.get_attempt('a',a.attempt_id).snapshot.stats.a.base_damage==109,
+ 'boss boost cannot write a stale or different action sequence')
 local b=Boss.enter('b','request-0002',7);Boss.start('b',b.attempt_id,{value=1},{},read_sheet('b'))
 local c=Boss.enter('low','request-0003',7);Boss.start('low',c.attempt_id,{value=1},{},read_sheet('low'))
 seed('ready',5);local ready=Boss.enter('ready','request-ready-0317',7)
@@ -66,8 +127,12 @@ check(summary('a').achievement_stats[crit_key]==1 and summary('a').achievement_s
  'critical boss hit commits with damage exactly once and preserves other summary fields')
 check(summary('a').achievement_stats['matches.line6']==1 and summary('a').achievement_stats['uses.cross']==1,
  'World Boss commits ability and match medals with the action sequence')
-local other=Boss.commit('b',b.attempt_id,1,2000,{value=2},true)
+local epoch=os.time()
+local other=Boss.commit('b',b.attempt_id,1,2000,{value=2,pve_aura={gold_bonus_pct=25,ore_bonus_pct=20},
+ _consumable_bindings={b={bounty={started_at=epoch-1,ends_at=epoch+3599}}}},true)
 check(other.event.hp==e.max_hp-4000,'second account attacks the same remaining global HP')
+local mult=Boss.get_player('b',e.id).reward_multipliers
+check(mult.gold==1.5 and mult.ore==1.5,'bounty and PvE aura use the strongest currency multiplier at qualification')
 F.before_write=function()assert(Boss.commit('b',b.attempt_id,2,100,{value=3},true))end
 local concurrent=Boss.commit('a',a.attempt_id,2,100,{value=3},true)
 check(concurrent.event.hp==e.max_hp-4200,'concurrent global CAS conflict retries without losing either contribution')
@@ -92,6 +157,12 @@ local done=Boss.dispatch_page(e.id)
 check(done and Mail.get('a').unread_count==1 and Mail.get('b').unread_count==1 and Mail.get('low').unread_count==0,'offline fanout sends exactly one chest to each qualified owner')
 local mail=Mail.get('a').messages[1]
 check(#mail.attachments==7 and mail.attachments[1].def_id:match('^recipe_drop_t1_gold_'),'mail freezes one of eight legendary recipes plus useful supplies')
+local payout={}
+for _,attachment in ipairs(Mail.get('b').messages[1].attachments)do
+ if attachment.resource then payout[attachment.resource]=attachment.amount end
+end
+check(payout.gold==2250 and payout.ore==3000 and payout.matter==5,
+ 'qualified player receives frozen PvE currency bonus through weekly boss mail')
 local before=F.read_progress('a');F.fail_after=true;local claim=Mail.claim('a',mail.id)
 local after=F.read_progress('a')
 check(claim.ok and claim.already_claimed and after.gold==before.gold+1500,'lost mail claim acknowledgement grants resources exactly once')
@@ -151,4 +222,33 @@ Battle.loop({},state,1,{{sender={user_id='owner'},op_code=CFG.OP_PLAYER_LEFT}})
 check(finished==0 and not state.ended and rejected=='session_stale','old logged-out socket cannot surrender a boss through legacyOP12')
 stale=false;Battle.loop({},state,2,{{sender={user_id='owner'},op_code=CFG.OP_PLAYER_LEFT}})
 check(finished==1 and state.ended and state._terminal_delivered,'current epoch legacy surrender still settles the own boss attempt')
+local Settings=require('modules.duel_server_settings')
+local current=assert(Boss.event())
+local _, settings_version=Settings.read()
+assert(Settings.save(settings_version,{['boss.gold']=4242,['boss.recipe']=0,['boss.elixir']=2,
+ ['boss.attempts_total']=5,['bots.boss']=2}))
+check(Boss.event().config.reward_items==nil or Boss.event().config.reward_items.recipe==1,
+ 'existing weekly boss preserves its item rewards after changing settings')
+local original_time=os.time
+os.time=function()return current.ends_at+1 end
+local following=assert(Boss.event())
+os.time=original_time
+check(following.id~=current.id and following.config.rewards.gold==4242 and following.config.reward_items.recipe==0
+ and following.config.reward_items.elixir==2 and following.config.attempts_total==5 and following.config.bot_hidden_rows==2,
+ 'following weekly boss picks up saved items, resources, attempt count and hidden rows')
+seed('configured-bounty',1)
+local reward_event=Boss.get_event(following.id)
+reward_event.hp=0;reward_event.status='dead';reward_event.defeated_at=os.time()
+reward_event.mail_done=false;reward_event.mail_cursor=nil
+F.put(Boss.COLLECTION,SYSTEM,reward_event.id,reward_event)
+F.put(Boss.PLAYER_COLLECTION,'configured-bounty',reward_event.id,{
+ schema=1,event_id=reward_event.id,qualified=true,qualifying_damage=1000,total_damage=1000,
+ attempts_used=0,requests={},reward_multipliers={gold=2.2,ore=2.2,matter=1}})
+assert(Boss.dispatch_page(reward_event.id))
+local configured_payout={}
+for _,attachment in ipairs(Mail.get('configured-bounty').messages[1].attachments)do
+ if attachment.resource then configured_payout[attachment.resource]=attachment.amount end
+end
+check(configured_payout.gold==9333 and configured_payout.ore==4400,
+ 'configured bounty above the legacy multiplier reaches the frozen boss reward mail')
 print('GLOBAL BOSS '..count..' CHECKS PASSED')

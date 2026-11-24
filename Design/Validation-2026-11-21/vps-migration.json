@@ -1,0 +1,64 @@
+{
+  "date": "2026-11-21",
+  "source": "beget_escape",
+  "destination": "first_vds",
+  "destinationIPv4": "141.133.182.215",
+  "publicNames": ["prokrust-play.ru", "console.prokrust-play.ru"],
+  "sourceWritersStoppedUtc": "2026-11-21T08:53:35Z",
+  "lastTwoSourceChecks": [
+    {"connectedGameSessions": 0, "liveMatches": 0},
+    {"connectedGameSessions": 0, "liveMatches": 0}
+  ],
+  "database": {
+    "finalSnapshotUtc": "2026-11-21T08:54:10Z",
+    "restoredPgDumpSha256": "28beba92efa9dc128eb19ec1cf5d431e2c8a0224519ba31ef8d6f6d2f2094b19",
+    "comparisonBeforeNewNakamaStartup": {
+      "identicalVerificationGroups": 57,
+      "totalVerificationGroups": 57,
+      "tables": 22,
+      "rowsIncludingSystemAndTemporaryTestData": 556,
+      "storageCollections": 33,
+      "storageObjects": 139,
+      "tournamentRecords": 14,
+      "gameJournalRecords": 18
+    },
+    "nonSystemAccountsAfterTemporaryAccountRemoved": 4,
+    "adminAuditSqliteIntegrityAndLogicalContentVerified": true
+  },
+  "infrastructure": {
+    "services": ["Nakama", "PostgreSQL", "Nginx", "admin bridge", "Caddy"],
+    "nakamaMemoryLimitBytes": 1073741824,
+    "unchangedMountsAndResourceLimits": true,
+    "composeChange": "The admin bridge now probes the same loopback health endpoint using wget.",
+    "runtimeSha256": "a48185e38afa66b7f2b4331cdc6810480eb5a8fdd6353fa3d08f4bed458e6e4f",
+    "dockerPortsRestrictedToLoopback": true,
+    "oldEscapeContainersStoppedWithVolumesRetained": 4
+  },
+  "applicationChecks": {
+    "preMigrationGameSessionAcceptedBeforeReauthentication": true,
+    "previousSessionRejectedAfterReauthentication": true,
+    "sameExistingAccountAndBalanceOnFreshLogin": true,
+    "repeatDailyRewardKeptPreviousBalance": true,
+    "externalAuthenticatedWebSocketConnectionsWithPingPong": 2,
+    "externalWebSocketPeer": "141.133.182.215",
+    "currentSiteFilesFetchedAndVerified": 32,
+    "apkVersionsVerifiedByFullDownload": ["0.3.37", "0.3.36"],
+    "externalHttpsVerifiedUtc": "2026-11-21T09:00:27Z",
+    "anonymousPrivateAdminSessionStatus": 401,
+    "gameDomainDirectAdminRpcStatus": 404,
+    "anonymousNativeConsoleStatusOnConsoleDomain": 401,
+    "ownerMfaEnrollment": "deferred separately"
+  },
+  "recovery": {
+    "sourceFrozenSnapshot": "escape-20261121T085413Z.dump.age",
+    "initialNewProductionSnapshot": "escape-20261121T085842Z.dump.age",
+    "retainedSnapshotSlotsOnNewVps": 2,
+    "newDailyTimerEnabled": true,
+    "oldTimerDisabled": true,
+    "offsiteScheduledPullRedirectedAndTested": true,
+    "offsiteSourceAndDestinationSnapshotsDecryptedInMemory": true,
+    "tableDataEntriesEnumeratedByPgRestorePerArchive": 22,
+    "offsiteEncryptedRecoveryBundleSha256": "5b06a5e08f675fa41bd13a863d60896f25696e2c5cfee82f7817df4f27f2ad19",
+    "offsiteRecoveryBundleContainsExactRestoredPgDump": true
+  }
+}

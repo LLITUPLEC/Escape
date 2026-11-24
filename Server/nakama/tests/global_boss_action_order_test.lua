@@ -27,7 +27,7 @@ local deps={CFG=E.CFG,now_ms=function()return clock end,api=api,
  filter_messages=function(s,m)return m end,stale=function()return false end,parse=function(x)return x end,
  validate=E.validate,action_cost=E.action_cost,
  choose=function(s,a,o)choose_calls=choose_calls+1;return E.choose(s,a,o)end,
- resolve=function(s,a,actor,opponent)resolve_calls=resolve_calls+1;return E.resolve(s,a,actor,opponent)end,
+ resolve=function(s,a,actor,opponent,charge)resolve_calls=resolve_calls+1;return E.resolve(s,a,actor,opponent,charge)end,
  tick_buffs=E.tick_buffs,tick_cooldowns=E.tick_cooldowns,reject=function(_,_,why)error(why)end,
  emit=function(_,s)s._terminal_delivered=true end,
  broadcast=function(_,s,a,extra,steps,tick,actor)
@@ -94,21 +94,27 @@ local lethal=state();lethal.stats.hero.hp=1;seen={};choose_calls=0;resolve_calls
 B.loop({},lethal,1,{});B.loop({},lethal,lethal.bot_turn_ready_tick,{})
 check(lethal.ended and lethal.stats.hero.hp==0 and choose_calls==0 and resolve_calls==0 and seen[#seen].scream,
  'a lethal scream finishes after its own impact without selecting a normal move')
--- Actual shipping broadcaster must send upper rows only to the allowlisted
--- owner, in both the paid and practice routes. Client metadata cannot grant it.
+-- The private preview packet belongs only to a verified presence, in either boss mode.
 local file=assert(io.open('Server/nakama/modules/duel_match3.lua'));local source=file:read('*a');file:close()
-local block=assert(source:match('(local function broadcast_sync.-)local function send_reject'))
-local env=setmetatable({CFG=E.CFG,nk=package.loaded.nakama,Runtime={arena_mirror_commit=function()end},make_sync_msg=E.make_sync},{__index=_G})
+local block=assert(source:match('(function Runtime%.send_board_sync.-)local function send_reject'))
+local env=setmetatable({CFG=E.CFG,nk=package.loaded.nakama,
+ Runtime={arena_mirror_commit=function()end,TestAccounts={}},make_sync_msg=E.make_sync},{__index=_G})
 local chunk=assert(loadstring(block..'\nreturn broadcast_sync'));setfenv(chunk,env);local broadcast=chunk()
 for _,practice in ipairs({false,true})do
  for _,permission in ipairs({'allowed','denied','unavailable'})do
   local joined=state();joined.started=false;joined.global_boss.practice=practice
   joined.presences.spy={user_id='spy'};joined.owner_session_epoch=7
   api.get_attempt=function()return{id='attempt',sequence=0,snapshot=B.snapshot(joined)}end
-  deps.allow_cheat_rows=function(uid)assert(uid=='hero');if permission=='unavailable'then error('unavailable')end;return permission=='allowed'end
-  local packets={};local dispatcher={broadcast_message=function(_,msg,targets)for _,p in ipairs(targets or{})do packets[p.user_id]=msg end end}
+  env.Runtime.TestAccounts.allowed_users=function(presences)
+   assert(presences.hero and presences.spy)
+   return permission=='allowed' and {hero=true} or {}
+  end
+  local packets={};local dispatcher={broadcast_message=function(_,msg,targets)
+   for _,p in pairs(targets or joined.presences)do packets[p.user_id]=msg end
+  end}
   deps.broadcast=broadcast;B.configure(deps);B.join(dispatcher,joined,1)
-  check(packets.hero and #packets.hero.cheatRows==(permission=='allowed'and 12 or 0)and packets.spy and #packets.spy.cheatRows==0,
+  check(packets.hero and #packets.hero.cheatRows==(permission=='allowed'and 12 or 0)
+     and packets.spy and #packets.spy.cheatRows==0,
    'boss upper rows follow the system allowlist and fail closed: practice='..tostring(practice)..' permission='..permission)
  end
 end

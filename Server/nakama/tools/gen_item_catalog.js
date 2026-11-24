@@ -45,21 +45,15 @@ const DATA_DIR = path.join(__dirname, "..", "data");
 // Current ingot budgets are explicit: keep green/blue, epic costs >=25% more
 // floor-10 wins after 12/20/28 rewards. Never derive them from the ore/gold curve.
 const INGOT_POLICY = require("../data/equipment_ingot_policy.json");
+const CRAFT_TIME_POLICY = require("../data/equipment_craft_time_policy.json");
 
 /**
- * Этаж выдачи рецепта (§4.3) ↔ слот — как MINE_RECIPE_DROP_FLOORS + MINE_RECIPE_FLOOR_SLOT_ORDER в duel_match3.lua.
+ * Этаж выдачи рецепта (§4.3) ↔ слот — как в duel_mine_recipe_drops.lua.
  * Руда/золото: якорь шлема 350/300, далее +38/+24 за шаг номера этажа (как прежняя кривая, сдвинутая под реальные reward_* из каталога).
  */
-const MINE_RECIPE_FLOOR_BY_SLOT = {
-  Helmet: 1,
-  Chest: 2,
-  Gloves: 3,
-  WeaponLeft: 5,
-  WeaponRight: 6,
-  Legs: 7,
-  Shoulders: 9,
-  Feet: 11,
-};
+const RECIPE_FLOORS = Object.values(INGOT_POLICY.slots).map((slot) => slot.recipe_floor);
+const FIRST_RECIPE_FLOOR = Math.min(...RECIPE_FLOORS);
+const LAST_RECIPE_FLOOR = Math.max(...RECIPE_FLOORS);
 
 function craftOreGoldGreenForRecipeFloor(floor) {
   const f = Math.max(1, Math.min(12, Math.floor(Number(floor)) || 1));
@@ -177,7 +171,11 @@ function logEquipVerify(label, refBot, arr) {
 
 /** Стоимость крафта по слоту (этаж рецепта) и качеству. Fallback WORKSHOP_T1_NORMAL_COST — как зелёный шлем. */
 function craftFor(quality, slotName) {
-  const rf = MINE_RECIPE_FLOOR_BY_SLOT[slotName] || 1;
+  const rf = INGOT_POLICY.slots[slotName].recipe_floor;
+  const duration = CRAFT_TIME_POLICY.minutes_by_quality[quality];
+  const floorProgress = (rf - FIRST_RECIPE_FLOOR) / (LAST_RECIPE_FLOOR - FIRST_RECIPE_FLOOR);
+  const minutes = duration.first + (duration.last - duration.first) * floorProgress;
+  const step = CRAFT_TIME_POLICY.step_minutes;
   const og = craftOreGoldGreenForRecipeFloor(rf);
   const base = { ore: og.ore, gold: og.gold, ingot_def: "ingot_green" };
   const qm = Math.pow(QUAL_MUL[quality], 1.12);
@@ -194,6 +192,7 @@ function craftFor(quality, slotName) {
     gold = Math.round(gold * 1.2);
   }
   return {
+    craft_minutes: Math.ceil(minutes / step) * step,
     craft_ore: ore,
     craft_gold: gold,
     craft_ingot_def: ingot_def,
@@ -222,7 +221,7 @@ function craftRecipeForEq(quality, slotName) {
 }
 
 const items = {
-  version: 5,
+  version: 7,
   items: {},
 };
 
@@ -358,7 +357,11 @@ addItem("elixir_assault", {"kind": "consumable", "tier": 1, "quality": "rare", "
 addItem("elixir_stone", {"kind": "consumable", "tier": 1, "quality": "rare", "max_stack": 20, "sale_price": 0, "effect_id": "elixir_stone"});
 addItem("elixir_gambit", {"kind": "consumable", "tier": 1, "quality": "epic", "max_stack": 20, "sale_price": 0, "effect_id": "elixir_gambit"});
 addItem("scroll_pve_bounty", {"kind": "consumable", "tier": 1, "quality": "epic", "max_stack": 20, "sale_price": 0, "effect_id": "scroll_pve_bounty"});
+addItem("scroll_pve_frenzy", {"kind": "consumable", "tier": 1, "quality": "epic", "max_stack": 20, "sale_price": 0, "effect_id": "scroll_pve_frenzy"});
+addItem("mead_tournament", {"kind": "consumable", "tier": 1, "quality": "rare", "max_stack": 20, "sale_price": 0, "effect_id": "mead_tournament"});
+addItem("avicenna_postulates", {"kind": "consumable", "tier": 1, "quality": "epic", "max_stack": 20, "sale_price": 0, "effect_id": "avicenna_postulates"});
 addItem("global_boss_teleport", {"kind": "material", "tier": 1, "quality": "legendary", "max_stack": 99, "sale_price": 0});
+Object.assign(items.items, require("./gen_relic_catalog")());
 
 fs.writeFileSync(OUT, JSON.stringify(items, null, 2), "utf8");
 console.log("Wrote", OUT, "items:", Object.keys(items.items).length);

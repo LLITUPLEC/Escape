@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "createdUtc": "2026-11-18T20:16:21.321867+00:00",
+  "evidenceComplete": true,
+  "testedRuntimeSha256": "d26b579bb43502d004ae377d41ef2b41dcdfba028c14be14c9ab727827c09137",
+  "runtimeSourceUnchangedAcrossAllRuns": true,
+  "localLua": {
+    "suites": 76,
+    "namedCases": 1116,
+    "passed": true
+  },
+  "originalBroadSuite": {
+    "report": "backend-isolated-broad.json",
+    "passed": false,
+    "checks": 842,
+    "passedChecks": 834,
+    "failedChecks": 8,
+    "errors": []
+  },
+  "resolvedFailures": [
+    {
+      "check": "normal: eighth item RPC immediately returns correct full-set stats, critical chance unchanged",
+      "resolvedBy": "same-instance practice-equipment focused run"
+    },
+    {
+      "check": "normal: actual battle actor and immediate character response use identical complete-set stats",
+      "resolvedBy": "same-instance practice-equipment focused run"
+    },
+    {
+      "check": "rare: eighth item RPC immediately returns correct full-set stats, critical chance unchanged",
+      "resolvedBy": "same-instance practice-equipment focused run"
+    },
+    {
+      "check": "rare: actual battle actor and immediate character response use identical complete-set stats",
+      "resolvedBy": "same-instance practice-equipment focused run"
+    },
+    {
+      "check": "epic: eighth item RPC immediately returns correct full-set stats, critical chance unchanged",
+      "resolvedBy": "same-instance practice-equipment focused run"
+    },
+    {
+      "check": "epic: actual battle actor and immediate character response use identical complete-set stats",
+      "resolvedBy": "same-instance practice-equipment focused run"
+    },
+    {
+      "check": "legendary: eighth item RPC immediately returns correct full-set stats, critical chance unchanged",
+      "resolvedBy": "same-instance practice-equipment focused run"
+    },
+    {
+      "check": "legendary: actual battle actor and immediate character response use identical complete-set stats",
+      "resolvedBy": "same-instance practice-equipment focused run"
+    }
+  ],
+  "harnessCorrections": [
+    "Expect nine canonical equipment slots, including the empty Relic slot",
+    "Restore the exact prior practice aura with CAS in finally and expire all30second Lua VM caches",
+    "Pin the reviewed current schema7 canonical catalog; preserve strict hash rejection"
+  ],
+  "focusedSuite": {
+    "report": "backend-isolated-focused.json",
+    "checks": 97,
+    "passed": true
+  },
+  "adminSuite": {
+    "report": "backend-isolated-admin.json",
+    "checks": 58,
+    "passed": true
+  },
+  "recoverySuite": {
+    "report": "backend-isolated-recovery.json",
+    "checks": 64,
+    "passed": true
+  },
+  "rolloutPlan": "backend-rollout-plan.json",
+  "productionRestartPerformedByValidation": false,
+  "productionBaselineSha256": "6429fdecef54c4662020a67bb56ebad73be7fb30d09b44250d5570769123ba92",
+  "testedRuntimeManifest": "backend-tested-runtime.json",
+  "deploymentReport": "backend-deployment.json"
+}

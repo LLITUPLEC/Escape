@@ -1,6 +1,9 @@
 -- Server-only inventory state. No storage/RPC work: callers commit the mutated
 -- sheet, wallet and outcome journal in one version-checked storage batch.
 local M = { BASE_CAPACITY = 25, MAX_CAPACITY = 50, SLOT_PRICE_MATTER = 3, SALE_RECEIPT_LIMIT = 64 }
+local gameplay_ok,Gameplay=pcall(require,"modules.duel_server_settings_gameplay")
+if not gameplay_ok then Gameplay=require("duel_server_settings_gameplay") end
+function M.slot_price() return Gameplay.number(Gameplay.snapshot(),"inventory.slot_price_matter",M.SLOT_PRICE_MATTER) end
 local MAX_SAFE_INTEGER = 9007199254740991
 local function integer(value, fallback)
   local n = tonumber(value)
@@ -211,7 +214,7 @@ function M.remember_sale(sheet, receipt)
   while #rows > M.SALE_RECEIPT_LIMIT do table.remove(rows, 1) end
   sheet.inventory_sale_receipts = rows
 end
-function M.unlock_slot(sheet, progress, index, request_id)
+function M.unlock_slot(sheet, progress, index, request_id, expected_price)
   if type(index) ~= "number" or index ~= math.floor(index) or index < 25 or index >= 50 then return false, "bad_slot_index" end
   if type(request_id) ~= "string" or #request_id < 8 or #request_id > 80 or not request_id:match("^[%w_%-]+$") then return false, "bad_request_id" end
   M.normalize(sheet)
@@ -222,12 +225,16 @@ function M.unlock_slot(sheet, progress, index, request_id)
   -- or when another request already bought this same cell.
   if index < M.capacity(sheet) then return true, "already_unlocked" end
   if index ~= M.capacity(sheet) then return false, "unlock_previous_slot" end
+  local price=M.slot_price()
+  if not (expected_price==nil and price==M.SLOT_PRICE_MATTER or type(expected_price)=="number" and expected_price==price) then
+    return false,"inventory_quote_changed",price
+  end
   local balance = integer(progress.matter)
-  if balance < M.SLOT_PRICE_MATTER then return false, "not_enough_matter" end
-  progress.matter = balance - M.SLOT_PRICE_MATTER
+  if balance < price then return false, "not_enough_matter" end
+  progress.matter = balance - price
   sheet.inventory_extra_slots = extra(sheet) + 1
   sheet.inventory[index + 1], sheet.inventory_counts[index + 1] = "", 0
   sheet.inventory_slot_receipts[tostring(index)] = { request_id = request_id }
-  return true, "purchased"
+  return true, "purchased",price
 end
 return M

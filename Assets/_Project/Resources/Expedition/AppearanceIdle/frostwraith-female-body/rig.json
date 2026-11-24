@@ -1,0 +1,21 @@
+{
+  "duration": 2.95,
+  "interval": 9.5,
+  "patches": [
+    {
+      "id": "spyglass", "x": 57, "y": 139, "w": 363, "h": 463,
+      "pivotX": 331, "pivotY": 474, "dx": 17, "dy": -24, "angle": 6.4,
+      "keys": [{"t": 0.09, "value": 0}, {"t": 0.35, "value": 0.91}, {"t": 0.50, "value": 1}, {"t": 0.66, "value": 0.87}, {"t": 0.97, "value": 0}]
+    },
+    {
+      "id": "look", "x": 426, "y": 0, "w": 288, "h": 303,
+      "pivotX": 574, "pivotY": 219, "dx": -8, "dy": 9, "angle": -3.3,
+      "keys": [{"t": 0.15, "value": 0}, {"t": 0.38, "value": 0.71}, {"t": 0.56, "value": 1}, {"t": 0.74, "value": 0.73}, {"t": 0.99, "value": 0}]
+    }
+  ],
+  "effects": [
+    {"kind": "drift", "color": "#D1F6FF", "x": 521, "y": 180, "radius": 75, "dx": -84, "dy": -21, "start": 0.38, "peak": 0.57, "end": 0.84, "followPatch": "look"},
+    {"kind": "glow", "color": "#B2DEECC7", "x": 509, "y": 181, "radius": 37, "dx": -47, "dy": -8, "start": 0.41, "peak": 0.55, "end": 0.75, "followPatch": "look"},
+    {"kind": "ring", "color": "#ACF2FFB9", "x": 190, "y": 276, "radius": 29, "start": 0.27, "peak": 0.41, "end": 0.60, "followPatch": "spyglass"}
+  ]
+}

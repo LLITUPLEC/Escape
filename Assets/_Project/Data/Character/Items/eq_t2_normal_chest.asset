@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1fddd765c599ff49b3b5ac00ac799ab, type: 3}
+  m_Name: eq_t2_normal_chest
+  m_EditorClassIdentifier: Assembly-CSharp::Project.Character.ItemDefinition
+  itemId: eq_t2_normal_chest
+  displayName: "\u0412\u0430\u0442\u043D\u0438\u043A \u0443\u043A\u0440\u0435\u043F\u043B\u0451\u043D\u043D\u044B\u0439"
+  colorDisplayName: {r: 0.08947661, g: 0.8037735, b: 0.13971134, a: 1}
+  description: "Плотная рабочая куртка с дополнительными защитными вставками."
+  kind: 0
+  maxStack: 1
+  tier: 2
+  quality: 0
+  recipeTargetSlot: 0
+  craftRecipeId:
+  craftOre: 0
+  craftGold: 0
+  craftIngotDef:
+  craftIngotN: 0
+  craftTesseractN: 0
+  craftItemId:
+  craftMinutes: 0
+  salePrice: 100
+  icon: {fileID: 21300000, guid: f1e308c00b0be1649b585981af6b0bde, type: 3}
+  equippable: 1
+  slot: 2
+  modifiers: []
+  hp: 1262
+  damage: 57
+  armor: 47
+  healing: 0
+  critChance: 0

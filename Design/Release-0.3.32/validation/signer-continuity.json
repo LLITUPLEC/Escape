@@ -1,0 +1,9 @@
+{
+  "version": "0.3.32",
+  "previousVersion": "0.3.31",
+  "matched": true,
+  "certificateSha256": "a813aa59b19a728fa65298fc9fe7c921f7eed37285edee0c912852f1b2fc26b0",
+  "previousApkSha256": "b0b070c085eb5636ce5fbee53d0905960f2d12d93095f6bbc0c4c54e76baa946",
+  "currentApkSha256": "3e7d41e9fd6ad9daeedb8f23731a65fed1112ded0c2304d9fbb990db272e47b0",
+  "applicationId": "com.UnityTechnologies.com.unity.template.urpblank"
+}

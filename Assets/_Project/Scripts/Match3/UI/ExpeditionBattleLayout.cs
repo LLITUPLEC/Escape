@@ -166,6 +166,8 @@ namespace Project.Match3
                     hud.affixButton.transform.SetParent(_content, false);
                     ExpeditionUi.SetRect(hud.affixButton.transform as RectTransform, .855f, .664f, .96f, .718f);
                     ExpeditionUi.IconOnly(hud.affixButton, hud.affixButtonIconImage != null ? (Graphic)hud.affixButtonIconImage : hud.affixButtonLabel);
+                    var hit = hud.affixButton.GetComponent<Image>();
+                    if (hit != null) hit.enabled = true;
                 }
             }
 
@@ -613,12 +615,30 @@ namespace Project.Match3
             if (_hud.affixButton != null)
             {
                 var affix = _hud.affixButton.transform as RectTransform;
-                affix.anchorMin = new Vector2(.855f, 0);
+                affix.anchorMin = new Vector2(_hud.ShowsPvpAffix ? .812f : .855f, 0);
                 affix.anchorMax = new Vector2(.96f, 0);
                 affix.pivot = new Vector2(.5f, 0);
-                affix.sizeDelta = new Vector2(0, height * .72f);
+                affix.sizeDelta = new Vector2(0, height * (_hud.ShowsPvpAffix ? .92f : .72f));
                 affix.anchoredPosition = new Vector2(0, bottom + height * .06f);
+                if (_hud.ShowsPvpAffix) affix.SetAsLastSibling();
             }
+            var boost = _hud.TestBoostRect;
+            if (boost != null)
+            {
+                if (boost.parent != _content) boost.SetParent(_content, false);
+                boost.anchorMin = new Vector2(.04f, 0);
+                boost.anchorMax = new Vector2(.188f, 0);
+                boost.pivot = new Vector2(.5f, 0);
+                boost.sizeDelta = new Vector2(0, height * .92f);
+                boost.anchoredPosition = new Vector2(0, bottom + height * .06f);
+                boost.SetAsLastSibling();
+            }
+        }
+
+        internal void RefreshTurnBadgeLayout()
+        {
+            var frame = _board != null ? _board.transform.Find("Frame") as RectTransform : null;
+            if (frame != null) PlaceTurnStatus(frame);
         }
 
         private static void Put(TMP_Text text, Transform parent, float x0, float y0, float x1, float y1, float size, Color color)

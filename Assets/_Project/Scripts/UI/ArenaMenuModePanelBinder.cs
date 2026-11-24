@@ -5,7 +5,6 @@ using Project.Match3;
 using Project.Nakama;
 using TMPro;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 #if UNITY_EDITOR
 using UnityEditor;
@@ -198,7 +197,7 @@ namespace Project.UI
             Match3LaunchContext.SetPvpProForNextMultiplayerMatch(false);
             Match3LaunchContext.SetMode(Match3LaunchMode.Multiplayer);
             if (string.IsNullOrWhiteSpace(match3SceneName)) return;
-            SceneManager.LoadScene(match3SceneName);
+            ExpeditionSceneTransition.Load(match3SceneName);
         }
 
         private async void GoMatch3Pro()
@@ -211,7 +210,7 @@ namespace Project.UI
             Match3LaunchContext.SetPvpProForNextMultiplayerMatch(true);
             Match3LaunchContext.SetMode(Match3LaunchMode.Multiplayer);
             if (string.IsNullOrWhiteSpace(match3SceneName)) return;
-            SceneManager.LoadScene(match3SceneName);
+            ExpeditionSceneTransition.Load(match3SceneName);
         }
 
         private async void OpenRaceEnterConfirm()
@@ -309,8 +308,8 @@ namespace Project.UI
                 });
                 var scope = LocalAccountCacheScope.Current;
                 var session = NakamaBootstrap.Instance.Session;
-                var rpc = await NakamaBootstrap.Instance.Client.RpcAsync(
-                    session, RpcRaceEnter, payload, canceller: _cts.Token);
+                var attempt = BattleCapacity.NewAttempt();
+                var rpc = await BattleCapacity.RpcAsync(session, "race", attempt, RpcRaceEnter, payload, _cts.Token);
                 if (!LocalAccountCacheScope.IsCurrent(scope)) return;
                 var model = JsonUtility.FromJson<PlayerResourcesRpcResponse>(rpc?.Payload ?? "");
                 if (model == null || !model.ok)
@@ -342,15 +341,16 @@ namespace Project.UI
                     keys = model.keys,
                     energy = model.energy,
                     energy_max = model.energy_max,
+                    energy_regen_cap = model.energy_regen_cap,
                 });
 
                 HideRaceConfirm();
                 if (tournamentLocked || ArenaMatch8Bridge.IsParticipationLocked) return;
                 Match3LaunchContext.SetPvpProForNextMultiplayerMatch(false);
-                Match3LaunchContext.SetPvpRaceForNextMultiplayerMatch(true);
+                Match3LaunchContext.SetPvpRaceForNextMultiplayerMatch(true, attempt);
                 Match3LaunchContext.SetMode(Match3LaunchMode.Multiplayer);
                 if (!string.IsNullOrWhiteSpace(match3SceneName))
-                    SceneManager.LoadScene(match3SceneName);
+                    ExpeditionSceneTransition.Load(match3SceneName);
             }
             catch (OperationCanceledException)
             {
@@ -733,14 +733,14 @@ namespace Project.UI
             SetBotsButtonText("Загрузка...");
             Match3LaunchContext.SetMode(Match3LaunchMode.SoloBot);
             if (!string.IsNullOrWhiteSpace(match3SceneName))
-                SceneManager.LoadScene(match3SceneName);
+                ExpeditionSceneTransition.Load(match3SceneName);
         }
 
         private void BackToMainMenu()
         {
             if (ArenaMatch8Bridge.IsParticipationLocked) return;
             if (string.IsNullOrWhiteSpace(mainMenuSceneName)) return;
-            SceneManager.LoadScene(mainMenuSceneName);
+            ExpeditionSceneTransition.Load(mainMenuSceneName);
         }
 
         private static Button FindButton(string fullPath, string fallbackName)

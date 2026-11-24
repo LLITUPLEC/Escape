@@ -27,6 +27,7 @@ local function test(name,body)
   local sent,kicked={},{}
   local D={broadcast_message=function(op,p,targets)sent[#sent+1]={op=op,payload=p,targets=targets}end,match_kick=function(ps)for _,p in ipairs(ps)do kicked[#kicked+1]=p end end}
   local R={Lifecycle=Lifecycle,Presence=Presence,Consumables=C,Journal=J,Rounds=require("modules.duel_match3_rounds"),
+    TestAccounts={allowed_users=function()return{}end, remember_unlisted=function()end},
     RateLimit={filter_match_messages=function(_,m)return m end}}
   local env=setmetatable({Runtime=R,CFG=cfg,nk=F.nk,Guard={is_epoch_stale_for_match=function(uid,e)return epoch[uid]>e end},
     count_present_players=function(s)local n=0;for _ in pairs(s.presences)do n=n+1 end;return n end,
@@ -36,7 +37,9 @@ local function test(name,body)
     other_player_id=function(s,uid)return s.players_sorted[1]==uid and s.players_sorted[2]or s.players_sorted[1]end,
     is_pvp_race=function(s)return s.pvp_race end}, {__index=_G})
   local function load(code)local f=assert(loadstring(code));setfenv(f,env);return f()end
+  dofile("Server/nakama/tests/core_combat_rules_fixture.lua")(env)
   load(span("Runtime.finish_arena_result = function","-- Board dimensions:"))
+  load(span("function Runtime.send_board_sync","local function broadcast_sync"))
   load(span("Runtime.forfeit_match = function","local function match_leave"))
   local attempt,join=load(span("local function match_join_attempt","local function augment_arena_game_over_payload").."\nreturn match_join_attempt,match_join")
   local leave,loop=load(span("local function match_leave","local function match_terminate").."\nreturn match_leave,match_loop")
@@ -44,7 +47,11 @@ local function test(name,body)
   R.cancel_unused_journal_tickets=function(s)return require("modules.duel_match3_journal_admission").cancel_unused(s,J)end
   R.Prestart=require("modules.duel_match3_prestart").new({consumables=C,pve=E,race=Race,energy_max=function()return 100 end,emit=R.emit_game_over,
     can_start=function(s)for _,uid in ipairs(s.players_sorted or{})do if uid:sub(1,7)~="zz-bot-"and R.Resume.stale(s,uid)then return false,"session_stale"end end;return true end})
-  local function request_id(s,uid)if s.pvp_race then return Race.request_id(uid,s.stats_result_id,s.match_id)end;return(s.pve_run or{}).request_id end
+  local function request_id(s,uid)
+    if s.friendly_match then return nil end
+    if s.pvp_race then return Race.request_id(uid,s.stats_result_id,s.match_id)end
+    return(s.pve_run or{}).request_id
+  end
   local LM=Lifecycle.new({guard=guard,forfeit=R.forfeit_match,cancel=R.Prestart.cancel,
     cancel_request=function(uid,id)local ok,err,entry,p=E.cancel_request(uid,id);if err~="admission_not_found"then return ok,err,entry,p end;return Race.cancel_request(uid,id)end,
     request_id=request_id,energy_max=function()return 100 end,
@@ -298,7 +305,7 @@ test("expired reconnect grace returns its authoritative cancellation without re-
   local _,allowed=attempt({},D,12,s,{user_id="a",session_id="late"},{session_epoch=8});assert(not allowed)
 end)
 for _,one_present in ipairs({false,true})do
-test("ownerless friend Race admission refunds both receipts with no win: one-present="..tostring(one_present),function(F,R,E,Race,M,epoch,D,env,mine,rpc,attempt,join,leave,loop,sent)
+test("legacy ownerless paid Race admission refunds both receipts with no win: one-present="..tostring(one_present),function(F,R,E,Race,M,epoch,D,env,mine,rpc,attempt,join,leave,loop,sent)
   F.seed("b",{gold=678})
   local s={match_id="friend-race",stats_result_id="friend-run",mode="pvp",pvp_race=true,started=false,ended=false,_prestart_pending=true,
     invited={a=true,b=true},players_sorted={},stats={},presences=one_present and{a={user_id="a",session_id="a1"}}or{},join_deadline_tick=12,reconnect_deadlines={}}
@@ -311,4 +318,16 @@ test("ownerless friend Race admission refunds both receipts with no win: one-pre
   assert(a.terminal and b.terminal and a.progression.gold==100 and b.progression.gold==678)
 end)
 end
+test("friendly Race missing its opponent cancels without touching a paid public queue",function(F,R,E,Race,M,epoch,D,env,mine,rpc,attempt,join,leave,loop,sent)
+  local s={match_id="friendly-race",stats_result_id="friendly-run",mode="pvp",pvp_race=true,friendly_match=true,started=false,ended=false,
+    _prestart_pending=true,invited={a=true,b=true},players_sorted={},stats={},presences={a={user_id="a",session_id="a1"}},
+    join_deadline_tick=12,reconnect_deadlines={}}
+  assert(Race.pay("a",{{resource="matter",amount=7}}))
+  local metadata=R.Resume.describe(s,"a")
+  assert(metadata.friendly_match and metadata.pvp_race and metadata.can_cancel and metadata.request_id=="")
+  assert(loop({},D,12,s,{})==nil and #sent==1 and sent[1].payload.friendlyMatch and sent[1].payload.matchCancelled)
+  assert(not sent[1].payload.refundRecorded and F.read_progress("a").matter==93)
+  assert(F.get("duel_race_entry","a","active").status=="pending" and not F.get("duel_race_entry","b","active"))
+  assert(rpc("cancel","a",{match_id=s.match_id}).terminal)
+end)
 print("Reconnect admission recovery: "..passed.." passed")

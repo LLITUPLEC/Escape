@@ -1,0 +1,18 @@
+{
+    "passed": true,
+    "networkActions": false,
+    "accountWrites": false,
+    "checkedSlots": 8,
+    "deterministicTieCases": 12,
+    "checks": [
+        "Eight equipment slot filters use one row per blueprint and sort normal, rare, epic, legendary.",
+        "The prerequisite uses a double-size icon and text, and the source notice fits with autosizing up to 30.",
+        "Ownership, locked detail requirements, source and normal crafting action are verified through actual catalog buttons.",
+        "Rush chooser disables missing resources, forecasts completion and sends an idempotent guarded mutation after explicit confirmation."
+    ],
+    "screenshots": [
+        ".cache/qa/workshop-blueprints/blueprint-catalog.png",
+        ".cache/qa/workshop-blueprints/unlearned-blueprint-details.png",
+        ".cache/qa/workshop-blueprints/rush-payment-chooser.png"
+    ]
+}

@@ -1,0 +1,14 @@
+{
+  "passed": true,
+  "checkedUtc": "2026-11-18T23:25:11.718443+03:00",
+  "releases": [
+    "0.3.34-fb3ec14eb0b9-20261118T184859454269Z",
+    "0.3.35-62026b4a8900-20261118T202257781245Z"
+  ],
+  "downloads": [
+    "Escape-0.3.34-fb3ec14eb0b9.apk",
+    "Escape-0.3.35-62026b4a8900.apk"
+  ],
+  "current": "/var/www/escape/releases/0.3.35-62026b4a8900-20261118T202257781245Z",
+  "version": "0.3.35"
+}

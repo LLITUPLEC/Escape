@@ -9,7 +9,7 @@ namespace Project.Match3
     /// <summary>Display of the server-frozen PvE scroll window; never changes rewards.</summary>
     public sealed class Match3ConsumableBountyBadge : MonoBehaviour
     {
-        private Image _panel;private TMP_Text _label;private long _ends,_sample;private float _received,_next;
+        private Image _panel;private TMP_Text _label;private long _ends,_sample;private float _received,_next,_multiplier=1.5f;
         public static Match3ConsumableBountyBadge Ensure(Match3PlayerPanel player)
         {
             if(player==null)return null;
@@ -28,15 +28,19 @@ namespace Project.Match3
             }
             return view;
         }
-        public void Bind(long ends,long serverNow)
-        {if(_ends!=ends||_sample!=serverNow){_ends=ends;_sample=serverNow;_received=Time.realtimeSinceStartup;}Refresh();}
+        public void Bind(long ends,long serverNow,float multiplier=1.5f)
+        {
+            _multiplier=multiplier>0?multiplier:1.5f;
+            if(_ends!=ends||_sample!=serverNow){_ends=ends;_sample=serverNow;_received=Time.realtimeSinceStartup;}
+            Refresh();
+        }
         private void Update(){if(Time.unscaledTime>=_next){_next=Time.unscaledTime+1;Refresh();}}
         private void Refresh()
         {
             if(_panel==null)return;
             var remaining=System.Math.Max(0,_ends-_sample-(long)(Time.realtimeSinceStartup-_received));
             _panel.gameObject.SetActive(_ends>0&&remaining>0);
-            if(remaining>0)_label.text="Добыча PvE ×1,5 · "+(remaining/60)+":"+(remaining%60).ToString("00");
+            if(remaining>0)_label.text="Добыча PvE ×"+_multiplier.ToString("0.##",System.Globalization.CultureInfo.GetCultureInfo("ru-RU"))+" · "+(remaining/60)+":"+(remaining%60).ToString("00");
         }
     }
 }

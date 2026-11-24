@@ -66,43 +66,4 @@ namespace Project.UI
             if (visible && _count.text != value) _count.text = value;
         }
     }
-
-    /// <summary>Displays the existing presence count without another network poll.</summary>
-    public sealed class ExpeditionOnlineStatus : MonoBehaviour
-    {
-        private TMP_Text _source, _label;
-        private Text _legacySource;
-        private string _lastValue;
-        private float _nextRefresh;
-
-        public void Bind(Transform source)
-        {
-            var count = source != null ? source.Find("CountText") : null;
-            if (count != null) { _source = count.GetComponent<TMP_Text>(); _legacySource = count.GetComponent<Text>(); }
-            _label = ExpeditionUi.Text(transform, "OnlineCount", "Онлайн: —", 24, 0, .03f, 1, .97f, TextAlignmentOptions.MidlineLeft);
-            _label.color = ExpeditionTheme.Muted;
-            _label.margin = Vector4.zero;
-            _label.textWrappingMode = TextWrappingModes.NoWrap;
-            _label.enableAutoSizing = true;
-            _label.fontSizeMin = 20;
-            _label.fontSizeMax = 25;
-            Refresh();
-        }
-
-        private void Update()
-        {
-            if (Time.unscaledTime < _nextRefresh) return;
-            _nextRefresh = Time.unscaledTime + .5f;
-            Refresh();
-        }
-        private void Refresh()
-        {
-            var value = _source != null ? _source.text : _legacySource != null ? _legacySource.text : "—";
-            if (_label == null || value == _lastValue) return;
-            _lastValue = value;
-            // Existing count source only: no new presence requests. Escape any rich text from its label.
-            value = value.Replace("<", "").Replace(">", "");
-            _label.text = "<color=#A6DE71>●</color> Онлайн  <color=#B6F27C>" + value + "</color>";
-        }
-    }
 }

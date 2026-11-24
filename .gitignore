@@ -62,6 +62,8 @@ ParrelSync/
 
 # Secrets
 key_meshy.txt
+/Server/tg/eeq.txt
+/Server/ANDROID-SIGNING-FOR-ANOTHER-AGENT.txt
 .env
 .env.*
 !.env.example
@@ -90,6 +92,7 @@ Server/nakama/deploy/.env
 Server/nakama/deploy/secrets/
 Server/nakama/deploy/runtime/
 Server/nakama/deploy/backups/
+Server/nakama/deploy/admin-audit/
 Server/nakama/deploy/__pycache__/
 
 # Generated website output and atomic release staging directories.

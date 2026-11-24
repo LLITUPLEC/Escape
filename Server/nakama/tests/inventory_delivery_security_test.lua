@@ -82,7 +82,7 @@ test("pending and consumed loot never appear as spendable shadow resources",func
 end)
 
 local db,batches,before_write,fail_before,fail_after
-local nk={json_encode=copy,json_decode=copy,logger_error=function() end}
+local nk={json_encode=copy,json_decode=copy,logger_error=function() end,storage_read=function()return{}end}
 package.preload.nakama=function()return nk end
 local function reset(balance)
   db={sheet=fresh(),progress={matter=balance or 9},sv=1,pv=1};batches=0;before_write=nil;fail_before=false;fail_after=false

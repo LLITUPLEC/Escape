@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>Админка Escape</title>
+    <link rel="stylesheet" href="aura/aura.css">
+    <link rel="stylesheet" href="admin.css">
+    <script type="module" src="admin-page.js"></script>
+</head>
+<body data-admin-section="home">
+<div class="admin-shell">
+    <aside id="admin-sidebar" class="admin-sidebar"></aside>
+    <main class="admin-main">
+        <header class="admin-heading">
+            <h1>Управление игрой</h1>
+        </header>
+        <div id="admin-auth"></div>
+        <section id="admin-content" class="section-grid" aria-label="Разделы админки" hidden>
+            <a class="section-card" href="aura/">
+                <h2>Серверные ауры <span aria-hidden="true">↗</span></h2>
+                <p>Настроить расписание или запустить событие вручную.</p>
+            </a>
+            <a class="section-card" href="log/">
+                <h2>Журнал игры <span aria-hidden="true">↗</span></h2>
+                <p>Проверить регистрации, число запусков и время входа игроков.</p>
+            </a>
+            <a class="section-card" href="players/">
+                <h2>Игроки <span aria-hidden="true">↗</span></h2>
+                <p>Найти аккаунт, отправить приз на игровую почту или ограничить доступ.</p>
+            </a>
+            <a class="section-card" href="settings/">
+                <h2>Настройки сервера <span aria-hidden="true">↗</span></h2>
+                <p>Изменить условия турниров, видимость ботов и параметры мирового босса.</p>
+            </a>
+            <a class="section-card" href="settings/#maintenance">
+                <h2>Техобслуживание <span aria-hidden="true">↗</span></h2>
+                <p>Предупредить игроков и запланировать отключение сервера.</p>
+            </a>
+        </section>
+    </main>
+</div>
+</body>
+</html>

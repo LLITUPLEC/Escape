@@ -10,11 +10,19 @@ namespace Project.Character
     /// <summary>Only the current account's server snapshot opens progression buttons or requests automatic onboarding.</summary>
     public static class PlayerGuidanceService
     {
+        public const string StarterRecipe = "recipe_drop_t1_green_Helmet";
+        public const string StarterItem = "eq_t1_normal_helmet";
+        internal const string PromotedStarterItem = "eq_t2_normal_helmet";
+        internal const string FinalStarterItem = "eq_t3_normal_helmet";
+        public const int StarterCraftSeconds = 30;
         [Serializable] public sealed class State
         {
             public bool ok, workshop_unlocked, tournaments_unlocked;
             public int schema, mine_wins;
-            public string tutorial_status, err;
+            public int tournament_rules_schema, tournament_unlock_wins;
+            public string tutorial_status, starter_stage, err;
+            public bool starter_fast_craft;
+            public long starter_craft_ends_at;
         }
         [Serializable] private sealed class ExitRequest { public string result; public int session_epoch; }
         private static readonly SemaphoreSlim Gate = new(1, 1);
@@ -26,19 +34,26 @@ namespace Project.Character
         public static State Current { get { Observe(); return _current; } }
         public static bool WorkshopUnlocked => Current?.workshop_unlocked == true;
         public static bool TournamentsUnlocked => Current?.tournaments_unlocked == true;
+        public static int TournamentWinsRequired => RequiredTournamentWins(Current);
+        private static int RequiredTournamentWins(State state) => state?.tournament_rules_schema == 1 ? Math.Max(0, state.tournament_unlock_wins) : 10;
         private static void Observe()
         {
             var scope = LocalAccountCacheScope.Current;
             if (_scope == scope) return;
             _scope = scope; _current = null; _nextRefresh = 0; Changed?.Invoke();
         }
-        public static bool Valid(State state) => state != null && state.ok && state.schema == 1 && state.mine_wins >= 0 && state.tournaments_unlocked == (state.mine_wins >= 10) &&
-            (state.tutorial_status == "pending" || state.tutorial_status == "legacy" || state.tutorial_status == "completed" || state.tutorial_status == "skipped");
+        public static bool Valid(State state) => state != null && state.ok && state.schema == 1 && state.mine_wins >= 0 &&
+            (state.tournament_rules_schema == 0 || state.tournament_rules_schema == 1 && state.tournament_unlock_wins >= 0) &&
+            state.tournaments_unlocked == (state.mine_wins >= RequiredTournamentWins(state)) &&
+            (state.tutorial_status == "pending" || state.tutorial_status == "legacy" || state.tutorial_status == "completed" || state.tutorial_status == "skipped") &&
+            (string.IsNullOrEmpty(state.starter_stage) || state.starter_stage is "mine" or "learn" or "free_space" or "craft" or "collect" or "equip" or "complete");
         public static void RequestRefresh(bool force = false)
         {
             if (!Application.isPlaying) return;
             Observe();
-            if (_scope == null || _fetching || !force && Time.realtimeSinceStartup < _nextRefresh) return;
+            if (_scope == null) return;
+            if (force) _nextRefresh = 0;
+            if (_fetching || Time.realtimeSinceStartup < _nextRefresh) return;
             _fetching = true; _nextRefresh = Time.realtimeSinceStartup + 30;
             _ = Fetch();
         }

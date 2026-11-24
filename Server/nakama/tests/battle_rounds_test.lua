@@ -41,6 +41,7 @@ local env=setmetatable({Runtime={Rounds=R,Presence={expired=function()return{}en
  Ach={clear_five_plus_streak=function()end},other_player_id=function(s,u)return u=='hero'and s.bot_user_id or'hero'end,
  tick_buffs_end_turn=function()end,tick_cooldowns=function()end,try_finish_race_on_last_turn_forfeit=function()return false end,
  turn_seconds_for_state=function()return 30 end,broadcast_sync=function()end},{__index=_G})
+dofile("Server/nakama/tests/core_combat_rules_fixture.lua")(env)
 local chunk=assert(loadstring(source:sub(a,b-1)..'\nreturn match_loop'));setfenv(chunk,env);local loop=chunk()
 local s=state('classic','hero');s.turn_deadline_paused=false;s.turn_deadline_tick=1;s.presences[s.bot_user_id]={user_id=s.bot_user_id}
 loop({},dispatcher,1,s,{})

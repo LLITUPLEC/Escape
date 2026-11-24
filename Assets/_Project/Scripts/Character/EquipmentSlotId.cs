@@ -13,6 +13,12 @@ namespace Project.Character
         Feet = 5,
         WeaponLeft = 6,
         WeaponRight = 7,
+        Relic = 8,
+    }
+
+    public static class EquipmentSlots
+    {
+        public const int Count = (int)EquipmentSlotId.Relic + 1;
     }
 }
 

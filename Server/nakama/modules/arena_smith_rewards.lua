@@ -3,6 +3,8 @@ local ok, Inventory = pcall(require, "modules.duel_match3_inventory")
 if not ok then Inventory = require("duel_match3_inventory") end
 local drops_ok, MineRecipes = pcall(require,"modules.duel_mine_recipe_drops")
 if not drops_ok then MineRecipes=require("duel_mine_recipe_drops") end
+local effects_ok, ConsumableEffects = pcall(require, "modules.duel_consumable_effects")
+if not effects_ok then ConsumableEffects = require("duel_consumable_effects") end
 local M = { VERSION = 2 }
 local TIERS = {
   green = { entry = 10, champion = 20, consolation = 2, fallback_ingots = 10 },
@@ -28,9 +30,9 @@ local function new_recipe(sheet, defs, bet, progress)
   table.sort(candidates)
   return candidates[1]
 end
-function M.grant(sheet, defs, bet, champion, progress)
+function M.grant(sheet, defs, bet, champion, progress, mead, rules,mead_bonus_percent)
   Inventory.normalize(sheet)
-  local cfg = M.tier(bet)
+  local cfg = rules or M.tier(bet)
   local receipt = { version = M.VERSION, recipe_policy_version = 3, outcome = champion and "champion" or "participation",
     items = {}, delivered_items = {}, pending_items = {}, granted_at = os.time() }
   local function give(id, amount)
@@ -42,7 +44,13 @@ function M.grant(sheet, defs, bet, champion, progress)
     if result.pending > 0 then receipt.pending_items[#receipt.pending_items + 1] = { def_id = id, amount = result.pending } end
   end
   local recipe = champion and new_recipe(sheet, defs, bet, progress) or nil
-  give("ingot_" .. bet, champion and (cfg.champion + (not recipe and cfg.fallback_ingots or 0)) or cfg.consolation)
+  local ingots = champion and (cfg.champion + (not recipe and cfg.fallback_ingots or 0)) or cfg.consolation
+  if champion and mead then
+    receipt.ingots_before_mead = ingots
+    ingots = ConsumableEffects.mead_reward(ingots,mead_bonus_percent)
+    receipt.mead_bonus_ingots = ingots - receipt.ingots_before_mead
+  end
+  if ingots > 0 then give("ingot_" .. bet, ingots) end
   if champion then
     if recipe then give(recipe, 1) end
   end

@@ -70,10 +70,12 @@ function M.expired(state, tick)
   return expired, absent
 end
 
-function M.filter_messages(state, messages)
+function M.filter_messages(state, messages, ignored_op_code)
   local current = {}
   for _, message in ipairs(messages or {}) do
-    if M.is_current(state, message.sender) then current[#current + 1] = message end
+    if (ignored_op_code == nil or message.op_code ~= ignored_op_code) and M.is_current(state, message.sender) then
+      current[#current + 1] = message
+    end
   end
   return current
 end

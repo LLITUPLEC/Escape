@@ -1,13 +1,154 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Escape · серверная аура</title><link rel="stylesheet" href="aura.css"><script type="module" src="aura-page.js"></script></head>
-<body><main><header><div><p class="eyebrow">ESCAPE · ПРИВАТНОЕ УПРАВЛЕНИЕ</p><h1>Серверная аура</h1><p class="muted">Дата и время по Москве. Начало и окончание рассчитываются автоматически.</p></div><a href="/" class="link">Открыть Console ↗</a></header>
-<p id="message" class="notice" role="status" aria-live="polite">Войдите учётной записью администратора Console.</p>
-<section id="login-card" class="card login"><h2>Вход администратора</h2><form id="login-form"><label>Логин<input id="username" autocomplete="username" required value="escape-admin"></label><label>Пароль<input id="password" type="password" autocomplete="current-password" required></label><label>Одноразовый код · только при двухфакторной защите<input id="mfa" inputmode="numeric" autocomplete="one-time-code" maxlength="32" placeholder="Оставьте пустым, если её не включали"></label><button id="login" type="submit" class="primary">Войти</button></form><p class="muted small">Введите те же логин и пароль, что в Nakama Console. Вход в другой вкладке не переносится сюда автоматически. Пароль не сохраняется страницей; при закрытии вкладки нужно войти снова.</p></section>
-<section id="editor" hidden><div class="toolbar"><div><span id="status" class="status">Неактивна</span><p id="current-window" class="muted small"></p></div><div class="actions"><button id="reload">Загрузить с сервера</button><button id="backup">Скачать текущую копию</button><button id="logout">Выйти</button></div></div>
-<div class="columns"><form id="aura-form" class="card"><h2>Настройка события</h2><label class="toggle"><input id="active" type="checkbox">Аура включена</label><label>Название<input id="title" maxlength="120" placeholder="Например, Магнитная буря"></label><label>Описание для игроков<textarea id="description" maxlength="1500" rows="3"></textarea></label>
-<div class="schedule"><label>Начало · МСК (UTC+3)<input id="start" type="datetime-local" required step="60"></label><div><span class="field-label">Длительность</span><div class="duration"><label><input id="hours" type="number" min="0" max="8760" step="1" required>часов</label><label><input id="minutes" type="number" min="0" max="59" step="1" required>минут</label></div></div></div><button id="now" type="button" class="quiet">Начать сейчас</button><p id="end-preview" class="muted small"></p>
-<h3>Бонусы, %</h3><p class="muted small">Общий бонус перемножается с отдельными характеристиками. Крит добавляется в процентных пунктах.</p><div class="effects">
-<label>Все характеристики<input id="all_stats_pct" type="number" value="0" min="-95" max="1000" step="0.1"></label><label>Здоровье<input id="hp_pct" type="number" value="0" min="-95" max="1000" step="0.1"></label><label>Урон<input id="damage_pct" type="number" value="0" min="-95" max="1000" step="0.1"></label><label>Броня<input id="armor_pct" type="number" value="0" min="-95" max="1000" step="0.1"></label><label>Лечение<input id="healing_pct" type="number" value="0" min="-95" max="1000" step="0.1"></label><label>Шанс крита<input id="crit_pct" type="number" value="0" min="-95" max="100" step="0.1"></label><label>Опыт PvE<input id="xp_bonus_pct" type="number" value="0" min="-95" max="1000" step="0.1"></label><label>Сокращение ожидания шахты<input id="mine_respawn_wait_pct" type="number" value="0" min="-95" max="95" step="0.1"></label><label>Золото PvE<input id="gold_bonus_pct" type="number" value="0" min="0" max="1000" step="0.1"></label><label>Руда PvE<input id="ore_bonus_pct" type="number" value="0" min="0" max="1000" step="0.1"></label><label>Материя PvE<input id="matter_bonus_pct" type="number" value="0" min="0" max="1000" step="0.1"></label></div>
-<div class="actions bottom"><button id="preview" type="submit" class="primary">Проверить изменения</button><button id="disable" type="button" class="danger">Подготовить отключение</button></div></form>
-<aside class="card preview"><p class="eyebrow">ПЕРЕД СОХРАНЕНИЕМ</p><h2 id="preview-title">Предпросмотр</h2><p id="preview-summary" class="muted">Измените настройки и нажмите «Проверить изменения».</p><p id="preview-window"></p><p id="preview-effects" class="muted"></p><button id="save" class="primary" disabled>Сохранить на сервере</button><p class="muted small">Сохранение проверяет версию записи. Если другой администратор уже изменил ауру, сначала загрузите его актуальные данные. Изменение кэша занимает до 30 секунд; характеристики уже созданных боёв могут оставаться прежними.</p><details><summary>Точный JSON для записи</summary><pre id="payload">Нет подготовленных изменений</pre></details><p id="version" class="muted small"></p></aside></div></section>
-<footer>Изменяется только серверная аура PvE. Игровой аккаунт не даёт прав администратора.</footer></main></body></html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>Escape · Серверные ауры</title>
+    <link rel="stylesheet" href="aura.css">
+    <link rel="stylesheet" href="../admin.css">
+    <script type="module" src="aura-page.js"></script>
+</head>
+<body data-admin-section="aura">
+<div class="admin-shell">
+<aside id="admin-sidebar" class="admin-sidebar"></aside>
+<main class="admin-main">
+    <header class="admin-heading">
+        <h1>Серверные ауры</h1>
+        <p class="subtitle">Расписание аур и ручной запуск · МСК (UTC+3)</p>
+    </header>
+    <div id="admin-auth"></div>
+    <div id="admin-content" hidden>
+    <p id="message" class="notice" role="status" aria-live="polite" tabindex="-1">Загружаем настройки…</p>
+    <section id="editor" hidden>
+        <div class="toolbar">
+            <div class="actions">
+                <button id="show-schedule" type="button" class="mode" aria-controls="schedule-panel" aria-pressed="true">Расписание</button>
+                <button id="show-manual" type="button" class="mode" aria-controls="manual-panel" aria-pressed="false">Ручная аура</button>
+            </div>
+            <div class="actions">
+                <button id="reload" type="button">Загрузить с сервера</button>
+                <button id="backup" type="button">Скачать копию</button>
+            </div>
+        </div>
+
+        <section class="overview" aria-label="Сохранённое расписание">
+            <div class="overview-cell current">
+                <p class="eyebrow" id="status-label">СЕЙЧАС</p>
+                <p class="overview-title" id="status">Ауры нет</p>
+                <p class="muted small" id="current-window"></p>
+            </div>
+            <div class="overview-cell">
+                <p class="eyebrow" id="next-label">СЛЕДУЮЩАЯ ПО РАСПИСАНИЮ</p>
+                <p class="overview-title" id="next-title">—</p>
+                <p class="muted small" id="next-window"></p>
+            </div>
+        </section>
+
+        <form id="schedule-panel" class="columns schedule-panel" novalidate>
+            <section class="card rotation" aria-labelledby="rotation-title">
+                <h2 id="rotation-title">Цикл аур</h2>
+                <label class="toggle"><input id="cycle-enabled" type="checkbox">Запускать ауры по расписанию</label>
+                <label class="cycle-label">Повтор<select id="cycle-length">
+                    <option value="720">Дважды в сутки · в 12:00 и 00:00</option>
+                    <option value="1440">Ежедневно</option>
+                </select></label>
+                <p id="cycle-note" class="muted small"></p>
+                <div id="slot-list" class="slot-list"></div>
+                <div class="actions rotation-actions">
+                    <button id="add-slot" type="button">Добавить ауру</button>
+                    <button id="load-preset" type="button" class="quiet">Загрузить шаблон из 6 аур</button>
+                </div>
+            </section>
+
+            <section class="card slot-card" aria-labelledby="selected-slot-title">
+                <h2 id="selected-slot-title">Настройка ауры</h2>
+                <div id="no-slot" class="empty">
+                    <p>Добавьте ауру или загрузите готовый шаблон.</p>
+                    <p class="muted small">В шаблоне есть отдельные окна для PvE, классических дуэлей, Спуска и турниров.</p>
+                </div>
+                <div id="slot-fields" hidden>
+                    <label class="toggle"><input id="slot-enabled" type="checkbox">Включена в расписание</label>
+                    <label>Название<input id="slot-title" maxlength="120"></label>
+                    <label>Описание для игроков<textarea id="slot-description" maxlength="1500" rows="3"></textarea></label>
+                    <div class="slot-timing">
+                        <label>Начало, МСК<input id="slot-start" type="time" step="60"></label>
+                        <label>Длительность, мин<input id="slot-duration" type="number" min="1" max="1440" step="1"></label>
+                    </div>
+                    <p id="slot-window" class="muted small"></p>
+                    <h3>Свойства</h3>
+                    <div id="slot-effects" class="slot-effects"></div>
+                    <div class="effect-picker">
+                        <label>Добавить свойство<select id="effect-select"></select></label>
+                        <button id="add-effect" type="button">Добавить</button>
+                    </div>
+                    <button id="remove-slot" type="button" class="danger quiet">Убрать эту ауру</button>
+                </div>
+                <div class="actions bottom">
+                    <button id="schedule-preview" type="submit" class="primary">Проверить расписание</button>
+                </div>
+            </section>
+        </form>
+
+        <section id="manual-panel" hidden>
+            <form id="aura-form" class="card manual">
+                <h2>Разовое событие</h2>
+                <p class="muted small">Во время ручной ауры действует её набор правил. После её окончания сервер возвращается к расписанию.</p>
+                <label class="toggle"><input id="active" type="checkbox">Ручная аура включена</label>
+                <label>Название<input id="title" maxlength="120" placeholder="Например, Магнитная буря"></label>
+                <label>Описание для игроков<textarea id="description" maxlength="1500" rows="3"></textarea></label>
+                <div class="schedule">
+                    <label>Начало, МСК<input id="start" type="datetime-local" required step="60"></label>
+                    <div>
+                        <span class="field-label">Длительность</span>
+                        <div class="duration">
+                            <label><input id="hours" type="number" min="0" max="8760" step="1" required>часов</label>
+                            <label><input id="minutes" type="number" min="0" max="59" step="1" required>минут</label>
+                        </div>
+                    </div>
+                </div>
+                <button id="now" type="button" class="quiet">Начать сейчас</button>
+                <p id="end-preview" class="muted small"></p>
+                <h3>Бонусы PvE, %</h3>
+                <p class="muted small">Общий бонус перемножается с отдельными характеристиками. Крит добавляется в процентных пунктах.</p>
+                <div class="effects">
+                    <label>Все характеристики<input id="all_stats_pct" type="number" value="0" min="-95" max="1000" step="0.1"></label>
+                    <label>Здоровье<input id="hp_pct" type="number" value="0" min="-95" max="1000" step="0.1"></label>
+                    <label>Урон<input id="damage_pct" type="number" value="0" min="-95" max="1000" step="0.1"></label>
+                    <label>Броня<input id="armor_pct" type="number" value="0" min="-95" max="1000" step="0.1"></label>
+                    <label>Лечение<input id="healing_pct" type="number" value="0" min="-95" max="1000" step="0.1"></label>
+                    <label>Шанс крита<input id="crit_pct" type="number" value="0" min="-95" max="100" step="0.1"></label>
+                    <label>Опыт PvE<input id="xp_bonus_pct" type="number" value="0" min="-95" max="1000" step="0.1"></label>
+                    <label>Сокращение ожидания шахты<input id="mine_respawn_wait_pct" type="number" value="0" min="-95" max="95" step="0.1"></label>
+                    <label>Золото PvE<input id="gold_bonus_pct" type="number" value="0" min="0" max="1000" step="0.1"></label>
+                    <label>Руда PvE<input id="ore_bonus_pct" type="number" value="0" min="0" max="1000" step="0.1"></label>
+                    <label>Материя PvE<input id="matter_bonus_pct" type="number" value="0" min="0" max="1000" step="0.1"></label>
+                </div>
+                <div class="actions bottom">
+                    <button id="preview" type="submit" class="primary">Проверить ручную ауру</button>
+                    <button id="disable" type="button" class="danger">Подготовить отключение</button>
+                </div>
+            </form>
+        </section>
+
+        <section id="preview-card" class="card preview" aria-labelledby="preview-title" hidden>
+            <div class="preview-heading">
+                <div>
+                    <p class="eyebrow">ПЕРЕД СОХРАНЕНИЕМ</p>
+                    <h2 id="preview-title" tabindex="-1">Предпросмотр</h2>
+                    <p id="preview-summary" class="muted"></p>
+                </div>
+                <button id="save" type="button" class="primary" disabled>Сохранить на сервере</button>
+            </div>
+            <p id="preview-window"></p>
+            <ul id="preview-list" class="preview-list"></ul>
+            <p class="muted small">Сервер подхватывает настройки в течение 30 секунд. Уже начатые бои и турниры могут сохранить прежние правила.</p>
+            <details><summary>JSON для записи</summary><pre id="payload"></pre></details>
+            <p id="version" class="muted small"></p>
+        </section>
+    </section>
+    </div>
+</main>
+</div>
+</body>
+</html>

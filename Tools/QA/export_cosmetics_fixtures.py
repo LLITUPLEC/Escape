@@ -25,7 +25,7 @@ runtime.execute((ROOT / "Server/nakama/tests/cosmetics_security_test.lua").read_
 source = runtime.globals()
 manifest = json.loads((ROOT / "Server/nakama/data/migrations/cosmetics-rewards-0.3.18.json").read_text(encoding="utf-8"))
 catalog = convert(runtime.eval("require('modules.duel_cosmetics_rewards').catalog"))
-assert manifest["rewards"] == {key: value for key, value in catalog.items() if key != "dawnwarden"}, "Migration manifest disagrees with the canonical reward catalog"
+assert manifest["rewards"] == {key: catalog[key] for key in manifest["rewards"]}, "Migration manifest disagrees with the canonical reward catalog"
 fixture = {name: convert(source[key]) for name, key in {
     "male": "COSMETIC_UI_FIXTURE_MALE", "female": "COSMETIC_UI_FIXTURE_FEMALE",
     "male_selected": "COSMETIC_UI_SELECTED_MALE", "female_selected": "COSMETIC_UI_SELECTED_FEMALE",

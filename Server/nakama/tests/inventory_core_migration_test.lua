@@ -8,7 +8,7 @@ local b=assert(source:find("local SET_BONUS_FULL_EQUIP_STATS",a,true))
 local calls={}
 local cfg={CHARACTER_SHEET_COLLECTION="sheet",CHARACTER_SHEET_KEY="v1",PVE_PROGRESS_COLLECTION="progress",PVE_PROGRESS_KEY="v1"}
 local runtime={Inventory=Inventory}
-local env=setmetatable({CFG=cfg,Runtime=runtime,get_merged_item_defs=function()return {}end,
+local env=setmetatable({CFG=cfg,Runtime=runtime,EQUIP_ORDER={"Helmet","Shoulders","Chest","Gloves","Legs","Feet","WeaponLeft","WeaponRight","Relic"},get_merged_item_defs=function()return {}end,
   decode_storage_value=function(row)return row.value end,
   nk={storage_write=function(rows)calls[#calls+1]=rows;return {}end}}, {__index=_G})
 local chunk=assert(loadstring(source:sub(a,b-1).."\nreturn normalize_character_sheet,write_character_sheet"));setfenv(chunk,env)
@@ -18,6 +18,7 @@ local old={first_recipe_received=true,equipment={"helm"},inventory={[1]="old",[3
   inventory_sale_receipts={{request_id="sale-one",source="inventory",index=0,expected_def_id="old",sold_item_id="old",sold_count=1,gold_gained=20}},
   learned_recipes={"learned"},workshop_slots={{output_def_id="crafted",ends_at=12345}}}
 local sheet=normalize(old);sheet._storage_version="s7"
+assert(sheet.equipment[9] == "" and sheet.workshop_slots[9].output_def_id == "")
 local p={matter=6,ingots=999,tesseracts=999,blueprint_green=999}
 write("fixture",sheet,p,"p8")
 local rows=calls[1];assert(#rows==2 and rows[1].version=="s7" and rows[2].version=="p8")

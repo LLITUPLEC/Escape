@@ -5,7 +5,7 @@ local function copy(v)
   local out = {}; for k, c in pairs(v) do out[k] = copy(c) end; return out
 end
 local store, notifications, payments, refunds, setup, serial = {}, {}, {}, {}, nil, 0
-local can_pay, friends, epoch, create_ok = true, true, true, true
+local friends, epoch, create_ok = true, true, true
 local function key(o) return o.collection .. "/" .. o.key end
 local nk = {
   json_encode = copy, json_decode = copy,
@@ -29,16 +29,16 @@ local api = require("duel_friends_race")({
   Guard={assert_client_epoch_matches=function() return epoch, "stale_session" end},
   decode_storage_value=function(row) return row.value end,
   try_match_create=function(params) setup=copy(params); return create_ok and "match-1" or nil end,
-  read_pve_progress=function() return {matter=10} end,
+  read_pve_progress=function() error("Friendly invitations must not consult the wallet") end,
   race_progress_balance=function(p, resource) return p[resource] end,
   race_normalize_entry_costs=copy,
-  Entry={require_pending=function() return false end,
-    pay=function(uid) payments[#payments+1]=uid; return can_pay,can_pay and nil or "not_enough_matter",nil,{newly_paid=can_pay} end,
+  Entry={require_pending=function() error("Friendly invitations must not inspect a public stake") end,
+    pay=function(uid) payments[#payments+1]=uid; error("Friendly invitations must not charge a public stake") end,
     cancel=function(uid) refunds[#refunds+1]=uid; return true end},
 })
 local function reset()
   store, notifications, payments, refunds, setup = {}, {}, {}, {}, nil
-  can_pay, friends, epoch, create_ok = true, true, true, true
+  friends, epoch, create_ok = true, true, true
 end
 local function invite(kind)
   return api.duel_friends_race_invite({user_id="alice"},{target_user_id="bob",kind=kind})
@@ -52,20 +52,20 @@ local function pass(label) count=count+1;print("PASS "..label) end
 reset()
 local r=invite("duel")
 assert(r.ok and notifications[1].uid=="bob" and notifications[1].code==10020)
-assert(notifications[1].content.kind=="duel" and notifications[1].content.from_username=="alice-name")
+assert(notifications[1].content.kind=="duel" and notifications[1].content.from_username=="alice-name" and notifications[1].content.friendly_match)
 local ready=respond(r.invite_id,true,nil,"race")
 assert(ready.ok and ready.kind=="duel" and ready.opponent_user_id=="alice")
-assert(setup.mode=="pvp" and setup.pvp_race==false and #setup.invited==2 and #payments==0)
+assert(setup.mode=="pvp" and setup.pvp_race==false and setup.friendly_match and #setup.invited==2 and #payments==0)
 assert(#notifications==3 and notifications[2].content.kind=="duel" and notifications[3].content.match_id=="match-1")
 assert(not respond(r.invite_id,true).ok)
 pass("duel sends incoming popup, creates classic PvP for both participants without race fees, ignores forged response kind and rejects replay")
 
 reset()
 r=invite(nil)
-assert(r.ok and notifications[1].content.kind=="race")
+assert(r.ok and notifications[1].content.kind=="race" and notifications[1].content.friendly_match)
 ready=respond(r.invite_id,true,nil,"duel")
-assert(ready.ok and ready.kind=="race" and setup.pvp_race==true and #payments==2)
-pass("legacy no-kind invite remains paid Race and response cannot bypass entry charges")
+assert(ready.ok and ready.kind=="race" and setup.pvp_race==true and setup.friendly_match and #payments==0 and #refunds==0)
+pass("legacy no-kind invite remains a free friendly Race and response cannot change its rules")
 
 reset()
 r=invite("duel")
@@ -92,11 +92,37 @@ pass("shared inbox prevents duplicate modes and match entry clears duel with cor
 
 reset()
 r=invite("race");create_ok=false
-assert(not respond(r.invite_id,true).ok and #payments==2 and #refunds==2)
-pass("failed Race creation refunds both newly paid entries")
+assert(not respond(r.invite_id,true).ok and #payments==0 and #refunds==0)
+pass("failed friendly Race creation does not touch existing public entries")
 
 reset()
-r=invite("duel");create_ok=false;can_pay=false
+r=invite("duel");create_ok=false
 assert(not respond(r.invite_id,true).ok and #payments==0 and #refunds==0)
 pass("failed duel creation never touches Race entry state")
+
+local function unexpected() error("Friendly battle must not access the economy") end
+local pvp = require("duel_match3_pvp")({
+  read_pve_progress=unexpected, write_pve_progress=unexpected,
+  award_pve_defeat=unexpected, get_race_entry=unexpected,
+})
+local start = require("duel_match3_prestart").new({
+  consumables={bind_match=unexpected,apply_match=unexpected},
+  race={cancel_before_start=unexpected},
+  emit=function(_, _, payload) return payload end,
+})
+for _, is_race in ipairs({false, true}) do
+  local match = {friendly_match=true,pvp_race=is_race,mode="pvp",_prestart_pending=true}
+  assert(start.commit(match) and match._prestart_pending==false)
+  local win = {winnerUserId="alice"}
+  assert(pvp.apply_game_over_rewards(match,"alice",win) and not win.rewardXp and not win.rewardGold and not match.last_reward)
+  local surrender = {winnerUserId="bob",endReason="player_surrender"}
+  assert(pvp.apply_game_over_rewards(match,"bob",surrender) and not surrender.rewardXp and not surrender.rewardGold)
+  if is_race then
+    local draw = {isDraw=true}
+    assert(pvp.apply_race_draw_rewards(match,draw) and not draw.rewardXp and not draw.entryRefund)
+  end
+  local cancelled = start.cancel(nil,{friendly_match=true,pvp_race=is_race,mode="pvp",_prestart_pending=true},"alice")
+  assert(cancelled.matchCancelled and not cancelled.refundPending and not cancelled.refundRecorded)
+end
+pass("friendly duel and Race start, win, surrender, draw or cancel without consumables or wallet effects")
 print("friends_invitation_kind_test: "..count.." invariants passed")

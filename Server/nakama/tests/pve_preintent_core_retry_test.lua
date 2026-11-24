@@ -33,8 +33,8 @@ local function core(F)
   local loop_source = span("local function match_loop", "local function match_terminate")
   local loop_chunk = assert(loadstring(loop_source .. "\nreturn match_loop")); setfenv(loop_chunk, env)
   local match_loop = loop_chunk()
-  local first = assert(source:find("        local achievement_effects = Ach.build_match_finish_effects(state, winner, actor, opponent, action_type)", 1, true))
-  local last = assert(source:find("\n      end\n      game_over_payload.rewardXp", first, true))
+  local first = assert(source:find("local achievement_effects = Ach.build_match_finish_effects(state, winner, actor, opponent, action_type)", 1, true))
+  local last = assert(source:find("\n    end\n    game_over_payload.rewardXp", first, true))
   local initial_chunk = assert(loadstring("return function(state, winner, actor, opponent, action_type)\n" .. source:sub(first, last - 1) .. "\nend"))
   setfenv(initial_chunk, env); local initial = initial_chunk()
   local dispatcher = { broadcast_message = function(op, payload)
@@ -86,6 +86,20 @@ test("pre-intent storage read outage emits nothing and freezes once when storage
   assert(C.tick(0) == C.state); eq(#C.messages, 0); eq(F.counts.random, 0)
   F.db.read_failure = false
   eq(C.tick(10), nil); eq(#C.messages, 1); eq(F.counts.random, 3); eq(F.counts.recipe, 1); granted_once(F)
+end)
+
+test("unavailable reward epoch preserves the winning result and retries the original id once", function()
+  local F = fixture(false); local C = core(F)
+  local guard=require("modules.duel_match3_session_guard")({nk=F.db.nk})
+  F.d.is_stale=guard.is_epoch_stale_for_reward
+  guard.read_metadata_epoch=function()error("authority read unavailable after decisive move")end
+  C.initial()
+  assert(C.state._pve_pending_result and C.state.last_reward.reward_pending)
+  assert(not C.emit());eq(#C.messages,0);eq(F.progress().xp,0);eq(F.counts.random,0)
+  C.state.mine_turn=true;C.state.owner_session_epoch=2
+  guard.read_metadata_epoch=function()return 2 end
+  eq(C.tick(10),nil);eq(#C.messages,1);granted_once(F)
+  eq(C.tick(20),nil);eq(#C.messages,1);granted_once(F)
 end)
 
 test("after durable prepare wallet failure releases match with rewardPending and real journal recovers once", function()

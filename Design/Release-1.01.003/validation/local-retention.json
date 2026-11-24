@@ -1,0 +1,27 @@
+{
+  "passed": true,
+  "verifiedRetained": [
+    "1.01.003",
+    "0.3.38"
+  ],
+  "removedOldLocalArtifacts": [
+    "C:\\Users\\ProKrust\\Desktop\\Develope\\Escape\\Builds\\0.3.37\\Escape-Expedition-0.3.37-20261120-192726.apk",
+    "C:\\Users\\ProKrust\\Desktop\\Develope\\Escape\\Builds\\0.3.37\\Escape-Expedition-0.3.37-20261120-192726.apk.sha256",
+    "C:\\Users\\ProKrust\\Desktop\\Develope\\Escape\\Builds\\0.3.37\\Escape-Expedition-0.3.37-20261120-192726.symbols.zip",
+    "C:\\Users\\ProKrust\\Desktop\\Develope\\Escape\\.cache\\release-work\\0.3.37\\editor\\Builds\\0.3.37\\Escape-Expedition-0.3.37-20261120-192726.apk",
+    "C:\\Users\\ProKrust\\Desktop\\Develope\\Escape\\.cache\\release-work\\publication\\escape0337-483dfa6270864caeaf399b1b43a6c881.tar.gz"
+  ],
+  "verifiedVpsBackups": [
+    {
+      "name": "escape-20261121T070752Z.dump.age",
+      "bytes": 185052,
+      "sha256Verified": true
+    },
+    {
+      "name": "escape-20261121T085842Z.dump.age",
+      "bytes": 184832,
+      "sha256Verified": true
+    }
+  ],
+  "historicalReportsPreserved": true
+}

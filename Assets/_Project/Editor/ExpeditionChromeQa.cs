@@ -175,6 +175,11 @@ namespace Project.Editor
                 button.onClick.Invoke();
                 var modal = Read<GameObject>(menu, "_serverAuraModalRoot");
                 Check(modal.activeSelf, "Aura callback did not open the modal.");
+                var title = Read<TMP_Text>(menu, "_serverAuraModalHeaderText");
+                var description = Read<TMP_Text>(menu, "_serverAuraModalDescriptionText");
+                Check(title.text == fixture.title && title.fontStyle.HasFlag(FontStyles.Bold) &&
+                    description.text == fixture.description && description.color != title.color &&
+                    description.fontSize < title.fontSizeMax, "Aura title and description lose their hierarchy.");
                 var chamber = (RectTransform)modal.transform.Find("Panel/CrystalChamber");
                 Check(chamber.anchorMin.x < .02f && chamber.anchorMin.y < .02f &&
                     chamber.anchorMax.x > .98f && chamber.anchorMax.y > .98f, "Crystal chamber does not cover the modal.");
@@ -196,6 +201,10 @@ namespace Project.Editor
                     Check(effect.Find("EffectGlyph").GetComponent<Image>().sprite != null, "An aura effect icon is missing.");
                 }
                 Check(stats.GetChild(7).Find("EffectValue").GetComponent<TMP_Text>().text == "-20%", "Aura modifier lost its sign.");
+                var firstEffect = stats.GetChild(0).Find("EffectValue").GetComponent<TMP_Text>();
+                var lastEffect = stats.GetChild(7).Find("EffectValue").GetComponent<TMP_Text>();
+                Check(firstEffect.color.g > firstEffect.color.r && lastEffect.color.r > lastEffect.color.g,
+                    "Aura bonuses need green numbers and penalties red numbers.");
                 Action verifyPainting = () => VerifyAuraCover(chamber, painting);
                 RenderAuraFixture(hud, "anomaly-modal.png", verifyPainting);
                 RenderAuraFixture(hud, "anomaly-modal-tall.png", verifyPainting, 1080, 2400);
@@ -288,7 +297,7 @@ namespace Project.Editor
             var cached = Read<ServerAuraGetRpcResponse>(_menu, "_serverAuraLast");
             Check(cached != null && cached.active && cached.endsAtUnix > DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
                 "Local aura view state was replaced before verification; restore and retry promptly.");
-            var heading = Read<Text>(_menu, "_serverAuraModalHeaderText");
+            var heading = Read<TMP_Text>(_menu, "_serverAuraModalHeaderText");
             Check(heading != null && !string.IsNullOrWhiteSpace(heading.text), "Cached aura modal has no real header.");
             if (!string.IsNullOrEmpty(cached.title)) Check(heading.text.Contains(cached.title), "Modal header does not reflect cached title.");
             var close = modal.transform.Find("Panel/CloseButton")?.GetComponent<Button>();
@@ -308,7 +317,9 @@ namespace Project.Editor
                 if (_originalModal == null && current != null)
                 {
                     UnityEngine.Object.DestroyImmediate(current);
-                    foreach (var name in new[] { "_serverAuraModalRoot", "_serverAuraModalHeaderText", "_serverAuraModalStatsRoot", "_serverAuraModalFooterText" }) Set(_menu, name, null);
+                    foreach (var name in new[] { "_serverAuraModalRoot", "_serverAuraModalHeaderText",
+                        "_serverAuraModalDescriptionText", "_serverAuraModalDescriptionScroll",
+                        "_serverAuraModalStatsRoot", "_serverAuraModalFooterText" }) Set(_menu, name, null);
                 }
                 else if (_originalModal != null)
                     typeof(MainMenuController).GetMethod("PopulateServerAuraModal", Private).Invoke(_menu, new object[] { _originalAura });

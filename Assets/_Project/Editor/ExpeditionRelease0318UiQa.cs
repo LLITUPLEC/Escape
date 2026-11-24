@@ -21,11 +21,13 @@ namespace Project.Editor
     /// <summary>Actual catalog/modal/controllers against server-produced fixtures; edit mode without account or publication actions.</summary>
     public static class ExpeditionRelease0318UiQa
     {
-        private const string Output = ".cache/qa/release0318/ui";
+        private static string Output => Environment.GetEnvironmentVariable("ESCAPE_UI_QA_OUTPUT") ?? ".cache/qa/release0318/ui";
         private const BindingFlags I = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
         private const BindingFlags S = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
         [Serializable] private sealed class Fixtures { public CharacterAppearanceService.State male, female, male_selected, female_selected, male_all, female_all; }
         [Serializable] private sealed class Report { public bool passed, networkActions, accountWrites, preferenceWrites; public string error; public List<string> checks = new(), screenshots = new(); }
+        [Serializable] private sealed class OutfitTiming { public float duration; public EffectTiming[] effects; }
+        [Serializable] private sealed class EffectTiming { public float peak; }
         public static void RunBatch() { EditorSceneManager.OpenScene("Assets/_Project/Scenes/MainMenu.unity", OpenSceneMode.Single); Debug.Log(Run()); }
         public static string Run()
         {
@@ -42,7 +44,8 @@ namespace Project.Editor
                 Set(typeof(NakamaBootstrap), "<Instance>k__BackingField", null);
                 foreach (var type in new[] { typeof(AccountGender), typeof(CharacterAppearance), typeof(CharacterAppearanceService) }) Set(type, "Changed", null);
                 Set(typeof(CharacterAppearanceService), "UnlockRewardsGranted", null);
-                var fixtures = JsonUtility.FromJson<Fixtures>(File.ReadAllText("Assets/_Project/Editor/Fixtures/appearance-server-0318.json"));
+                var fixturePath = Environment.GetEnvironmentVariable("ESCAPE_APPEARANCE_QA_FIXTURE") ?? "Assets/_Project/Editor/Fixtures/appearance-server-0318.json";
+                var fixtures = JsonUtility.FromJson<Fixtures>(File.ReadAllText(fixturePath));
                 VerifyWire(fixtures, report);
                 foreach (var dimensions in new[] { new Vector2Int(1080, 1920), new Vector2Int(1080, 2400), new Vector2Int(1440, 2560) }) Profile(dimensions, fixtures, report);
                 report.passed = true;
@@ -95,8 +98,9 @@ namespace Project.Editor
                 {
                     Seed(female, female ? fixtures.female : fixtures.male); panel.Show(); Flush(canvas); panel.RefreshGridLayout();
                     var cards = Get<Button[]>(panel, "_cards");
-                    Check(!panel.DetailsOpen && panel.GridColumns >= 3 && Get<RectTransform>(panel, "_viewport").anchorMax.y - Get<RectTransform>(panel, "_viewport").anchorMin.y > .7f,
+                    Check(!panel.DetailsOpen && panel.GridColumns >= 3 && Get<RectTransform>(panel, "_viewport").anchorMax.y - Get<RectTransform>(panel, "_viewport").anchorMin.y > .65f,
                         "Catalog is the main content in three or more columns: " + suffix + "/" + female, report);
+                    VerifyCollection(panel, report, suffix + "/" + female);
                     if (!female) Capture(canvas, camera, target, "appearance-catalog-" + suffix, report);
                     for (var theme = 0; theme < cards.Length; theme++)
                     {
@@ -104,11 +108,24 @@ namespace Project.Editor
                         Check(panel.DetailsOpen && panel.PreviewId == CharacterAppearance.Id(theme, female) && Get<RectTransform>(panel, "_detailsRoot").GetComponentsInChildren<ScrollRect>(true).Length == 0,
                             "Card click opens paired detail modal without scrolling: " + suffix + "/" + female + "/" + theme, report);
                         VerifyDetails(panel, report, suffix + "/" + female + "/" + theme);
-                        if (theme == 9) Capture(canvas, camera, target, "appearance-alchemist-" + (female ? "female-" : "male-") + suffix, report);
+                        var definition = CharacterAppearance.Themes[theme];
+                        var captureName = "appearance-" + definition.Id + "-" + (female ? "female-" : "male-") + suffix;
+                        if (theme == 8 || theme == 9 || definition.IsLegendary && Get<Image>(panel, "_body").sprite != null)
+                            Capture(canvas, camera, target, captureName, report);
+                        if (dimensions.x == 1080 && dimensions.y == 1920 || definition.IsLegendary)
+                            CaptureAppearanceMotion(panel, canvas, camera, target, captureName, report);
                         var close = Get<RectTransform>(panel, "_detailsRoot").GetComponentsInChildren<Button>(true).Single(b => b.name == "CloseAppearanceDetails"); close.onClick.Invoke();
                         Check(!panel.DetailsOpen && Get<RectTransform>(panel, "_content").anchoredPosition == scroll, "Closing detail preserves catalog scroll position: " + suffix + "/" + theme, report);
                     }
                     Seed(female, female ? fixtures.female_all : fixtures.male_all); panel.SelectTheme(8); Flush(canvas); VerifyDetails(panel, report, "full collection/" + suffix + "/" + female);
+                    for (var theme = 0; theme < CharacterAppearance.Themes.Count; theme++)
+                    {
+                        var definition = CharacterAppearance.Themes[theme];
+                        if (!definition.IsLegendary || CharacterAppearanceService.GetTheme(definition.Id) == null) continue;
+                        panel.SelectTheme(theme); Flush(canvas); VerifyDetails(panel, report, "full collection/" + suffix + "/" + female + "/" + definition.Id);
+                        Check(Get<TMP_Text>(panel, "_reward").text.StartsWith("Получено: ", StringComparison.Ordinal), "Unlocked legendary already contributes its bonus to the collection " + suffix + "/" + female + "/" + definition.Id, report);
+                    }
+                    panel.CloseDetails(); Flush(canvas); VerifyCollection(panel, report, "full collection/" + suffix + "/" + female);
                     if (!female) Capture(canvas, camera, target, "appearance-full-collection-" + suffix, report);
                     panel.Hide();
                 }
@@ -125,8 +142,35 @@ namespace Project.Editor
         }
         private static void VerifyDetails(CharacterAppearancePanel panel, Report report, string context)
         {
+            var modal = Get<RectTransform>(panel, "_detailsRoot");
             var content = Get<RectTransform>(panel, "_detailsContent");
-            foreach (var field in new[] { "_title", "_description", "_requirements", "_reward", "_status", "_collectionBonus" })
+            var title = Get<TMP_Text>(panel, "_title").rectTransform;
+            var description = Get<TMP_Text>(panel, "_description").rectTransform;
+            var preview = Get<Image>(panel, "_body"); var body = preview.rectTransform;
+            Check(preview.sprite == CharacterAppearance.Load(panel.PreviewId, false) && preview.preserveAspect && body.anchorMax.y - body.anchorMin.y > .39f
+                && title.anchorMin.y > body.anchorMax.y && body.anchorMin.y > description.anchorMax.y && description.anchorMin.y > content.anchorMax.y
+                && Mathf.Approximately(body.anchorMin.x + body.anchorMax.x, 1), "Centered full-body preview sits between title and description " + context, report);
+            Check(ExpeditionUi.Find(modal, "AppearanceAvatarPreview") == null && ExpeditionUi.Find(modal, "AppearanceCollectionBonus") == null,
+                "Detail shows only artwork and rewards for the selected skin " + context, report);
+            var themeId = CharacterAppearance.ThemeFromId(panel.PreviewId);
+            var legendary = CharacterAppearance.Themes.Single(theme => theme.Id == themeId).IsLegendary;
+            var bookmaker = themeId == "bookmaker";
+            Check(Get<Behaviour>(panel, "_bookmakerIdle").isActiveAndEnabled == bookmaker
+                && Get<Behaviour>(panel, "_bodyIdle").isActiveAndEnabled != bookmaker,
+                "Only the selected skin's animation renderer runs in the card " + context, report);
+            var rarity = Get<TMP_Text>(panel, "_rarity"); rarity.ForceMeshUpdate();
+            Check(rarity.enabled == legendary && (!legendary || !rarity.isTextOverflowing && rarity.rectTransform.anchorMin.y > body.anchorMax.y),
+                "Legendary rarity fits above the full-body preview " + context, report);
+            var state = CharacterAppearanceService.GetTheme(themeId);
+            if (legendary && state != null)
+            {
+                var requirements = Get<TMP_Text>(panel, "_requirements");
+                var reward = Get<TMP_Text>(panel, "_reward");
+                Check(state.requirements.All(req => requirements.text.Contains(req.label + "  " + Mathf.Min(req.current, req.required) + "/" + req.required))
+                    && preview.sprite != null && reward.text.EndsWith(CharacterAppearanceService.FormatThemeBonus(state), StringComparison.Ordinal)
+                    && !reward.text.Contains("материи"), "Legendary detail presents its animated artwork, server progress and permanent stat reward " + context, report);
+            }
+            foreach (var field in new[] { "_title", "_description", "_requirements", "_reward", "_status" })
             {
                 var text = Get<TMP_Text>(panel, field); text.ForceMeshUpdate();
                 Check(!text.isTextOverflowing && text.fontSize >= 27 && text.preferredHeight <= text.rectTransform.rect.height + 3,
@@ -134,6 +178,49 @@ namespace Project.Editor
                 if (text.transform.parent == content) Check(-text.rectTransform.anchoredPosition.y + text.rectTransform.rect.height <= content.rect.height + 2,
                     "Complete text stays above the apply button " + field + "/" + context, report);
             }
+        }
+        private static void VerifyCollection(CharacterAppearancePanel panel, Report report, string context)
+        {
+            var summary = Get<TMP_Text>(panel, "_catalogSummary");
+            var collection = Get<TMP_Text>(panel, "_collectionBonus"); collection.ForceMeshUpdate();
+            var viewport = Get<RectTransform>(panel, "_viewport");
+            Check(collection.transform.parent == summary.transform.parent && collection.rectTransform.anchorMax.y < summary.rectTransform.anchorMin.y
+                && collection.rectTransform.anchorMin.y > viewport.anchorMax.y && !collection.isTextOverflowing
+                && collection.text == CharacterAppearanceService.FormatCollectionBonus(), "Collection bonuses and received rewards fit below the unlocked count " + context, report);
+        }
+        private static void CaptureAppearanceMotion(CharacterAppearancePanel panel, Canvas canvas, Camera camera, RenderTexture target, string name, Report report)
+        {
+            var preview = Get<Image>(panel, "_body");
+            var bookmaker = CharacterAppearance.ThemeFromId(panel.PreviewId) == "bookmaker";
+            var idle = Get<Behaviour>(panel, bookmaker ? "_bookmakerIdle" : "_bodyIdle");
+            var renderGesture = idle.GetType().GetMethod("RenderGesture", I);
+            var time = 2.19f;
+            if (!bookmaker)
+            {
+                var asset = Resources.Load<TextAsset>($"Expedition/AppearanceIdle/{preview.sprite.name}/rig");
+                var timing = asset != null ? JsonUtility.FromJson<OutfitTiming>(asset.text) : null;
+                Check(timing != null && timing.duration > 0f && timing.effects?.Length > 0,
+                    "The card sprite has its own movement and effect data " + name, report);
+                time = timing.duration * timing.effects[0].peak;
+            }
+            var layerName = bookmaker ? "BookmakerIdleLayers" : "OutfitIdleLayers";
+            try
+            {
+                Check(renderGesture != null && (bool)renderGesture.Invoke(idle, new object[] { time }),
+                    "The card plays the production outfit gesture " + name, report);
+                var motion = idle.transform.Find(layerName);
+                Check(preview.color.a == 0 && motion != null && motion.gameObject.activeInHierarchy,
+                    "The animated body replaces the still image " + name, report);
+                Check(bookmaker || Get<string>(idle, "_rigKey") == preview.sprite.name,
+                    "The card plays the previewed outfit's gesture independently of the equipped hero " + name, report);
+                var effects = bookmaker ? new[] { "FanGlow", "FanSparks" } : new[] { "BehindEffects", "FrontEffects" };
+                Check(effects.Any(effect => motion.Find(effect).gameObject.activeInHierarchy),
+                    "The outfit's effects are visible during the gesture " + name, report);
+                Capture(canvas, camera, target, name + "-motion", report);
+            }
+            finally { renderGesture?.Invoke(idle, new object[] { 0f }); }
+            Check(preview.color.a == 1f && !idle.transform.Find(layerName).gameObject.activeSelf,
+                "The card returns to the original still pose " + name, report);
         }
         private static void CaptureBoss(Canvas canvas, Camera camera, RenderTexture target, string suffix, Report report)
         {
@@ -162,7 +249,7 @@ namespace Project.Editor
             var bot = JsonUtility.FromJson(ExtractObject(File.ReadAllText("Server/nakama/data/duel_match3_bots_catalog_medium.json"), "mine_5"), typeof(MineSceneController).GetNestedType("PveBotInfo", BindingFlags.NonPublic));
             var monster = AssetDatabase.LoadAssetAtPath<MonsterDefinition>("Assets/_Project/Data/Match3/Monsters/mine_5.asset");
             view.SetExpeditionContext(monster.Icon, 5, "Средняя", false); view.TitleText.text = monster.DisplayName;
-            Call(controller, "ApplyMonsterStatTexts", 1234, 173, 208, .13f, 37, 0); Call(controller, "ApplyAffixVisual", "stone_skin"); Call(controller, "PopulateMonsterRewards", bot);
+            Call(controller, "ApplyMonsterStatTexts", 1234, 173, 208, .13f, 37, 0); Call(controller, "ApplyAffixVisual", "stone_skin"); Call(controller, "PopulateMonsterRewards", bot, view);
             foreach (var button in new[] { view.FightButton, view.DismissButton }) { var old = button.transform.Find("Label"); if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject); }
             Call(controller, "ApplyFightButtonCosts", bot); Call(controller, "ApplyDismissButtonCosts", false, bot);
             view.SupplementalInfoText.text = ""; view.RefreshDynamicStyles(); root.SetActive(true);
@@ -173,8 +260,8 @@ namespace Project.Editor
             var affix = Bounds(root.GetComponentsInChildren<RectTransform>(true).Single(r => r.name == "AnomalyCard"), sheet);
             var stats = root.GetComponentsInChildren<RectTransform>(true).Single(r => r.name == "MonsterStatsFrame");
             var cells = Enumerable.Range(0, 5).Select(i => Bounds((RectTransform)stats.Find("MonsterStatRow_" + i), stats)).ToArray();
-            Check(action.xMax < affix.xMin && action.yMin > Bounds(view.RewardsSectionTitle.rectTransform, sheet).yMax && cells[0].xMax < cells[1].xMin && Mathf.Abs(cells[0].center.y - cells[1].center.y) < 1 && cells[2].yMax < cells[0].yMin,
-                "Actual monster controller keeps dismiss costs above rewards left of affix, with two stat columns: " + suffix, report);
+            Check(action.yMin > affix.yMax && affix.yMin > Bounds(view.RewardsSectionTitle.rectTransform, sheet).yMax && cells[0].xMax < cells[1].xMin && Mathf.Abs(cells[0].center.y - cells[1].center.y) < 1 && cells[2].yMax < cells[0].yMin,
+                "Actual monster controller keeps dismiss, affix and rewards in separate bands, with two stat columns: " + suffix, report);
             Check(view.DismissButton.transform.Find("MineFooterRow/CostStrip").childCount > 0 && view.RewardsDynamicRoot.childCount > 0,
                 "Moved action and rewards preserve production costs/content: " + suffix, report);
             Capture(canvas, camera, target, "monster-dossier-" + suffix, report); UnityEngine.Object.DestroyImmediate(root); UnityEngine.Object.DestroyImmediate(inactive);

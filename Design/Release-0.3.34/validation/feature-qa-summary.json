@@ -1,0 +1,10 @@
+{
+  "passed": true,
+  "checkedChains": 40,
+  "achievementJournalChecks": 802,
+  "queueChecks": 95,
+  "progressUiChecks": 115,
+  "serverNamedCases": 1021,
+  "physicalDeviceTested": false,
+  "scope": "Offline Unity production UI and Nakama Socket protocol fixtures, local server unit suites, exact production catalog Storage readback, signed APK validation."
+}

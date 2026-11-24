@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using Project.Character;
 using Project.Match3;
 using Project.UI;
 using TMPro;
@@ -114,6 +115,20 @@ namespace Project.Editor
                 var finalHeader = finalPanel.avatarImage.transform.Find("ExpeditionHeadCrop").GetComponent<RawImage>();
                 Require(finalPanel.avatarImage.sprite == hero && finalFigure.GetComponent<Image>().sprite == hero && finalHeader.texture == hero.texture,
                     "Switch to PvP replaces header and figure with hero art without a stale monster avatar", report);
+                var phoenix = CharacterAppearance.Load("phoenix-male", false);
+                var phoenixPortrait = CharacterAppearance.Load("phoenix-male", true);
+                Require(phoenix != null && phoenixPortrait != null && phoenix != phoenixPortrait,
+                    "Phoenix's full figure and authored portrait are separate shipped sprites", report);
+                Set(manager, "_remoteAppearance", new PublicPlayerAppearance.State { body_id = "phoenix-male" });
+                Call(manager, "ApplyExpeditionPortraits"); Set(finalFigure, "_nextFrame", 0f); Call(finalFigure, "Update");
+                var phoenixImage = finalPanel.avatarImage.transform.Find("ExpeditionPairedPortrait")?.GetComponent<Image>();
+                Require(phoenixImage != null && phoenixImage.sprite == phoenixPortrait && phoenixImage.enabled &&
+                    phoenixImage.preserveAspect && phoenixImage.rectTransform.localScale == Vector3.one &&
+                    !finalHeader.enabled && finalFigure.GetComponent<Image>().sprite == phoenix,
+                    "A body-only appearance response displays the unmirrored Phoenix portrait while the floor figure uses its body", report);
+                ExpeditionBattlePortrait.MarkRemotePlayer(finalPanel.avatarImage, null);
+                Require(phoenixImage.enabled && phoenixImage.sprite == phoenixPortrait && !finalHeader.enabled,
+                    "An available Phoenix body never falls back to an arbitrary head crop", report);
                 Set(manager, "_isSoloBotMode", true); Set(manager, "_activePveBotFloor", 1);
                 Call(manager, "ApplyExpeditionPortraits"); Set(finalFigure, "_nextFrame", 0f); Call(finalFigure, "Update");
                 Require(finalPanel.avatarImage.sprite == bodies[1] && finalFigure.GetComponent<Image>().sprite == bodies[1] &&

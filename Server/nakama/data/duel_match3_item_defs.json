@@ -1,5 +1,305 @@
 {
   "items": {
+    "relic_capacitor_green": {
+      "kind": "equipment",
+      "slot": "Relic",
+      "tier": 1,
+      "quality": "normal",
+      "relic_effect": "capacitor",
+      "relic_power": 5,
+      "craft_recipe_id": "recipe_relic_capacitor_green",
+      "craft_ore": 1800,
+      "craft_gold": 1500,
+      "craft_ingot_def": "ingot_green",
+      "craft_ingot_n": 45,
+      "craft_tesseract_n": 0,
+      "craft_item_id": "",
+      "craft_minutes": 720,
+      "sale_price": 300
+    },
+    "recipe_relic_capacitor_green": {
+      "kind": "recipe",
+      "recipe_slot": "Relic",
+      "tier": 1,
+      "quality": "normal",
+      "max_stack": 1,
+      "sale_price": 0
+    },
+    "relic_capacitor_blue": {
+      "kind": "equipment",
+      "slot": "Relic",
+      "tier": 1,
+      "quality": "rare",
+      "relic_effect": "capacitor",
+      "relic_power": 10,
+      "craft_recipe_id": "recipe_relic_capacitor_blue",
+      "craft_ore": 4200,
+      "craft_gold": 3600,
+      "craft_ingot_def": "ingot_blue",
+      "craft_ingot_n": 90,
+      "craft_tesseract_n": 0,
+      "craft_item_id": "relic_capacitor_green",
+      "craft_minutes": 960,
+      "sale_price": 700
+    },
+    "recipe_relic_capacitor_blue": {
+      "kind": "recipe",
+      "recipe_slot": "Relic",
+      "tier": 1,
+      "quality": "rare",
+      "max_stack": 1,
+      "sale_price": 0
+    },
+    "relic_capacitor_purple": {
+      "kind": "equipment",
+      "slot": "Relic",
+      "tier": 1,
+      "quality": "epic",
+      "relic_effect": "capacitor",
+      "relic_power": 15,
+      "craft_recipe_id": "recipe_relic_capacitor_purple",
+      "craft_ore": 8000,
+      "craft_gold": 6500,
+      "craft_ingot_def": "ingot_purple",
+      "craft_ingot_n": 160,
+      "craft_tesseract_n": 0,
+      "craft_item_id": "relic_capacitor_blue",
+      "craft_minutes": 1440,
+      "sale_price": 1300
+    },
+    "recipe_relic_capacitor_purple": {
+      "kind": "recipe",
+      "recipe_slot": "Relic",
+      "tier": 1,
+      "quality": "epic",
+      "max_stack": 1,
+      "sale_price": 0
+    },
+    "relic_capacitor_gold": {
+      "kind": "equipment",
+      "slot": "Relic",
+      "tier": 1,
+      "quality": "legendary",
+      "relic_effect": "capacitor",
+      "relic_power": 30,
+      "craft_recipe_id": "recipe_relic_capacitor_gold",
+      "craft_ore": 14000,
+      "craft_gold": 12000,
+      "craft_ingot_def": "ingot_purple",
+      "craft_ingot_n": 100,
+      "craft_tesseract_n": 1,
+      "craft_item_id": "relic_capacitor_purple",
+      "craft_minutes": 2880,
+      "sale_price": 2500
+    },
+    "recipe_relic_capacitor_gold": {
+      "kind": "recipe",
+      "recipe_slot": "Relic",
+      "tier": 1,
+      "quality": "legendary",
+      "max_stack": 1,
+      "sale_price": 0
+    },
+    "relic_bastion_green": {
+      "kind": "equipment",
+      "slot": "Relic",
+      "tier": 1,
+      "quality": "normal",
+      "relic_effect": "bastion",
+      "relic_power": 10,
+      "craft_recipe_id": "recipe_relic_bastion_green",
+      "craft_ore": 1800,
+      "craft_gold": 1500,
+      "craft_ingot_def": "ingot_green",
+      "craft_ingot_n": 45,
+      "craft_tesseract_n": 0,
+      "craft_item_id": "",
+      "craft_minutes": 720,
+      "sale_price": 300
+    },
+    "recipe_relic_bastion_green": {
+      "kind": "recipe",
+      "recipe_slot": "Relic",
+      "tier": 1,
+      "quality": "normal",
+      "max_stack": 1,
+      "sale_price": 0
+    },
+    "relic_bastion_blue": {
+      "kind": "equipment",
+      "slot": "Relic",
+      "tier": 1,
+      "quality": "rare",
+      "relic_effect": "bastion",
+      "relic_power": 15,
+      "craft_recipe_id": "recipe_relic_bastion_blue",
+      "craft_ore": 4200,
+      "craft_gold": 3600,
+      "craft_ingot_def": "ingot_blue",
+      "craft_ingot_n": 90,
+      "craft_tesseract_n": 0,
+      "craft_item_id": "relic_bastion_green",
+      "craft_minutes": 960,
+      "sale_price": 700
+    },
+    "recipe_relic_bastion_blue": {
+      "kind": "recipe",
+      "recipe_slot": "Relic",
+      "tier": 1,
+      "quality": "rare",
+      "max_stack": 1,
+      "sale_price": 0
+    },
+    "relic_bastion_purple": {
+      "kind": "equipment",
+      "slot": "Relic",
+      "tier": 1,
+      "quality": "epic",
+      "relic_effect": "bastion",
+      "relic_power": 25,
+      "craft_recipe_id": "recipe_relic_bastion_purple",
+      "craft_ore": 8000,
+      "craft_gold": 6500,
+      "craft_ingot_def": "ingot_purple",
+      "craft_ingot_n": 160,
+      "craft_tesseract_n": 0,
+      "craft_item_id": "relic_bastion_blue",
+      "craft_minutes": 1440,
+      "sale_price": 1300
+    },
+    "recipe_relic_bastion_purple": {
+      "kind": "recipe",
+      "recipe_slot": "Relic",
+      "tier": 1,
+      "quality": "epic",
+      "max_stack": 1,
+      "sale_price": 0
+    },
+    "relic_bastion_gold": {
+      "kind": "equipment",
+      "slot": "Relic",
+      "tier": 1,
+      "quality": "legendary",
+      "relic_effect": "bastion",
+      "relic_power": 40,
+      "craft_recipe_id": "recipe_relic_bastion_gold",
+      "craft_ore": 14000,
+      "craft_gold": 12000,
+      "craft_ingot_def": "ingot_purple",
+      "craft_ingot_n": 100,
+      "craft_tesseract_n": 1,
+      "craft_item_id": "relic_bastion_purple",
+      "craft_minutes": 2880,
+      "sale_price": 2500
+    },
+    "recipe_relic_bastion_gold": {
+      "kind": "recipe",
+      "recipe_slot": "Relic",
+      "tier": 1,
+      "quality": "legendary",
+      "max_stack": 1,
+      "sale_price": 0
+    },
+    "relic_echo_green": {
+      "kind": "equipment",
+      "slot": "Relic",
+      "tier": 1,
+      "quality": "normal",
+      "relic_effect": "echo",
+      "relic_power": 20,
+      "craft_recipe_id": "recipe_relic_echo_green",
+      "craft_ore": 1800,
+      "craft_gold": 1500,
+      "craft_ingot_def": "ingot_green",
+      "craft_ingot_n": 45,
+      "craft_tesseract_n": 0,
+      "craft_item_id": "",
+      "craft_minutes": 720,
+      "sale_price": 300
+    },
+    "recipe_relic_echo_green": {
+      "kind": "recipe",
+      "recipe_slot": "Relic",
+      "tier": 1,
+      "quality": "normal",
+      "max_stack": 1,
+      "sale_price": 0
+    },
+    "relic_echo_blue": {
+      "kind": "equipment",
+      "slot": "Relic",
+      "tier": 1,
+      "quality": "rare",
+      "relic_effect": "echo",
+      "relic_power": 30,
+      "craft_recipe_id": "recipe_relic_echo_blue",
+      "craft_ore": 4200,
+      "craft_gold": 3600,
+      "craft_ingot_def": "ingot_blue",
+      "craft_ingot_n": 90,
+      "craft_tesseract_n": 0,
+      "craft_item_id": "relic_echo_green",
+      "craft_minutes": 960,
+      "sale_price": 700
+    },
+    "recipe_relic_echo_blue": {
+      "kind": "recipe",
+      "recipe_slot": "Relic",
+      "tier": 1,
+      "quality": "rare",
+      "max_stack": 1,
+      "sale_price": 0
+    },
+    "relic_echo_purple": {
+      "kind": "equipment",
+      "slot": "Relic",
+      "tier": 1,
+      "quality": "epic",
+      "relic_effect": "echo",
+      "relic_power": 40,
+      "craft_recipe_id": "recipe_relic_echo_purple",
+      "craft_ore": 8000,
+      "craft_gold": 6500,
+      "craft_ingot_def": "ingot_purple",
+      "craft_ingot_n": 160,
+      "craft_tesseract_n": 0,
+      "craft_item_id": "relic_echo_blue",
+      "craft_minutes": 1440,
+      "sale_price": 1300
+    },
+    "recipe_relic_echo_purple": {
+      "kind": "recipe",
+      "recipe_slot": "Relic",
+      "tier": 1,
+      "quality": "epic",
+      "max_stack": 1,
+      "sale_price": 0
+    },
+    "relic_echo_gold": {
+      "kind": "equipment",
+      "slot": "Relic",
+      "tier": 1,
+      "quality": "legendary",
+      "relic_effect": "echo",
+      "relic_power": 80,
+      "craft_recipe_id": "recipe_relic_echo_gold",
+      "craft_ore": 14000,
+      "craft_gold": 12000,
+      "craft_ingot_def": "ingot_purple",
+      "craft_ingot_n": 100,
+      "craft_tesseract_n": 1,
+      "craft_item_id": "relic_echo_purple",
+      "craft_minutes": 2880,
+      "sale_price": 2500
+    },
+    "recipe_relic_echo_gold": {
+      "kind": "recipe",
+      "recipe_slot": "Relic",
+      "tier": 1,
+      "quality": "legendary",
+      "max_stack": 1,
+      "sale_price": 0
+    },
     "tesseract": {
       "kind": "tesseract",
       "tier": 1,
@@ -45,7 +345,7 @@
       "craft_recipe_id": "recipe_drop_t1_purple_Feet",
       "craft_tesseract_n": 0,
       "sale_price": 100,
-      "craft_minutes": 180,
+      "craft_minutes": 360,
       "craft_item_id": "eq_t1_rare_feet"
     },
     "eq_t1_epic_legs": {
@@ -65,7 +365,7 @@
       "craft_recipe_id": "recipe_drop_t1_purple_Legs",
       "craft_tesseract_n": 0,
       "sale_price": 100,
-      "craft_minutes": 180,
+      "craft_minutes": 300,
       "craft_item_id": "eq_t1_rare_legs"
     },
     "eq_t1_rare_feet": {
@@ -85,7 +385,7 @@
       "craft_recipe_id": "recipe_drop_t1_blue_Feet",
       "craft_tesseract_n": 0,
       "sale_price": 100,
-      "craft_minutes": 120,
+      "craft_minutes": 300,
       "craft_item_id": "eq_t1_normal_feet"
     },
     "eq_t1_rare_legs": {
@@ -105,7 +405,7 @@
       "craft_recipe_id": "recipe_drop_t1_blue_Legs",
       "craft_tesseract_n": 0,
       "sale_price": 100,
-      "craft_minutes": 120,
+      "craft_minutes": 240,
       "craft_item_id": "eq_t1_normal_legs"
     },
     "eq_t1_epic_chest": {
@@ -125,7 +425,7 @@
       "craft_recipe_id": "recipe_drop_t1_purple_Chest",
       "craft_tesseract_n": 0,
       "sale_price": 100,
-      "craft_minutes": 180,
+      "craft_minutes": 240,
       "craft_item_id": "eq_t1_rare_chest"
     },
     "eq_t1_rare_chest": {
@@ -145,7 +445,7 @@
       "craft_recipe_id": "recipe_drop_t1_blue_Chest",
       "craft_tesseract_n": 0,
       "sale_price": 100,
-      "craft_minutes": 120,
+      "craft_minutes": 180,
       "craft_item_id": "eq_t1_normal_chest"
     },
     "eq_t1_epic_gloves": {
@@ -165,7 +465,7 @@
       "craft_recipe_id": "recipe_drop_t1_purple_Gloves",
       "craft_tesseract_n": 0,
       "sale_price": 100,
-      "craft_minutes": 180,
+      "craft_minutes": 240,
       "craft_item_id": "eq_t1_rare_gloves"
     },
     "eq_t1_epic_helmet": {
@@ -185,7 +485,7 @@
       "craft_recipe_id": "recipe_drop_t1_purple_Helmet",
       "craft_tesseract_n": 0,
       "sale_price": 100,
-      "craft_minutes": 180,
+      "craft_minutes": 210,
       "craft_item_id": "eq_t1_rare_helmet"
     },
     "eq_t1_normal_feet": {
@@ -205,7 +505,7 @@
       "craft_recipe_id": "recipe_drop_t1_green_Feet",
       "craft_tesseract_n": 0,
       "sale_price": 100,
-      "craft_minutes": 60
+      "craft_minutes": 210
     },
     "eq_t1_normal_legs": {
       "hp": 768,
@@ -224,7 +524,7 @@
       "craft_recipe_id": "recipe_drop_t1_green_Legs",
       "craft_tesseract_n": 0,
       "sale_price": 100,
-      "craft_minutes": 60
+      "craft_minutes": 150
     },
     "eq_t1_rare_gloves": {
       "hp": 802,
@@ -243,7 +543,7 @@
       "craft_recipe_id": "recipe_drop_t1_blue_Gloves",
       "craft_tesseract_n": 0,
       "sale_price": 100,
-      "craft_minutes": 120,
+      "craft_minutes": 180,
       "craft_item_id": "eq_t1_normal_gloves"
     },
     "eq_t1_rare_helmet": {
@@ -263,7 +563,7 @@
       "craft_recipe_id": "recipe_drop_t1_blue_Helmet",
       "craft_tesseract_n": 0,
       "sale_price": 100,
-      "craft_minutes": 120,
+      "craft_minutes": 150,
       "craft_item_id": "eq_t1_normal_helmet"
     },
     "eq_t1_normal_chest": {
@@ -283,7 +583,7 @@
       "craft_recipe_id": "recipe_drop_t1_green_Chest",
       "craft_tesseract_n": 0,
       "sale_price": 100,
-      "craft_minutes": 60
+      "craft_minutes": 90
     },
     "eq_t1_epic_weapon_l": {
       "hp": 1448,
@@ -302,7 +602,7 @@
       "craft_recipe_id": "recipe_drop_t1_purple_WeaponLeft",
       "craft_tesseract_n": 0,
       "sale_price": 100,
-      "craft_minutes": 180,
+      "craft_minutes": 270,
       "craft_item_id": "eq_t1_rare_weapon_l"
     },
     "eq_t1_epic_weapon_r": {
@@ -322,7 +622,7 @@
       "craft_recipe_id": "recipe_drop_t1_purple_WeaponRight",
       "craft_tesseract_n": 0,
       "sale_price": 100,
-      "craft_minutes": 180,
+      "craft_minutes": 300,
       "craft_item_id": "eq_t1_rare_weapon_r"
     },
     "eq_t1_normal_gloves": {
@@ -342,7 +642,7 @@
       "craft_recipe_id": "recipe_drop_t1_green_Gloves",
       "craft_tesseract_n": 0,
       "sale_price": 100,
-      "craft_minutes": 60
+      "craft_minutes": 90
     },
     "eq_t1_normal_helmet": {
       "hp": 673,
@@ -380,7 +680,7 @@
       "craft_recipe_id": "recipe_drop_t1_blue_WeaponLeft",
       "craft_tesseract_n": 0,
       "sale_price": 100,
-      "craft_minutes": 120,
+      "craft_minutes": 210,
       "craft_item_id": "eq_t1_normal_weapon_l"
     },
     "eq_t1_rare_weapon_r": {
@@ -400,7 +700,7 @@
       "craft_recipe_id": "recipe_drop_t1_blue_WeaponRight",
       "craft_tesseract_n": 0,
       "sale_price": 100,
-      "craft_minutes": 120,
+      "craft_minutes": 240,
       "craft_item_id": "eq_t1_normal_weapon_r"
     },
     "eq_t1_epic_shoulders": {
@@ -420,7 +720,7 @@
       "craft_recipe_id": "recipe_drop_t1_purple_Shoulders",
       "craft_tesseract_n": 0,
       "sale_price": 100,
-      "craft_minutes": 180,
+      "craft_minutes": 330,
       "craft_item_id": "eq_t1_rare_shoulders"
     },
     "eq_t1_legendary_feet": {
@@ -440,7 +740,7 @@
       "craft_recipe_id": "recipe_drop_t1_gold_Feet",
       "craft_tesseract_n": 1,
       "sale_price": 100,
-      "craft_minutes": 300,
+      "craft_minutes": 600,
       "craft_item_id": "eq_t1_epic_feet"
     },
     "eq_t1_legendary_legs": {
@@ -460,7 +760,7 @@
       "craft_recipe_id": "recipe_drop_t1_gold_Legs",
       "craft_tesseract_n": 1,
       "sale_price": 100,
-      "craft_minutes": 300,
+      "craft_minutes": 510,
       "craft_item_id": "eq_t1_epic_legs"
     },
     "eq_t1_rare_shoulders": {
@@ -480,7 +780,7 @@
       "craft_recipe_id": "recipe_drop_t1_blue_Shoulders",
       "craft_tesseract_n": 0,
       "sale_price": 100,
-      "craft_minutes": 120,
+      "craft_minutes": 270,
       "craft_item_id": "eq_t1_normal_shoulders"
     },
     "eq_t1_legendary_chest": {
@@ -500,7 +800,7 @@
       "craft_recipe_id": "recipe_drop_t1_gold_Chest",
       "craft_tesseract_n": 1,
       "sale_price": 100,
-      "craft_minutes": 300,
+      "craft_minutes": 390,
       "craft_item_id": "eq_t1_epic_chest"
     },
     "eq_t1_normal_weapon_l": {
@@ -520,7 +820,7 @@
       "craft_recipe_id": "recipe_drop_t1_green_WeaponLeft",
       "craft_tesseract_n": 0,
       "sale_price": 100,
-      "craft_minutes": 60
+      "craft_minutes": 120
     },
     "eq_t1_normal_weapon_r": {
       "hp": 368,
@@ -539,7 +839,7 @@
       "craft_recipe_id": "recipe_drop_t1_green_WeaponRight",
       "craft_tesseract_n": 0,
       "sale_price": 100,
-      "craft_minutes": 60
+      "craft_minutes": 150
     },
     "recipe_drop_t1_blue_Feet": {
       "kind": "recipe",
@@ -576,7 +876,7 @@
       "craft_recipe_id": "recipe_drop_t1_gold_Gloves",
       "craft_tesseract_n": 1,
       "sale_price": 100,
-      "craft_minutes": 300,
+      "craft_minutes": 420,
       "craft_item_id": "eq_t1_epic_gloves"
     },
     "eq_t1_legendary_helmet": {
@@ -596,7 +896,7 @@
       "craft_recipe_id": "recipe_drop_t1_gold_Helmet",
       "craft_tesseract_n": 1,
       "sale_price": 100,
-      "craft_minutes": 300,
+      "craft_minutes": 360,
       "craft_item_id": "eq_t1_epic_helmet"
     },
     "eq_t1_normal_shoulders": {
@@ -616,7 +916,7 @@
       "craft_recipe_id": "recipe_drop_t1_green_Shoulders",
       "craft_tesseract_n": 0,
       "sale_price": 100,
-      "craft_minutes": 60
+      "craft_minutes": 180
     },
     "recipe_drop_t1_blue_Chest": {
       "kind": "recipe",
@@ -707,7 +1007,7 @@
       "craft_recipe_id": "recipe_drop_t1_gold_WeaponLeft",
       "craft_tesseract_n": 1,
       "sale_price": 100,
-      "craft_minutes": 300,
+      "craft_minutes": 480,
       "craft_item_id": "eq_t1_epic_weapon_l"
     },
     "eq_t1_legendary_weapon_r": {
@@ -727,7 +1027,7 @@
       "craft_recipe_id": "recipe_drop_t1_gold_WeaponRight",
       "craft_tesseract_n": 1,
       "sale_price": 100,
-      "craft_minutes": 300,
+      "craft_minutes": 480,
       "craft_item_id": "eq_t1_epic_weapon_r"
     },
     "recipe_drop_t1_green_Gloves": {
@@ -774,7 +1074,7 @@
       "craft_recipe_id": "recipe_drop_t1_gold_Shoulders",
       "craft_tesseract_n": 1,
       "sale_price": 100,
-      "craft_minutes": 300,
+      "craft_minutes": 570,
       "craft_item_id": "eq_t1_epic_shoulders"
     },
     "recipe_drop_t1_purple_Gloves": {
@@ -980,13 +1280,826 @@
       "sale_price": 0,
       "effect_id": "scroll_pve_bounty"
     },
+    "scroll_pve_frenzy": {
+      "kind": "consumable",
+      "tier": 1,
+      "quality": "epic",
+      "max_stack": 20,
+      "sale_price": 0,
+      "effect_id": "scroll_pve_frenzy"
+    },
+    "mead_tournament": {
+      "kind": "consumable",
+      "tier": 1,
+      "quality": "rare",
+      "max_stack": 20,
+      "sale_price": 0,
+      "effect_id": "mead_tournament"
+    },
+    "avicenna_postulates": {
+      "kind": "consumable",
+      "tier": 1,
+      "quality": "epic",
+      "max_stack": 20,
+      "sale_price": 0,
+      "effect_id": "avicenna_postulates"
+    },
+    "craft_boost_15": {
+      "kind": "material",
+      "tier": 1,
+      "quality": "normal",
+      "max_stack": 99,
+      "sale_price": 0
+    },
+    "craft_boost_30": {
+      "kind": "material",
+      "tier": 1,
+      "quality": "rare",
+      "max_stack": 99,
+      "sale_price": 0
+    },
+    "craft_boost_60": {
+      "kind": "material",
+      "tier": 1,
+      "quality": "epic",
+      "max_stack": 99,
+      "sale_price": 0
+    },
     "global_boss_teleport": {
       "tier": 1,
       "sale_price": 0,
       "kind": "material",
       "max_stack": 99,
       "quality": "legendary"
+    },
+    "eq_t2_epic_feet": {
+      "kind": "equipment",
+      "slot": "Feet",
+      "tier": 2,
+      "quality": "epic",
+      "hp": 2000,
+      "damage": 0,
+      "armor": 360,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t2_epic_legs": {
+      "kind": "equipment",
+      "slot": "Legs",
+      "tier": 2,
+      "quality": "epic",
+      "hp": 4172,
+      "damage": 59,
+      "armor": 191,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t2_rare_feet": {
+      "kind": "equipment",
+      "slot": "Feet",
+      "tier": 2,
+      "quality": "rare",
+      "hp": 1277,
+      "damage": 0,
+      "armor": 233,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t2_rare_legs": {
+      "kind": "equipment",
+      "slot": "Legs",
+      "tier": 2,
+      "quality": "rare",
+      "hp": 2661,
+      "damage": 38,
+      "armor": 122,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t2_epic_chest": {
+      "kind": "equipment",
+      "slot": "Chest",
+      "tier": 2,
+      "quality": "epic",
+      "hp": 4572,
+      "damage": 198,
+      "armor": 161,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t2_rare_chest": {
+      "kind": "equipment",
+      "slot": "Chest",
+      "tier": 2,
+      "quality": "rare",
+      "hp": 2916,
+      "damage": 128,
+      "armor": 104,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t2_epic_gloves": {
+      "kind": "equipment",
+      "slot": "Gloves",
+      "tier": 2,
+      "quality": "epic",
+      "hp": 1886,
+      "damage": 291,
+      "armor": 0,
+      "healing": 1106,
+      "crit_chance": 0.009,
+      "sale_price": 100
+    },
+    "eq_t2_epic_helmet": {
+      "kind": "equipment",
+      "slot": "Helmet",
+      "tier": 2,
+      "quality": "epic",
+      "hp": 3657,
+      "damage": 245,
+      "armor": 161,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t2_normal_feet": {
+      "kind": "equipment",
+      "slot": "Feet",
+      "tier": 2,
+      "quality": "normal",
+      "hp": 552,
+      "damage": 0,
+      "armor": 104,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t2_normal_legs": {
+      "kind": "equipment",
+      "slot": "Legs",
+      "tier": 2,
+      "quality": "normal",
+      "hp": 1152,
+      "damage": 17,
+      "armor": 56,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t2_rare_gloves": {
+      "kind": "equipment",
+      "slot": "Gloves",
+      "tier": 2,
+      "quality": "rare",
+      "hp": 1203,
+      "damage": 188,
+      "armor": 0,
+      "healing": 711,
+      "crit_chance": 0.009,
+      "sale_price": 100
+    },
+    "eq_t2_rare_helmet": {
+      "kind": "equipment",
+      "slot": "Helmet",
+      "tier": 2,
+      "quality": "rare",
+      "hp": 2334,
+      "damage": 158,
+      "armor": 104,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t2_normal_chest": {
+      "kind": "equipment",
+      "slot": "Chest",
+      "tier": 2,
+      "quality": "normal",
+      "hp": 1262,
+      "damage": 57,
+      "armor": 47,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t2_epic_weapon_l": {
+      "kind": "equipment",
+      "slot": "WeaponLeft",
+      "tier": 2,
+      "quality": "epic",
+      "hp": 2172,
+      "damage": 455,
+      "armor": 210,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t2_epic_weapon_r": {
+      "kind": "equipment",
+      "slot": "WeaponRight",
+      "tier": 2,
+      "quality": "epic",
+      "hp": 2000,
+      "damage": 980,
+      "armor": 131,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t2_normal_gloves": {
+      "kind": "equipment",
+      "slot": "Gloves",
+      "tier": 2,
+      "quality": "normal",
+      "hp": 521,
+      "damage": 86,
+      "armor": 0,
+      "healing": 315,
+      "crit_chance": 0.009,
+      "sale_price": 100
+    },
+    "eq_t2_normal_helmet": {
+      "kind": "equipment",
+      "slot": "Helmet",
+      "tier": 2,
+      "quality": "normal",
+      "hp": 1010,
+      "damage": 71,
+      "armor": 47,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t2_rare_weapon_l": {
+      "kind": "equipment",
+      "slot": "WeaponLeft",
+      "tier": 2,
+      "quality": "rare",
+      "hp": 1386,
+      "damage": 293,
+      "armor": 135,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t2_rare_weapon_r": {
+      "kind": "equipment",
+      "slot": "WeaponRight",
+      "tier": 2,
+      "quality": "rare",
+      "hp": 1277,
+      "damage": 632,
+      "armor": 84,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t2_epic_shoulders": {
+      "kind": "equipment",
+      "slot": "Shoulders",
+      "tier": 2,
+      "quality": "epic",
+      "hp": 2001,
+      "damage": 0,
+      "armor": 360,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t2_legendary_feet": {
+      "kind": "equipment",
+      "slot": "Feet",
+      "tier": 2,
+      "quality": "legendary",
+      "hp": 4077,
+      "damage": 0,
+      "armor": 725,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t2_legendary_legs": {
+      "kind": "equipment",
+      "slot": "Legs",
+      "tier": 2,
+      "quality": "legendary",
+      "hp": 8504,
+      "damage": 117,
+      "armor": 383,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t2_rare_shoulders": {
+      "kind": "equipment",
+      "slot": "Shoulders",
+      "tier": 2,
+      "quality": "rare",
+      "hp": 1277,
+      "damage": 0,
+      "armor": 233,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t2_legendary_chest": {
+      "kind": "equipment",
+      "slot": "Chest",
+      "tier": 2,
+      "quality": "legendary",
+      "hp": 9320,
+      "damage": 398,
+      "armor": 321,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t2_normal_weapon_l": {
+      "kind": "equipment",
+      "slot": "WeaponLeft",
+      "tier": 2,
+      "quality": "normal",
+      "hp": 600,
+      "damage": 132,
+      "armor": 60,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t2_normal_weapon_r": {
+      "kind": "equipment",
+      "slot": "WeaponRight",
+      "tier": 2,
+      "quality": "normal",
+      "hp": 552,
+      "damage": 284,
+      "armor": 38,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t2_legendary_gloves": {
+      "kind": "equipment",
+      "slot": "Gloves",
+      "tier": 2,
+      "quality": "legendary",
+      "hp": 3845,
+      "damage": 584,
+      "armor": 0,
+      "healing": 2226,
+      "crit_chance": 0.009,
+      "sale_price": 100
+    },
+    "eq_t2_legendary_helmet": {
+      "kind": "equipment",
+      "slot": "Helmet",
+      "tier": 2,
+      "quality": "legendary",
+      "hp": 7455,
+      "damage": 491,
+      "armor": 323,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t2_normal_shoulders": {
+      "kind": "equipment",
+      "slot": "Shoulders",
+      "tier": 2,
+      "quality": "normal",
+      "hp": 552,
+      "damage": 0,
+      "armor": 104,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t2_legendary_weapon_l": {
+      "kind": "equipment",
+      "slot": "WeaponLeft",
+      "tier": 2,
+      "quality": "legendary",
+      "hp": 4427,
+      "damage": 912,
+      "armor": 423,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t2_legendary_weapon_r": {
+      "kind": "equipment",
+      "slot": "WeaponRight",
+      "tier": 2,
+      "quality": "legendary",
+      "hp": 4077,
+      "damage": 1964,
+      "armor": 261,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t2_legendary_shoulders": {
+      "kind": "equipment",
+      "slot": "Shoulders",
+      "tier": 2,
+      "quality": "legendary",
+      "hp": 4077,
+      "damage": 0,
+      "armor": 725,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t3_epic_feet": {
+      "kind": "equipment",
+      "slot": "Feet",
+      "tier": 3,
+      "quality": "epic",
+      "hp": 3000,
+      "damage": 0,
+      "armor": 540,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t3_epic_legs": {
+      "kind": "equipment",
+      "slot": "Legs",
+      "tier": 3,
+      "quality": "epic",
+      "hp": 6258,
+      "damage": 89,
+      "armor": 287,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t3_rare_feet": {
+      "kind": "equipment",
+      "slot": "Feet",
+      "tier": 3,
+      "quality": "rare",
+      "hp": 1916,
+      "damage": 0,
+      "armor": 350,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t3_rare_legs": {
+      "kind": "equipment",
+      "slot": "Legs",
+      "tier": 3,
+      "quality": "rare",
+      "hp": 3992,
+      "damage": 57,
+      "armor": 183,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t3_epic_chest": {
+      "kind": "equipment",
+      "slot": "Chest",
+      "tier": 3,
+      "quality": "epic",
+      "hp": 6858,
+      "damage": 297,
+      "armor": 242,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t3_rare_chest": {
+      "kind": "equipment",
+      "slot": "Chest",
+      "tier": 3,
+      "quality": "rare",
+      "hp": 4374,
+      "damage": 192,
+      "armor": 156,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t3_epic_gloves": {
+      "kind": "equipment",
+      "slot": "Gloves",
+      "tier": 3,
+      "quality": "epic",
+      "hp": 2829,
+      "damage": 437,
+      "armor": 0,
+      "healing": 1659,
+      "crit_chance": 0.0135,
+      "sale_price": 100
+    },
+    "eq_t3_epic_helmet": {
+      "kind": "equipment",
+      "slot": "Helmet",
+      "tier": 3,
+      "quality": "epic",
+      "hp": 5486,
+      "damage": 368,
+      "armor": 242,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t3_normal_feet": {
+      "kind": "equipment",
+      "slot": "Feet",
+      "tier": 3,
+      "quality": "normal",
+      "hp": 828,
+      "damage": 0,
+      "armor": 156,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t3_normal_legs": {
+      "kind": "equipment",
+      "slot": "Legs",
+      "tier": 3,
+      "quality": "normal",
+      "hp": 1728,
+      "damage": 26,
+      "armor": 84,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t3_rare_gloves": {
+      "kind": "equipment",
+      "slot": "Gloves",
+      "tier": 3,
+      "quality": "rare",
+      "hp": 1805,
+      "damage": 282,
+      "armor": 0,
+      "healing": 1067,
+      "crit_chance": 0.0135,
+      "sale_price": 100
+    },
+    "eq_t3_rare_helmet": {
+      "kind": "equipment",
+      "slot": "Helmet",
+      "tier": 3,
+      "quality": "rare",
+      "hp": 3501,
+      "damage": 237,
+      "armor": 156,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t3_normal_chest": {
+      "kind": "equipment",
+      "slot": "Chest",
+      "tier": 3,
+      "quality": "normal",
+      "hp": 1893,
+      "damage": 86,
+      "armor": 71,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t3_epic_weapon_l": {
+      "kind": "equipment",
+      "slot": "WeaponLeft",
+      "tier": 3,
+      "quality": "epic",
+      "hp": 3258,
+      "damage": 683,
+      "armor": 315,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t3_epic_weapon_r": {
+      "kind": "equipment",
+      "slot": "WeaponRight",
+      "tier": 3,
+      "quality": "epic",
+      "hp": 3000,
+      "damage": 1470,
+      "armor": 197,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t3_normal_gloves": {
+      "kind": "equipment",
+      "slot": "Gloves",
+      "tier": 3,
+      "quality": "normal",
+      "hp": 782,
+      "damage": 129,
+      "armor": 0,
+      "healing": 473,
+      "crit_chance": 0.0135,
+      "sale_price": 100
+    },
+    "eq_t3_normal_helmet": {
+      "kind": "equipment",
+      "slot": "Helmet",
+      "tier": 3,
+      "quality": "normal",
+      "hp": 1515,
+      "damage": 107,
+      "armor": 71,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t3_rare_weapon_l": {
+      "kind": "equipment",
+      "slot": "WeaponLeft",
+      "tier": 3,
+      "quality": "rare",
+      "hp": 2079,
+      "damage": 440,
+      "armor": 203,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t3_rare_weapon_r": {
+      "kind": "equipment",
+      "slot": "WeaponRight",
+      "tier": 3,
+      "quality": "rare",
+      "hp": 1916,
+      "damage": 948,
+      "armor": 126,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t3_epic_shoulders": {
+      "kind": "equipment",
+      "slot": "Shoulders",
+      "tier": 3,
+      "quality": "epic",
+      "hp": 3002,
+      "damage": 0,
+      "armor": 540,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t3_legendary_feet": {
+      "kind": "equipment",
+      "slot": "Feet",
+      "tier": 3,
+      "quality": "legendary",
+      "hp": 6116,
+      "damage": 0,
+      "armor": 1088,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t3_legendary_legs": {
+      "kind": "equipment",
+      "slot": "Legs",
+      "tier": 3,
+      "quality": "legendary",
+      "hp": 12756,
+      "damage": 176,
+      "armor": 575,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t3_rare_shoulders": {
+      "kind": "equipment",
+      "slot": "Shoulders",
+      "tier": 3,
+      "quality": "rare",
+      "hp": 1916,
+      "damage": 0,
+      "armor": 350,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t3_legendary_chest": {
+      "kind": "equipment",
+      "slot": "Chest",
+      "tier": 3,
+      "quality": "legendary",
+      "hp": 13980,
+      "damage": 597,
+      "armor": 482,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t3_normal_weapon_l": {
+      "kind": "equipment",
+      "slot": "WeaponLeft",
+      "tier": 3,
+      "quality": "normal",
+      "hp": 900,
+      "damage": 198,
+      "armor": 90,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t3_normal_weapon_r": {
+      "kind": "equipment",
+      "slot": "WeaponRight",
+      "tier": 3,
+      "quality": "normal",
+      "hp": 828,
+      "damage": 426,
+      "armor": 57,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t3_legendary_gloves": {
+      "kind": "equipment",
+      "slot": "Gloves",
+      "tier": 3,
+      "quality": "legendary",
+      "hp": 5768,
+      "damage": 876,
+      "armor": 0,
+      "healing": 3339,
+      "crit_chance": 0.0135,
+      "sale_price": 100
+    },
+    "eq_t3_legendary_helmet": {
+      "kind": "equipment",
+      "slot": "Helmet",
+      "tier": 3,
+      "quality": "legendary",
+      "hp": 11183,
+      "damage": 737,
+      "armor": 485,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t3_normal_shoulders": {
+      "kind": "equipment",
+      "slot": "Shoulders",
+      "tier": 3,
+      "quality": "normal",
+      "hp": 828,
+      "damage": 0,
+      "armor": 156,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t3_legendary_weapon_l": {
+      "kind": "equipment",
+      "slot": "WeaponLeft",
+      "tier": 3,
+      "quality": "legendary",
+      "hp": 6641,
+      "damage": 1368,
+      "armor": 635,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t3_legendary_weapon_r": {
+      "kind": "equipment",
+      "slot": "WeaponRight",
+      "tier": 3,
+      "quality": "legendary",
+      "hp": 6116,
+      "damage": 2946,
+      "armor": 392,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
+    },
+    "eq_t3_legendary_shoulders": {
+      "kind": "equipment",
+      "slot": "Shoulders",
+      "tier": 3,
+      "quality": "legendary",
+      "hp": 6116,
+      "damage": 0,
+      "armor": 1088,
+      "healing": 0,
+      "crit_chance": 0.0,
+      "sale_price": 100
     }
   },
-  "version": 5
+  "version": 7
 }

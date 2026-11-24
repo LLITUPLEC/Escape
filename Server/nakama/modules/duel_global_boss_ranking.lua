@@ -5,7 +5,7 @@ local M={COLLECTION='duel_global_boss_rank',PLAYER='duel_global_boss_player',EVE
 local SYSTEM='00000000-0000-0000-0000-000000000000'
 local ensured={}
 local THEMES={dawnwarden=true,voidranger=true,stormforged=true,emberoracle=true,frostwraith=true,
- phoenix=true,bookmaker=true,railwarden=true,beastbreaker=true,alchemist=true}
+ phoenix=true,bookmaker=true,railwarden=true,beastbreaker=true,alchemist=true,arena_regent=true,rift_duelist=true}
 local function read(uid,c,k)
  local rows=nk.storage_read({{user_id=uid,collection=c,key=k}});assert(type(rows)=='table','ranking_storage_unavailable')
  local r=rows[1];if r and type(r.value)=='string'then r.value=nk.json_decode(r.value)end

@@ -21,7 +21,16 @@ namespace Project.Nakama
         public float armorPct;
         public float healingPct;
         public float xpBonusPct;
+        public float goldBonusPct;
+        public float oreBonusPct;
         public float mineRespawnWaitPct;
+        public float mineAttackDiscountPct;
+        public string pvpClassicAffix;
+        public string pvpAffixMode;
+        public float raceGoalReductionPct;
+        public bool raceBombTurnBonus;
+        public float tournamentBetWinBonusPct;
+        public float tournamentBetLossReductionPct;
         public float durationHours;
     }
 

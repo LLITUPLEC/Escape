@@ -1,0 +1,27 @@
+{
+  "duel_match_capacity_wait": {
+    "http": 404,
+    "ok": false
+  },
+  "duel_shelter_get": {
+    "http": 404,
+    "ok": false
+  },
+  "duel_match3_stats_get": {
+    "http": 200,
+    "ok": true
+  },
+  "duel_connection_heartbeat": {
+    "rt_error": 6,
+    "ok": false,
+    "contains_epoch": false,
+    "verified_epoch": false
+  },
+  "duel_online_ping_and_count": {
+    "rt_error": null,
+    "ok": true,
+    "contains_epoch": true,
+    "verified_epoch": true
+  },
+  "disposable_account_deleted": true
+}

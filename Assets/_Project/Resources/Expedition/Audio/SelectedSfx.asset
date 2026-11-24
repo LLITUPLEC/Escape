@@ -26,7 +26,7 @@ MonoBehaviour:
   - cue: 5
     clip: {fileID: 8300000, guid: a235d590ef2a04d1b85b61ef4c21337c, type: 3}
   - cue: 6
-    clip: {fileID: 8300000, guid: ebabb4df11c147ce851b0cbc4d04cdeb, type: 3}
+    clip: {fileID: 8300000, guid: fb6ecea894b32a24399b17df05fd42b7, type: 3}
   - cue: 7
     clip: {fileID: 8300000, guid: 35fbad8cdde724f11ba6481f1e64af71, type: 3}
   - cue: 8
@@ -42,7 +42,7 @@ MonoBehaviour:
   - cue: 13
     clip: {fileID: 8300000, guid: b0a40e0c72fd50728e367fc0d9dc88bb, type: 3}
   - cue: 14
-    clip: {fileID: 8300000, guid: 5085db870b704ac5bd21804990f47bc2, type: 3}
+    clip: {fileID: 8300000, guid: 7339eadc7e82ab043a568df29abb6289, type: 3}
   - cue: 15
     clip: {fileID: 8300000, guid: 3aa15b5134c15481bfd776377c14f827, type: 3}
   - cue: 16

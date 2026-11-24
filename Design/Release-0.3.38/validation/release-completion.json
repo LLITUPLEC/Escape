@@ -1,0 +1,29 @@
+{
+  "passed": true,
+  "version": "0.3.38",
+  "versionCode": 40,
+  "published": true,
+  "publicWebsite": "https://prokrust-play.ru/escape/",
+  "publicApk": "https://prokrust-play.ru/escape/downloads/Escape-0.3.38-1d5c7c4f0f79.apk",
+  "websiteApkSha256": "1d5c7c4f0f799a67e7e814517b07d18bdac92f645e895986555956e81d93339a",
+  "websiteSignerContinuesPreviousRelease": true,
+  "publicFilesVerified": 32,
+  "previousPublicApk": "https://prokrust-play.ru/escape/downloads/Escape-0.3.37-1a31076228ae.apk",
+  "retainedVersions": [
+    "0.3.38",
+    "0.3.37"
+  ],
+  "releaseWebsiteHosts": [
+    "first_vds",
+    "beget_escape"
+  ],
+  "storeApk": "Builds/0.3.38/RuStore/Escape-Expedition-0.3.38-RuStore.apk",
+  "storeApkSha256": "1e84dbfb0b595e71a017387d77b82c91e0d3c8573a328d2da4674f193e803553",
+  "storeApkUploaded": false,
+  "physicalAndroidTested": false,
+  "symbolArchive": "Builds/0.3.38/Escape-Expedition-0.3.38-20261121-142527.symbols.zip",
+  "isolatedLibraryCleaned": true,
+  "maintenanceInstalled": true,
+  "maintenanceActive": false,
+  "verifiedVpsBackups": 2
+}

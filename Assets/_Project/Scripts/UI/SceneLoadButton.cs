@@ -1,6 +1,5 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem.UI;
@@ -32,7 +31,7 @@ namespace Project.UI
         private void Load()
         {
             if (string.IsNullOrWhiteSpace(sceneName)) return;
-            SceneManager.LoadScene(sceneName);
+            ExpeditionSceneTransition.Load(sceneName);
         }
 
         private static void EnsureEventSystemExists()

@@ -18,7 +18,7 @@ namespace Project.Tutorial
             if (IsRunning) return false;
             if (!Application.CanStreamedLevelBeLoaded(SceneName)) { Debug.LogError("Tutorial scene is missing. Run TutorialSceneTools.Prepare before building."); return false; }
             ManualReplay = manualReplay; IsRunning = true;
-            try { Opening?.Invoke(manualReplay); SceneManager.LoadScene(SceneName); return true; }
+            try { Opening?.Invoke(manualReplay); Project.UI.ExpeditionSceneTransition.Load(SceneName); return true; }
             catch { IsRunning = false; throw; }
         }
         internal static void MarkEntered() { IsRunning = true; }
@@ -26,7 +26,7 @@ namespace Project.Tutorial
         {
             if (!IsRunning) return; IsRunning = false;
             try { Exited?.Invoke(reason); }
-            finally { SceneManager.LoadScene("MainMenu"); }
+            finally { Project.UI.ExpeditionSceneTransition.Load("MainMenu"); }
         }
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset() { IsRunning = ManualReplay = false; Opening = null; Exited = null; }

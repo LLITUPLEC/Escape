@@ -29,7 +29,7 @@ MonoBehaviour:
   craftIngotN: 260
   craftTesseractN: 0
   craftItemId: eq_t1_normal_weapon_l
-  craftMinutes: 120
+  craftMinutes: 210
   salePrice: 100
   icon: {fileID: 21300000, guid: 13695041f903fc24ea412cebfa7e18fa, type: 3}
   equippable: 1

@@ -284,6 +284,7 @@ end
 -- victory reward so a crash/achievement DB failure cannot lose these counters.
 function M.build_match_finish_effects(state, winner, actor, opponent, action_type)
   local result = {}
+  if state.friendly_match then return result end
   local am = state.arena_mirror
   local pvp = is_achievement_pvp_context(state)
 
@@ -295,7 +296,7 @@ function M.build_match_finish_effects(state, winner, actor, opponent, action_typ
 
     -- «Бойня»: дуэль/турнир против людей и ботов арены; без solo PvE (шахта, mode == "pve").
     if am ~= nil then
-      if tostring(am.round or "") == "final" then
+      if tostring(am.round or "") == "final" and not am.title_counter_from_bracket then
         local ak = string.lower(tostring(am.kind or "smith"))
         if ak == "ore" then
           e[ACH_STAT_ORE_TOURN] = (e[ACH_STAT_ORE_TOURN] or 0) + 1
@@ -390,6 +391,7 @@ function M.build_match_finish_effects(state, winner, actor, opponent, action_typ
 end
 
 function M.flush_match_finish(state, winner, actor, opponent, action_type)
+  if state and state.friendly_match then return true end
   if winner == nil or winner == "" then return true end
   local result_id = state and state.stats_result_id
   if type(result_id) ~= "string" or result_id == "" then return false, "result_id_required" end

@@ -56,7 +56,7 @@ namespace Project.Achievements
             var allClaimed = AchievementProgressStorage.IsStepClaimed(chain.ChainId, _currentStep);
             var claimable = AchievementRewardClaim.CanClaimStep(chain, _currentStep);
             var target = AchievementUiRules.StepTarget(chain, _currentStep);
-            var progress = AchievementUiRules.StepProgress(chain, _currentStep, total);
+            var progress = allClaimed ? target : AchievementUiRules.StepProgress(chain, _currentStep, total);
             _title.text = chain.TitleRu;
             _art.sprite = icon != null ? icon : ExpeditionTheme.Icon("trophy");
             _art.overrideSprite = null;
@@ -191,7 +191,7 @@ namespace Project.Achievements
         }
 
         private void OpenCurrentStep() { _row?.OpenStep(_currentStep); }
-        private static GameObject MakeCheck(RectTransform slot)
+        internal static GameObject MakeCheck(RectTransform slot)
         {
             // A real green tick without depending on a missing atlas sprite or a font glyph.
             var rt = Child("ExpeditionClaimedCheck", slot);

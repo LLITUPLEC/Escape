@@ -1,0 +1,247 @@
+{
+  "duration": 2.9,
+  "patches": [
+    {
+      "id": "hammer-head",
+      "x": 325,
+      "y": 0,
+      "w": 443,
+      "h": 281,
+      "pivotX": 358,
+      "pivotY": 441,
+      "dx": -3,
+      "dy": 1,
+      "angle": -3.7,
+      "keys": [
+        {
+          "t": 0,
+          "value": 0
+        },
+        {
+          "t": 0.15,
+          "value": -0.15
+        },
+        {
+          "t": 0.3,
+          "value": 0.45
+        },
+        {
+          "t": 0.41,
+          "value": 1
+        },
+        {
+          "t": 0.51,
+          "value": 0.82
+        },
+        {
+          "t": 0.64,
+          "value": 0.49
+        },
+        {
+          "t": 0.78,
+          "value": -0.14
+        },
+        {
+          "t": 0.9,
+          "value": 0.035
+        },
+        {
+          "t": 1,
+          "value": 0
+        }
+      ],
+      "layered": true
+    },
+    {
+      "id": "hammer-grip",
+      "x": 49,
+      "y": 281,
+      "w": 496,
+      "h": 348,
+      "pivotX": 358,
+      "pivotY": 441,
+      "dx": -3,
+      "dy": 1,
+      "angle": -3.7,
+      "keys": [
+        {
+          "t": 0,
+          "value": 0
+        },
+        {
+          "t": 0.15,
+          "value": -0.15
+        },
+        {
+          "t": 0.3,
+          "value": 0.45
+        },
+        {
+          "t": 0.41,
+          "value": 1
+        },
+        {
+          "t": 0.51,
+          "value": 0.82
+        },
+        {
+          "t": 0.64,
+          "value": 0.49
+        },
+        {
+          "t": 0.78,
+          "value": -0.14
+        },
+        {
+          "t": 0.9,
+          "value": 0.035
+        },
+        {
+          "t": 1,
+          "value": 0
+        }
+      ],
+      "layered": true
+    },
+    {
+      "id": "wing-feathers",
+      "x": 808,
+      "y": 442,
+      "w": 216,
+      "h": 536,
+      "pivotX": 838,
+      "pivotY": 491,
+      "dx": 6,
+      "dy": -21,
+      "angle": -3.9,
+      "keys": [
+        {
+          "t": 0,
+          "value": 0
+        },
+        {
+          "t": 0.32,
+          "value": 0
+        },
+        {
+          "t": 0.44,
+          "value": 0.44
+        },
+        {
+          "t": 0.575,
+          "value": 1
+        },
+        {
+          "t": 0.73,
+          "value": 0.51
+        },
+        {
+          "t": 0.83,
+          "value": -0.22
+        },
+        {
+          "t": 0.94,
+          "value": 0.07
+        },
+        {
+          "t": 1,
+          "value": 0
+        }
+      ]
+    }
+  ],
+  "effects": [
+    {
+      "kind": "glow",
+      "x": 474,
+      "y": 87,
+      "radius": 112,
+      "color": "FF982FF5",
+      "behind": false,
+      "start": 0.28,
+      "peak": 0.435,
+      "end": 0.67,
+      "followPatch": "hammer-head"
+    },
+    {
+      "kind": "glow",
+      "x": 461,
+      "y": 102,
+      "radius": 161,
+      "color": "FF6A26E0",
+      "behind": true,
+      "start": 0.28,
+      "peak": 0.46,
+      "end": 0.71,
+      "followPatch": "hammer-head"
+    },
+    {
+      "kind": "glow",
+      "x": 480,
+      "y": 95,
+      "radius": 51,
+      "color": "FFD571FF",
+      "behind": false,
+      "start": 0.34,
+      "peak": 0.415,
+      "end": 0.557,
+      "followPatch": "hammer-head"
+    },
+    {
+      "kind": "sparks",
+      "x": 442,
+      "y": 96,
+      "radius": 91,
+      "color": "FFBE61FF",
+      "behind": false,
+      "start": 0.324,
+      "peak": 0.487,
+      "end": 0.725,
+      "followPatch": "hammer-head",
+      "dx": -166,
+      "dy": -31
+    },
+    {
+      "kind": "sparks",
+      "x": 456,
+      "y": 107,
+      "radius": 102,
+      "color": "FFDB93FF",
+      "behind": false,
+      "start": 0.408,
+      "peak": 0.577,
+      "end": 0.835,
+      "followPatch": "hammer-head",
+      "dx": -139,
+      "dy": 67
+    },
+    {
+      "kind": "drift",
+      "x": 446,
+      "y": 121,
+      "radius": 125,
+      "color": "FFA052D9",
+      "behind": false,
+      "start": 0.43,
+      "peak": 0.64,
+      "end": 0.92,
+      "followPatch": "hammer-head",
+      "dx": -138,
+      "dy": -45
+    },
+    {
+      "kind": "sparks",
+      "x": 917,
+      "y": 769,
+      "radius": 69,
+      "color": "FF9F59E9",
+      "behind": false,
+      "start": 0.515,
+      "peak": 0.65,
+      "end": 0.866,
+      "followPatch": "wing-feathers",
+      "dx": -53,
+      "dy": -77
+    }
+  ]
+}

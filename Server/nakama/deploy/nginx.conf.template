@@ -9,23 +9,44 @@ upstream escape_nakama_api {
     zone escape_nakama_api 64k;
     server nakama:7350 resolve;
 }
-upstream escape_nakama_console {
-    zone escape_nakama_console 64k;
-    server nakama:7351 resolve;
+upstream escape_admin_bridge {
+    zone escape_admin_bridge 64k;
+    server admin-bridge:8090 resolve;
 }
 
 map $http_upgrade $escape_connection_upgrade {
     default upgrade;
     '' close;
 }
+map $arg_token $escape_ws_token {
+    ~^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$ $arg_token;
+    default '';
+}
+map $arg_format $escape_ws_format {
+    protobuf protobuf;
+    default json;
+}
+map $arg_status $escape_ws_status {
+    true true;
+    default false;
+}
+map $arg_lang $escape_ws_lang {
+    "~^[A-Za-z][A-Za-z0-9_-]{0,31}$" $arg_lang;
+    default en;
+}
 map $uri $escape_auth_ip {
     default '';
     ~^/v2/account/authenticate/ $binary_remote_addr;
-    ~^/v2/session/refresh/?$ $binary_remote_addr;
+    ~^/v2/account/session/refresh/?$ $binary_remote_addr;
 }
 map $uri $escape_console_auth_ip {
     default '';
-    ~^/v2/console/authenticate(?:/|$) $binary_remote_addr;
+    ~^/escape-admin/api/login$ $binary_remote_addr;
+}
+# Port 8082 is mapped only to host loopback for release health checks.
+map $server_port $escape_maintenance_marker {
+    8080 /escape-maintenance/enabled;
+    default '';
 }
 
 # Empty map keys are not counted. Each auth route shares its IP budget, so
@@ -65,13 +86,81 @@ client_max_body_size 256k;
 
 server {
     listen 8080;
+    listen 8082;
     limit_req zone=escape_api burst=80 nodelay;
     limit_req zone=escape_auth burst=12 nodelay;
     limit_conn escape_connections 40;
     error_page 429 = @escape_rate_limited;
+    error_page 418 = @escape_maintenance;
 
+    location = /escape-status {
+        root /escape-maintenance;
+        default_type application/json;
+        add_header Cache-Control no-store always;
+        add_header X-Escape-Server-Time $msec always;
+        error_page 419 = @escape_status_active;
+        if (-f /escape-maintenance/enabled) { return 419; }
+        try_files /public-scheduled.json @escape_status_off;
+    }
+    location @escape_status_active {
+        root /escape-maintenance;
+        default_type application/json;
+        add_header Cache-Control no-store always;
+        add_header X-Escape-Server-Time $msec always;
+        try_files /public-active.json @escape_status_manual;
+    }
+    location @escape_status_off {
+        default_type application/json;
+        add_header Cache-Control no-store always;
+        add_header X-Escape-Server-Time $msec always;
+        return 200 '{"schema":1,"maintenance":false,"state":"off","starts_at_unix_ms":0,"ends_at_unix_ms":0}';
+    }
+    location @escape_status_manual {
+        default_type application/json;
+        add_header Cache-Control no-store always;
+        add_header X-Escape-Server-Time $msec always;
+        return 200 '{"schema":1,"maintenance":true,"state":"active","starts_at_unix_ms":0,"ends_at_unix_ms":0}';
+    }
+    location = /escape-telegram/update {
+        proxy_pass http://escape_admin_bridge;
+    }
+    # This RPC is reserved for the internal bridge, even with an HTTP request.
+    location ~* ^/v2/rpc/duel_escape_admin(?:/|$) {
+        return 404;
+    }
+    location ~* ^/escape-admin(?:/|$) {
+        return 404;
+    }
+    location = /ws {
+        if (-f $escape_maintenance_marker) { return 418; }
+        # The auth subrequest and Nakama upgrade must see the same bearer even
+        # when an incoming query contains duplicate or encoded argument names.
+        set $escape_ws_bearer $escape_ws_token;
+        if ($escape_ws_bearer = '') { return 401; }
+        auth_request /_escape_ws_authorize;
+        proxy_pass http://escape_nakama_api/ws?token=$escape_ws_bearer&format=$escape_ws_format&status=$escape_ws_status&lang=$escape_ws_lang;
+    }
+    location = /_escape_ws_authorize {
+        internal;
+        access_log off;
+        proxy_method GET;
+        proxy_pass_request_body off;
+        proxy_pass_request_headers off;
+        proxy_set_header Content-Length '';
+        proxy_set_header Authorization "Bearer $escape_ws_bearer";
+        proxy_read_timeout 5s;
+        proxy_pass http://escape_nakama_api/v2/rpc/duel_session_epoch_get;
+    }
     location / {
+        if (-f $escape_maintenance_marker) { return 418; }
+        if ($http_upgrade != '') { return 404; }
         proxy_pass http://escape_nakama_api;
+    }
+    location @escape_maintenance {
+        default_type application/json;
+        add_header Cache-Control no-store always;
+        add_header Retry-After 30 always;
+        return 503 '{"code":14,"message":"server_maintenance"}';
     }
     location @escape_rate_limited {
         default_type application/json;
@@ -82,31 +171,41 @@ server {
 
 server {
     listen 8081;
+    absolute_redirect off;
     limit_req zone=escape_console burst=40 nodelay;
     limit_req zone=escape_console_auth burst=5 nodelay;
     limit_conn escape_connections 20;
     error_page 429 = @escape_console_rate_limited;
 
-    # Static editor uses the existing authenticated Console API; no admin RPC,
-    # embedded credentials or anonymous Storage mutation endpoint is added.
-    location = /escape-admin/aura {
-        return 308 /escape-admin/aura/;
+    location = / {
+        return 308 /escape-admin/;
     }
-    location ^~ /escape-admin/aura/ {
+    location = /escape-admin {
+        return 308 /escape-admin/;
+    }
+    location ~ ^/escape-admin/(aura|log|players|settings)$ {
+        return 308 /escape-admin/$1/;
+    }
+    location ~ ^/escape-admin/(?:aura/|log/|players/|settings/)?$ {
+        include /etc/nginx/escape-admin-headers.conf;
+        proxy_pass http://escape_admin_bridge;
+    }
+    location ^~ /escape-admin/api/ {
+        include /etc/nginx/escape-admin-headers.conf;
+        proxy_pass http://escape_admin_bridge;
+    }
+    location ~ ^/escape-admin/(?:aura/)?[a-z0-9][a-z0-9-]*\.(?:css|js)$ {
         root /usr/share/nginx/html;
-        index index.html;
-        try_files $uri $uri/ =404;
+        try_files $uri =404;
         autoindex off;
-        add_header Cache-Control "private, no-store, max-age=0" always;
-        add_header Pragma "no-cache" always;
-        add_header X-Content-Type-Options nosniff always;
-        add_header X-Frame-Options DENY always;
-        add_header Referrer-Policy no-referrer always;
-        add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' blob:; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'" always;
+        include /etc/nginx/escape-admin-headers.conf;
+    }
+    location /escape-admin/ {
+        return 404;
     }
 
     location / {
-        proxy_pass http://escape_nakama_console;
+        return 404;
     }
     location @escape_console_rate_limited {
         default_type application/json;

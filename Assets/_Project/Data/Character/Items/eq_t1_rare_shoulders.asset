@@ -30,7 +30,7 @@ MonoBehaviour:
   craftIngotN: 380
   craftTesseractN: 0
   craftItemId: eq_t1_normal_shoulders
-  craftMinutes: 120
+  craftMinutes: 270
   salePrice: 100
   icon: {fileID: 21300000, guid: 18bda4d3b5c8ce24abcc1194a886613e, type: 3}
   equippable: 1

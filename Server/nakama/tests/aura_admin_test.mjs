@@ -37,6 +37,79 @@ await test("payload sets both exact times and duration without mutating snapshot
 await test("old seconds survive text-only edits",()=>{const snapshot=M.validateRow(row({...value,started_at_unix:at+17,ends_at_unix:at+7217}));const form=M.formOf(snapshot);form.title="Новый текст";const p=M.payloadOf(form,snapshot);assert.equal(p.started_at_unix,at+17);assert.equal(p.ends_at_unix,at+7217);});
 await test("aliases migrate consistently while unrelated fields remain",()=>{const snapshot=M.validateRow(row({active:true,title:"x",enabled:false,anchor_unix:at,ends_at:at+3600,stats_bonus_pct:20,currency_bonus_pct:50,custom_flag:"keep"}));const form=M.formOf(snapshot);form.active=true;const p=M.payloadOf(form,snapshot);assert.equal(p.all_stats_pct,20);assert.equal(p.gold_bonus_pct,50);assert.equal(p.custom_flag,"keep");assert.equal(p.enabled,undefined);assert.equal(p.ends_at,undefined);});
 await test("zero/fractional/oversized duration and invalid effects rejected",()=>{for(const extra of [{hours:0,minutes:0},{hours:1.5},{minutes:60},{hours:9000},{damage_pct:NaN},{crit_pct:101},{mine_respawn_wait_pct:96}])assert.throws(()=>M.payloadOf({...M.formOf(M.validateRow(row())),...extra},M.validateRow(row())));});
+await test("six preset slots repeat at noon and midnight with exact boundaries",()=>{
+ const draft=M.defaultSchedule();
+ const payload=M.schedulePayload(draft,null);
+ assert.equal(payload.active,false);
+ assert.equal(payload.schedule.length,6);
+ const [,rift,race,,,pulse]=payload.schedule;
+ assert.equal(rift.title,"Трещина в ядре");
+ assert.equal(rift.pvp_affix_mode,"random");
+ assert.equal(rift.pvp_classic_affix,undefined);
+ assert.equal(race.race_bomb_turn_bonus,1);
+ assert.equal(pulse.hp_pct,-25);
+ assert.equal(pulse.mine_respawn_wait_pct,75);
+ assert.equal(pulse.mine_attack_discount_pct,30);
+ for(const hour of [0,12]){
+  for(const [index,slot] of draft.schedule.entries()){
+   const start=M.parseMoscow("2026-10-27T"+String(hour+index*2).padStart(2,"0")+":00");
+   const actual=M.currentAndNext(payload,null,start);
+   assert.equal(actual.current.slot.id,slot.id);
+   assert.equal(actual.current.end,start+7200);
+   assert.equal(actual.next.start,start+7200);
+   assert.equal(actual.next.slot.id,draft.schedule[(index+1)%6].id);
+  }
+ }
+ assert.deepEqual(M.slotWindows(draft.schedule[3],720),["18:00–20:00","06:00–08:00"]);
+});
+await test("wrapped and colliding windows are rejected only for enabled slots",()=>{
+ const [first,second]=M.defaultSchedule().schedule;
+ const draft={schedule_enabled:true,schedule_cycle_minutes:1440,schedule:[
+  {...first,start_minute:1410,duration_minutes:90},
+  {...second,start_minute:30,duration_minutes:120},
+ ]};
+ assert.throws(()=>M.schedulePayload(draft,null),e=>e.code==="overlapping_slots" && e.slotId===second.id);
+ draft.schedule[1].enabled=false;
+ const payload=M.schedulePayload(draft,null);
+ const start=M.parseMoscow("2026-10-28T00:59");
+ assert.equal(M.currentAndNext(payload,null,start).current.slot.id,first.id);
+ assert.equal(M.currentAndNext(payload,null,start+60).current,null);
+ draft.schedule[1].enabled=true;
+ draft.schedule[1].start_minute=60;
+ assert.equal(M.schedulePayload(draft,null).schedule.length,2);
+ draft.schedule[1].start_minute=690;
+ draft.schedule_cycle_minutes=720;
+ assert.throws(()=>M.schedulePayload(draft,null),e=>e.code==="overlapping_slots");
+});
+await test("manual aura overrides schedule only inside its own window",()=>{
+ const draft=M.defaultSchedule();
+ const start=M.parseMoscow("2026-10-27T18:00");
+ const snapshot={value:{...value,started_at_unix:start+60,ends_at_unix:start+120,unknown_config:"keep"}};
+ const payload=M.schedulePayload(draft,snapshot);
+ assert.equal(payload.unknown_config,"keep");
+ assert.equal(M.currentAndNext(payload,null,start).current.slot.id,"gold-vein");
+ assert.equal(M.currentAndNext(payload,null,start+60).current.manual,true);
+ assert.equal(M.currentAndNext(payload,null,start+120).current.slot.id,"gold-vein");
+ const manual=M.payloadOf(M.formOf({value:payload}),{value:payload});
+ assert.deepEqual(manual.schedule,payload.schedule);
+ const paused=M.schedulePayload({...draft,schedule_enabled:false},null);
+ assert.equal(M.currentAndNext(paused,null,start).current,null);
+ assert.equal(M.currentAndNext(paused,null,start).next,null);
+});
+await test("new effect ranges, allowed affixes and removal use the scheduled payload",()=>{
+ const draft=M.defaultSchedule();
+ const [slot]=draft.schedule;
+ for(const invalid of [{pvp_classic_affix:"other"},{pvp_affix_mode:"frozen"},{tournament_bet_win_bonus_pct:21},
+     {gold_bonus_pct:-1},{race_goal_reduction_pct:12.5},{race_bomb_turn_bonus:"1"},{race_bomb_turn_bonus:2},
+     {mine_respawn_wait_pct:76},{mine_attack_discount_pct:51}]){
+  const bad={...draft,schedule:[{...slot,...invalid}]};
+  assert.throws(()=>M.schedulePayload(bad,null),e=>e.code==="invalid_slot_effect");
+ }
+ const conflicting={...draft,schedule:[{...slot,pvp_classic_affix:"frozen",pvp_affix_mode:"random"}]};
+ assert.throws(()=>M.schedulePayload(conflicting,null),e=>e.code==="conflicting_slot_effects");
+ delete slot.damage_pct;
+ assert.equal(Object.hasOwn(M.schedulePayload(draft,null).schedule[0],"damage_pct"),false);
+});
 await test("foreign owner, conflicting aliases, unsafe permissions and wrong key refused",()=>{for(const extra of [{user_id:"foreign"},{userId:"foreign"},{permission_write:1},{key:"other"},{version:"*"},{value:"[]"}])assert.throws(()=>M.validateRow({...row(),...extra}));});
 await test("origin cannot redirect token to arbitrary host",()=>{for(const origin of ["https://example.com","http://console.prokrust-play.ru","https://console.prokrust-play.ru/path","https://console.prokrust-play.ru.evil.test"])assert.throws(()=>new M.AuraConsole(origin));});
 await test("unauthenticated read or write sends no request",async()=>{const f=fixture();await rejects(f.api.load(),"unauthorized");await rejects(f.api.save(value),"reload_required");assert.equal(f.requests.length,0);});

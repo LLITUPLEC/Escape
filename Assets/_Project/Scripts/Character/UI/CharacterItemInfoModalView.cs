@@ -21,6 +21,7 @@ namespace Project.Character.UI
         [SerializeField] private Button learnRecipeButton;
         [SerializeField] private TMP_Text learnRecipeLabel;
         [SerializeField] private Button salvageButton;
+        private Button _promoteTierButton;
 
         [Header("Animation")]
         [SerializeField, Min(0.01f)] private float showDuration = 0.18f;
@@ -40,8 +41,9 @@ namespace Project.Character.UI
             HideImmediate();
         }
 
-        public void Bind(Action onClose, Action onEquipToggle, Action onSalvage, Action onLearnRecipe = null)
+        public void Bind(Action onClose, Action onEquipToggle, Action onLearnRecipe = null, Action onPromoteTier = null)
         {
+            EnsureDefaults();
             if (closeButton != null)
             {
                 closeButton.onClick.RemoveAllListeners();
@@ -59,11 +61,11 @@ namespace Project.Character.UI
                 learnRecipeButton.onClick.RemoveAllListeners();
                 if (onLearnRecipe != null) learnRecipeButton.onClick.AddListener(() => onLearnRecipe());
             }
-
-            if (salvageButton != null)
+            if (onPromoteTier != null)
             {
-                salvageButton.onClick.RemoveAllListeners();
-                if (onSalvage != null) salvageButton.onClick.AddListener(() => onSalvage());
+                EnsurePromotionButton();
+                _promoteTierButton.onClick.RemoveAllListeners();
+                _promoteTierButton.onClick.AddListener(() => onPromoteTier());
             }
         }
 
@@ -71,6 +73,12 @@ namespace Project.Character.UI
         {
             EnsureDefaults();
             gameObject.SetActive(true);
+            if (!Application.isPlaying)
+            {
+                panelCanvasGroup.alpha = 1f;
+                PanelRect.localScale = Vector3.one;
+                return;
+            }
             if (_showRoutine != null) StopCoroutine(_showRoutine);
             if (_hideRoutine != null) StopCoroutine(_hideRoutine);
             _showRoutine = StartCoroutine(ShowRoutine());
@@ -136,6 +144,24 @@ namespace Project.Character.UI
         {
             EnsureDefaults();
             if (_expeditionDialog != null) _expeditionDialog.SetStatsCaption(value);
+        }
+
+        public void SetPromotionButton(bool visible)
+        {
+            if (_promoteTierButton != null) _promoteTierButton.gameObject.SetActive(visible);
+            if (slotText == null || _expeditionDialog == null) return;
+            ExpeditionUi.SetRect(slotText.rectTransform, .06f, .83f, visible ? .81f : .94f, .895f);
+        }
+
+        private void EnsurePromotionButton()
+        {
+            if (_promoteTierButton != null) return;
+            var hit = ExpeditionUi.Fill(PanelRect, "PromoteTierButton", .827f, .818f, .951f, .9f, Color.clear);
+            hit.raycastTarget = true;
+            hit.canvasRenderer.cullTransparentMesh = false;
+            _promoteTierButton = hit.gameObject.AddComponent<Button>();
+            _promoteTierButton.targetGraphic = CharacterTierPromotionArrow.Build(hit.transform);
+            hit.gameObject.SetActive(false);
         }
 
         public void SetEquipButton(bool visible, bool interactable, string text)
@@ -246,6 +272,13 @@ namespace Project.Character.UI
 
             _expeditionDialog = ExpeditionItemDialogs.ApplyInfo(PanelRect, titleText, slotText, descText, statsText,
                 closeButton, equipToggleButton, learnRecipeButton, salvageButton);
+            if (salvageButton != null)
+            {
+                salvageButton.interactable = false;
+                salvageButton.gameObject.SetActive(true);
+                var label = salvageButton.GetComponentInChildren<TMP_Text>(true);
+                if (label != null) label.color = ExpeditionTheme.Muted;
+            }
         }
 
         /// <summary>

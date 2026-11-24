@@ -14,7 +14,8 @@ local dispatcher = {
 local env = setmetatable({
   CFG = { TICK_RATE=6, RECONNECT_GRACE_SECONDS=300, OP_PEER_DISCONNECT=18,
     OP_BOARD_SYNC=10, OP_PLAYER_LEFT=12, OP_ACTION_REQUEST=13, OP_SNAPSHOT_REQUEST=16, OP_SELECTION_SYNC=15 },
-  Runtime = { Rounds=require("modules.duel_match3_rounds"), Presence=Presence, RateLimit={filter_match_messages=function(_, messages) return messages end} },
+  Runtime = { Rounds=require("modules.duel_match3_rounds"), Presence=Presence, RateLimit={filter_match_messages=function(_, messages) return messages end},
+    TestAccounts={allowed_users=function()return{}end, remember_unlisted=function()end} },
   nk = {json_encode=function(value) return value end, time=function() return 0 end, logger_error=function() end},
   count_present_players = function(state) local n=0; for _ in pairs(state.presences) do n=n+1 end; return n end,
   make_sync_msg = function(state) return {board=state.board, activeUserId=state.active_user_id} end,
@@ -28,6 +29,7 @@ local env = setmetatable({
   on_pve_owner_socket_gone = function() end,
   parse_action = function() error("obsolete socket reached action parser") end,
 }, {__index=_G})
+dofile("Server/nakama/tests/core_combat_rules_fixture.lua")(env)
 -- The focused session fixture keeps finalization at its existing boundary;
 -- the integrated lifecycle suite below exercises the actual shared finalizer.
 env.Runtime.forfeit_match=function(d,s,uid,reason)
@@ -41,6 +43,8 @@ local helpers_start = assert(source:find("Runtime.finish_arena_result = function
 local helpers_end = assert(source:find("-- Board dimensions:", helpers_start, true))
 local helpers = assert(loadstring(source:sub(helpers_start, helpers_end-1)))
 setfenv(helpers, env); helpers()
+local board_sync = assert(loadstring(assert(source:match("(function Runtime%.send_board_sync.-)local function broadcast_sync"))))
+setfenv(board_sync, env)()
 local join_start = assert(source:find("local function match_join_attempt", 1, true))
 local join_end = assert(source:find("local function augment_arena_game_over_payload", join_start, true))
 local join_chunk = assert(loadstring(source:sub(join_start, join_end-1) .. "\nreturn match_join_attempt, match_join"))
@@ -142,7 +146,7 @@ check(loop({}, dispatcher, 26, s, {}) == nil and commits == 1 and snapshots[#sna
   "recovered Race reward missing or duplicated")
 
 -- Defensive HP-finish path must use the same paid Race settlement/retry gate.
-local finish_start = assert(source:find("local function finish_turn_and_broadcast", 1, true))
+local finish_start = assert(source:find("function Runtime.settle_combat_end", 1, true))
 local finish_end = assert(source:find("local function count_present_players", finish_start, true))
 local finish_chunk = assert(loadstring(source:sub(finish_start, finish_end-1) .. "\nreturn finish_turn_and_broadcast"))
 setfenv(finish_chunk, env)
@@ -166,4 +170,11 @@ env.augment_arena_game_over_payload = function() end
 env.Ach.flush_match_finish = function() error("achievement storage temporarily unavailable") end
 unavailable=false; s=state(); s.ended=true
 check(pcall(forfeit, dispatcher, s, "bob", "test_forfeit"), "achievement error turns logging into an unhandled forfeit error")
+for _, tournament in ipairs({false,true}) do
+  s=state();s.arena_mirror=tournament and {} or nil
+  s.combat_rules={RECONNECT_GRACE_SECONDS=12,ARENA_RECONNECT_GRACE_SECONDS=7}
+  leave({},dispatcher,10,s,{alice})
+  check(s.reconnect_deadlines.alice==10+(tournament and 7 or 12)*6,
+    "captured "..(tournament and "tournament" or "ordinary").." reconnect grace owns the actual disconnect deadline")
+end
 print("reconnect lifecycle: " .. cases .. " real callback/session/deadline cases passed")

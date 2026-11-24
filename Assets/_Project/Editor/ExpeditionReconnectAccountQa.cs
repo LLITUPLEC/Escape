@@ -192,7 +192,7 @@ namespace Project.Editor
                 client.Reply = (_, _) => Rejected(401);
                 var revoked = (Task<global::Nakama.ISession>)renew.Invoke(boot, new object[] { old, false, CancellationToken.None });
                 Settle(revoked, queue);
-                Check(revoked.Result == null, "A definitive refresh rejection permits linked-device recovery", report);
+                Check(revoked.Result == null, "A definitive refresh rejection permits password reauthentication", report);
 
                 client.Reply = (_, _) => Rejected(503);
                 var transient = (Task)renew.Invoke(boot, new object[] { old, false, CancellationToken.None });
@@ -200,21 +200,11 @@ namespace Project.Editor
                     "A transient server failure is preserved for retry instead of being treated as bad credentials", report);
 
                 var resolve = bootstrap.GetMethod("ResolveSessionAsync", I);
-                client.Reply = (method, args) =>
-                {
-                    Check(method == "AuthenticateDeviceAsync" && args[2] is false, "Known email account disables automatic device account creation", report);
-                    return Task.FromResult(global::Nakama.Session.Restore(Token("qa-other-device-owner", now.AddHours(2)), refresh));
-                };
-                var mismatch = (Task)resolve.Invoke(boot, new object[] { CancellationToken.None });
-                Check(SettleAuthFailure(mismatch, queue).GetType().Name == "EmailReauthenticationRequiredException",
-                    "A mismatched linked device cannot switch accounts silently", report);
-
-                client.Reply = (method, args) => method == "AuthenticateDeviceAsync" && args[2] is false
-                    ? Rejected(404) : throw new InvalidOperationException("Expected create-disabled device lookup.");
+                client.Reply = (_, _) => throw new InvalidOperationException("Registered account fell back to device authentication.");
                 var missing = boot.EnsureConnectedAsync(CancellationToken.None);
                 Check(SettleAuthFailure(missing, queue).GetType().Name == "EmailReauthenticationRequiredException" &&
                     Get<bool>(boot, "_emailReauthenticationRequired") && boot.Session == null && boot.Socket == null,
-                    "A missing linked device enters the reauthentication state and stops exposing a stale session", report);
+                    "A registered account with revoked tokens enters password reauthentication without device fallback", report);
 
                 client.Reply = (method, args) =>
                 {
@@ -224,6 +214,28 @@ namespace Project.Editor
                 var signIn = boot.LoginWithEmailAsync("offline@example.invalid", "offline-pass", create: false, CancellationToken.None);
                 Check(SettleAuthFailure(signIn, queue) is global::Nakama.ApiResponseException badPassword && badPassword.StatusCode == 401 &&
                     Get<bool>(boot, "_emailReauthenticationRequired"), "Manual sign-in reaches authentication without an old session and permits retry after a wrong password", report);
+
+                Set(record, "useEmail", false); Set(record, "knownEmail", ""); Set(record, "userId", "");
+                client.Reply = (method, args) =>
+                {
+                    Check(method == "AuthenticateDeviceAsync" && args[0] is "gen-offline-delay-test" && args[2] is false,
+                        "Stock guest signs in with its saved device and never requests account creation", report);
+                    return Rejected(404);
+                };
+                var absentGuest = (Task)resolve.Invoke(boot, new object[] { CancellationToken.None });
+                Check(SettleAuthFailure(absentGuest, queue).GetType().Name == "EmailReauthenticationRequiredException",
+                    "A missing existing guest enters sign-in without silently creating a replacement profile", report);
+
+                Set(record, "deviceRegistrationPending", true);
+                client.Reply = (method, args) =>
+                {
+                    Check(method == "AuthenticateDeviceAsync" && args[0] is "gen-offline-delay-test" && args[2] is true,
+                        "A fresh guest interrupted before registration retries the same credential with creation allowed", report);
+                    return Rejected(503);
+                };
+                var fresh = (Task)resolve.Invoke(boot, new object[] { CancellationToken.None });
+                Check(SettleAuthFailure(fresh, queue) is global::Nakama.ApiResponseException connection && connection.StatusCode == 503,
+                    "A temporary outage does not consume the fresh guest registration attempt", report);
             }
             finally
             {

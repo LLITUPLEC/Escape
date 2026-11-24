@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>Журнал игры · Escape</title>
+    <link rel="stylesheet" href="../aura/aura.css">
+    <link rel="stylesheet" href="../admin.css">
+    <script type="module" src="../admin-page.js"></script>
+</head>
+<body data-admin-section="log">
+<div class="admin-shell">
+    <aside id="admin-sidebar" class="admin-sidebar"></aside>
+    <main class="admin-main">
+        <header class="admin-heading">
+            <h1>Журнал игры</h1>
+            <p class="subtitle">Даты и время по Москве (UTC+3)</p>
+        </header>
+        <div id="admin-auth"></div>
+        <section id="admin-content" hidden>
+            <form id="log-filters" class="filter-bar">
+                <label>Дата<input id="log-date" type="date" required></label>
+                <button type="submit">Обновить</button>
+            </form>
+            <dl class="stat-grid" aria-label="Статистика игры">
+                <div class="stat-card">
+                    <dt>Регистрации по e-mail за день</dt>
+                    <dd id="new-accounts-day">—</dd>
+                </div>
+                <div class="stat-card">
+                    <dt>Аккаунты с e-mail</dt>
+                    <dd id="new-accounts-total">—</dd>
+                </div>
+                <div class="stat-card stat-card-accent">
+                    <dt>Заходы в игру за день</dt>
+                    <dd id="game-entries-day">—</dd>
+                </div>
+            </dl>
+            <section class="list-card" aria-labelledby="entries-title">
+                <div class="list-heading">
+                    <h2 id="entries-title">Входы авторизованных игроков</h2>
+                    <p id="results-count" class="muted small"></p>
+                </div>
+                <p id="list-status" class="list-status" role="status"></p>
+                <div id="results" hidden>
+                    <table aria-labelledby="entries-title">
+                        <thead><tr><th scope="col">Дата и время</th><th scope="col">Никнейм</th><th scope="col">Email</th></tr></thead>
+                        <tbody id="rows"></tbody>
+                    </table>
+                </div>
+                <div id="pagination" class="pagination" aria-label="Страницы входов" hidden>
+                    <button id="prev" type="button">← Предыдущая</button>
+                    <span id="page-indicator" class="muted small" aria-live="polite"></span>
+                    <button id="next" type="button">Следующая →</button>
+                </div>
+            </section>
+        </section>
+    </main>
+</div>
+</body>
+</html>

@@ -287,7 +287,7 @@ return function(deps)
   -- mode. Local SoloBot and client RPC payloads never reach this path.
   local function build_match_finish_effects(state, winner, is_draw)
     local plans = {}
-    if not state or not state.started or not state.ended or is_draw or tostring(winner or "") == "" then return plans end
+    if not state or state.friendly_match or not state.started or not state.ended or is_draw or tostring(winner or "") == "" then return plans end
     local players = state.players_sorted
     if type(players) ~= "table" or #players ~= 2 or players[1] == players[2]
         or (winner ~= players[1] and winner ~= players[2]) or tostring(state.stats_result_id or "") == "" then return plans end
@@ -310,6 +310,7 @@ return function(deps)
   end
 
   local function record_match_finish(state, winner, is_draw)
+    if state and state.friendly_match then return true end
     if state == nil or state.started ~= true or state.ended ~= true then return false end
     -- Preserve existing behavior: draws do not increment wins/losses/played.
     if is_draw == true or winner == nil or winner == "" then return false end

@@ -7,7 +7,7 @@ using UnityEngine.SceneManagement;
 
 namespace Project.Match3
 {
-    /// <summary>Cold start restores only a server-confirmed durable match; no local match ID can create or pay an entry.</summary>
+    /// <summary>Cold start restores a server-confirmed battle or unviewed tournament outcome.</summary>
     public sealed class Match3RecoveryCoordinator : MonoBehaviour
     {
         private CancellationTokenSource _lifetime;
@@ -36,9 +36,8 @@ namespace Project.Match3
                 if (!owner.IsCurrent || SceneManager.GetActiveScene().name != "MainMenu") return;
                 if (reply == null || !reply.ok || reply.pending_admission) { _nextAttempt = Time.unscaledTime + 3; return; }
                 _checkedOwner = owner.OwnerScope; _checkedGeneration = owner.Generation;
-                if (!Match3RecoveryService.CanRestore(reply, owner.OwnerScope, owner.Generation)) return;
                 if (Match3LaunchContext.ArmRecoveredMatch(reply, owner.OwnerScope, owner.Generation))
-                    SceneManager.LoadScene("DuelMatch3");
+                    Project.UI.ExpeditionSceneTransition.Load("DuelMatch3");
             }
             catch (OperationCanceledException) { }
             catch (Exception e) { _nextAttempt = Time.unscaledTime + 4; Debug.LogWarning("[Match3] Active match recovery: " + e.Message); }

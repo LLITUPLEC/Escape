@@ -21,22 +21,29 @@ pass the installed component directories explicitly if the defaults differ.
 `validate-apk.ps1 -ExpectedVersion 0.3.18 -MinimumVersionCode 20` uses that status
 by default. Pass `-ReportDirectory` explicitly when archiving final validation.
 
-If Unity did not emit its optional symbols ZIP, retain the exact compiled
+Retain the exact compiled
 `Library/Bee/artifacts/Android/il2cppOutput/build/<abi>/libil2cpp.{so,sym.so,dbg.so}`
-and package them without rebuilding:
+until symbol packaging finishes. For an isolated release, wait for Unity to
+exit, copy the APK into the main project's `Builds/<version>/`, run the APK
+validation, then point the packager at the clone. For example:
 
 ```powershell
-python Tools/Release/package_android_symbols.py --apk-validation Design/Release-0.3.18/validation/apk-validation.json
+python Tools/Release/package_android_symbols.py `
+  --apk-validation Design/Release-0.3.18/validation/apk-validation.json `
+  --il2cpp-build-root .cache/release-work/0.3.18/editor/Library/Bee/artifacts/Android/il2cppOutput/build
 ```
 
 The standard-library tool proves GNU Build-ID, ELF class and machine agreement
 with each signed APK native library, requires IL2CPP public symbols and full
 DWARF, and adds matching Unity/main symbols when available. It writes the same
 APK stem's `.symbols.zip` under `Builds/`, embeds a per-file SHA256/Build-ID
-manifest, verifies every archived byte and ZIP CRC, and writes the sanitized
-`symbols-validation.json` beside the APK validation. It does not change the APK,
-Unity settings, source assets, build backup or Burst debug inputs. Use
-`--il2cpp-build-root`/`--engine-symbols-root` to select preserved exact sources.
+manifest, verifies every archived byte and ZIP CRC, and writes
+`symbols-validation.json` beside the APK validation. It then removes
+`Library` from `.cache/release-work/<version>/editor` when the clone's successful
+build status identifies the same APK. The native Unity build report is saved
+in the clone's `Logs`, and the APK, symbols and QA reports remain available.
+Use `--keep-unity-cache` to keep the build cache for troubleshooting. For a build
+in the main project, omit `--il2cpp-build-root` and its `Library` is retained.
 Parser regression checks: `python -m unittest discover -s Tools/Release -p test_package_android_symbols.py`.
 
 ## Client source proof
@@ -92,11 +99,13 @@ canonical item data and consumable migration inputs. It does not upload or run
 anything remotely. All archive members are pinned by SHA256.
 
 For an explicitly authorized isolated server run, upload its two files under
-`/opt/escape/<stage>/`, then run `validate_backend_remote.py <stage> all recovery`
+`/opt/escape/<stage>/`, then run `validate_backend_remote.py <stage> escape-admin all recovery`
 from `/opt/escape`. The stage basename comes from the context manifest; no old
 release stage or runtime hash is embedded in the tool. The validator uses the
 existing Docker isolation harness and verifies production runtime bytes remain
-unchanged. Actual deployment uses `Server/nakama/deploy/deploy_runtime.py` with
+unchanged. The admin probe checks typed settings, CAS/read-only rejection, bot
+availability, captured combat rules and account deletion through the real RPCs.
+Actual deployment uses `Server/nakama/deploy/deploy_runtime.py` with
 its explicit tested-manifest and production-baseline arguments.
 
 Historical completion reports describe their own release only. Always verify the

@@ -1,0 +1,4 @@
+/opt/escape/page-staging/escape101005-3d952e3119c04640b764930414fd72c3.tar.gz: OK
+/opt/escape/page-staging/escape101005-3d952e3119c04640b764930414fd72c3-publisher.py: OK
+/opt/escape/page-staging/escape101005-3d952e3119c04640b764930414fd72c3-plan.json: OK
+/opt/escape/page-staging/escape101005-3d952e3119c04640b764930414fd72c3-installer.py: OK

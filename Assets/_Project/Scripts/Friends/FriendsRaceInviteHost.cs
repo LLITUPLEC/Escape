@@ -37,6 +37,7 @@ namespace Project.Friends
         private string _pendingKind = "race";
         private long _inviteExpiresAtUnix;
         private bool _busy;
+        private CancellationTokenSource _acceptLifetime;
         private Coroutine _inviteTickRoutine;
         private string _launchingMatchId;
 
@@ -66,6 +67,7 @@ namespace Project.Friends
 
         private void OnDestroy()
         {
+            _acceptLifetime?.Cancel();
             SceneManager.activeSceneChanged -= OnSceneChanged;
             if (_instance == this) _instance = null;
         }
@@ -187,6 +189,7 @@ namespace Project.Friends
 
         private void ShowIncomingInvite(RaceInviteNotif msg)
         {
+            if (_pendingInviteId != msg.invite_id) _acceptLifetime?.Cancel();
             RefreshInviteCardBounds();
             _pendingInviteId = msg.invite_id;
             _pendingKind = msg.kind == "duel" ? "duel" : "race";
@@ -197,7 +200,8 @@ namespace Project.Friends
 
             if (_inviteTitle != null) _inviteTitle.text = InviteTitle(_pendingKind);
             if (_inviteBody != null)
-                _inviteBody.text = $"«{_pendingFromUsername}» предлагает {(_pendingKind == "duel" ? "дуэль" : "Спуск")}";
+                _inviteBody.text = $"«{_pendingFromUsername}» предлагает {(_pendingKind == "duel" ? "дуэль" : "Спуск")}" +
+                    (msg.friendly_match ? "\nБез взноса и наград." : string.Empty);
             if (_acceptBtn != null) _acceptBtn.gameObject.SetActive(true);
             if (_declineBtn != null) _declineBtn.gameObject.SetActive(true);
             if (_invitePanel != null) _invitePanel.SetActive(true);
@@ -226,6 +230,7 @@ namespace Project.Friends
 
         private void HideInviteUi()
         {
+            _acceptLifetime?.Cancel();
             if (_invitePanel != null) _invitePanel.SetActive(false);
             _pendingInviteId = null;
             if (_inviteTickRoutine != null)
@@ -264,10 +269,13 @@ namespace Project.Friends
             if (!ServerConnectionGuard.CanPlay) { ServerConnectionGuard.ShowUnavailable(); return; }
             _busy = true;
             SetInviteButtonsInteractable(false);
+            var inviteId = _pendingInviteId;
+            using var lifetime = new CancellationTokenSource();
+            _acceptLifetime = lifetime;
             try
             {
-                await ServerConnectionGuard.RequireAsync(CancellationToken.None);
-                var result = await FriendsService.RespondRaceInviteAsync(_pendingInviteId, accept: true, CancellationToken.None);
+                await ServerConnectionGuard.RequireAsync(lifetime.Token);
+                var result = await FriendsService.RespondRaceInviteAsync(inviteId, accept: true, lifetime.Token);
                 if (!result.Ok)
                 {
                     if (_inviteBody != null)
@@ -287,6 +295,7 @@ namespace Project.Friends
                         result.Kind ?? _pendingKind);
                 }
             }
+            catch (OperationCanceledException) { SetInviteButtonsInteractable(true); }
             catch (Exception e)
             {
                 Debug.LogWarning("[FriendsRace] accept failed: " + e.Message);
@@ -294,6 +303,7 @@ namespace Project.Friends
             }
             finally
             {
+                _acceptLifetime = null;
                 _busy = false;
             }
         }
@@ -333,7 +343,7 @@ namespace Project.Friends
             Match3LaunchContext.SetPvpProForNextMultiplayerMatch(false);
             Match3LaunchContext.SetPvpRaceForNextMultiplayerMatch(kind != "duel");
             Match3LaunchContext.SetMode(Match3LaunchMode.Multiplayer);
-            SceneManager.LoadScene("DuelMatch3");
+            ExpeditionSceneTransition.Load("DuelMatch3");
         }
 
         private void SetInviteButtonsInteractable(bool on)
@@ -499,6 +509,7 @@ namespace Project.Friends
             public string from_username;
             public long expires_at;
             public string kind;
+            public bool friendly_match;
             public int prep_seconds;
         }
 

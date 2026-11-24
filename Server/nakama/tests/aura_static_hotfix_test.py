@@ -22,14 +22,14 @@ class Tests(unittest.TestCase):
   # load() checks private directory mode directly; this platform-independent
   # fixture mocks only that bit check, while actual deployment checks POSIX bits.
   original_load=H.load
-  def load(bundle):
+  def load(bundle,*args,**kwargs):
    if os.name=='nt':
     # Path.stat itself is left real for stable directory inode verification.
     saved=H.load;H.load=original_load
     try:
-     with patch.object(Path,'stat',autospec=True,side_effect=self.stat_private):return original_load(bundle)
+     with patch.object(Path,'stat',autospec=True,side_effect=self.stat_private):return original_load(bundle,*args,**kwargs)
     finally:H.load=saved
-   return original_load(bundle)
+   return original_load(bundle,*args,**kwargs)
   self.original_stat=Path.stat;self.stack.enter_context(patch.object(H,'load',side_effect=load))
   self.public=self.stack.enter_context(patch.object(H,'verify_public',return_value={'assets':4,'exactSha256':True}))
   previous=Path.cwd();os.chdir(self.bundle);self.addCleanup(os.chdir,previous)
@@ -38,8 +38,9 @@ class Tests(unittest.TestCase):
   if path==self.bundle:
    data=list(st);data[0]=(data[0]&~0o777)|0o700;return os.stat_result(data)
   return st
- def run_main(self,apply=False):
-  with patch.object(sys,'argv',['hotfix']+(['--apply']if apply else[])),contextlib.redirect_stdout(io.StringIO()):H.main()
+ def run_main(self,apply=False,*args):
+  with patch.object(sys,'argv',['hotfix',*args]+(['--apply']if apply else[])),contextlib.redirect_stdout(io.StringIO()) as output:H.main()
+  return json.loads(output.getvalue())
  def test_default_preflight_no_writes(self):
   self.run_main();self.assertFalse((self.root/'backups').exists());self.assertEqual({n:(self.target/n).read_bytes()for n in H.ASSETS},self.old)
  def test_changed_baseline_refuses_before_backup(self):
@@ -94,4 +95,44 @@ class Tests(unittest.TestCase):
  def test_atomic_refuses_css_or_outside_folder(self):
   for p in [self.target/'aura.css',self.root/'outside.js']:
    with self.assertRaises(H.HotfixError):H.atomic(p,b'bad',0o644)
+ def prepare_schedule(self):
+  self.bundle = self.root/'aura-schedule-aaaaaaaaaaaa'
+  baseline = self.root/'baseline.json'
+  baseline.write_text(json.dumps({name:H.digest(data) for name,data in self.old.items()}))
+  with patch.object(H,'__file__',str(REPO/'Server/nakama/deploy'/H.SCRIPT)):
+   plan = self.run_main(False,'--prepare-schedule',str(self.bundle),'--baseline-json',str(baseline))
+  os.chdir(self.bundle)
+  self.stack.enter_context(patch.object(H,'__file__',str(self.bundle/H.SCRIPT)))
+  return ('--schedule','--expected-manifest-sha256',plan['manifestSha256'])
+ def test_schedule_prepare_preflight_and_apply_all_four(self):
+  args = self.prepare_schedule()
+  before = self.target.stat().st_ino
+  preflight = self.run_main(False,*args)
+  self.assertEqual(preflight['mode'],'preflight')
+  self.assertEqual(set(preflight['changedAssets']),H.ASSETS)
+  self.assertFalse((self.root/'backups').exists())
+  result = self.run_main(True,*args)
+  self.assertEqual(result['mode'],'applied')
+  self.assertEqual(self.target.stat().st_ino,before)
+  for name,data in self.old.items():
+   self.assertEqual((Path(result['backup'])/name).read_bytes(),data)
+   self.assertEqual((self.target/name).read_bytes(),(REPO/'Server/nakama/admin/aura'/name).read_bytes())
+  self.assertEqual(self.run_main(True,*args)['mode'],'already_applied')
+ def test_schedule_bad_manifest_pin_and_css_drift_stop_before_backup(self):
+  args = self.prepare_schedule()
+  with self.assertRaisesRegex(H.HotfixError,'manifest SHA-256'):
+   self.run_main(True,*args[:2],'0'*64)
+  (self.target/'aura.css').write_text('operator css')
+  with self.assertRaisesRegex(H.HotfixError,'baseline changed'):
+   self.run_main(True,*args)
+  self.assertEqual((self.target/'aura.css').read_text(),'operator css')
+  self.assertFalse((self.root/'backups').exists())
+ def test_schedule_failed_public_verification_restores_css_and_other_assets(self):
+  args = self.prepare_schedule()
+  self.public.side_effect=[{},H.HotfixError('after')]
+  with self.assertRaises(H.HotfixError):self.run_main(True,*args)
+  self.assertEqual({name:(self.target/name).read_bytes()for name in H.ASSETS},self.old)
+  result=json.loads(next((self.root/'backups').glob('*/failure.json')).read_text())
+  self.assertEqual(set(result['restored']),H.ASSETS)
+  self.assertEqual(result['foreignChangesPreserved'],[])
 if __name__=='__main__':unittest.main()

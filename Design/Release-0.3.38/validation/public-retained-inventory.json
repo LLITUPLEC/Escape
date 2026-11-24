@@ -1,0 +1,28 @@
+{
+  "passed": true,
+  "active": {
+    "passed": true,
+    "current": "/var/www/escape/releases/0.3.38-1d5c7c4f0f79-20261121T144408708083Z",
+    "releases": [
+      "0.3.37-1a31076228ae-20261120T195041553369Z",
+      "0.3.38-1d5c7c4f0f79-20261121T144408708083Z"
+    ],
+    "downloads": [
+      "Escape-0.3.37-1a31076228ae.apk",
+      "Escape-0.3.38-1d5c7c4f0f79.apk"
+    ]
+  },
+  "standby": {
+    "passed": true,
+    "current": "/var/www/escape/releases/0.3.38-1d5c7c4f0f79-20261121T144057114407Z",
+    "releases": [
+      "0.3.37-1a31076228ae-20261120T195041553369Z",
+      "0.3.38-1d5c7c4f0f79-20261121T144057114407Z"
+    ],
+    "downloads": [
+      "Escape-0.3.37-1a31076228ae.apk",
+      "Escape-0.3.38-1d5c7c4f0f79.apk"
+    ]
+  },
+  "maintenanceActive": false
+}

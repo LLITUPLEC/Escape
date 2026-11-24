@@ -36,6 +36,10 @@ namespace Project.Match3
         private Coroutine _extraTurnRoutine;
         private Canvas _affixTooltipCanvas;
         private TMP_Text _affixTooltipTitle;
+        private TMP_Text _affixBadgeTitle;
+        private Button _testBoostButton;
+        public bool ShowsPvpAffix => _affixBadgeTitle != null && _affixBadgeTitle.gameObject.activeSelf;
+        internal RectTransform TestBoostRect => _testBoostButton != null ? _testBoostButton.transform as RectTransform : null;
 
         private float _timerFontSizeBase = 26f;
         private Color _timerNeutralColor = Color.white;
@@ -876,7 +880,26 @@ namespace Project.Match3
             _extraTurnRoutine = StartCoroutine(ShowExtraTurnRoutine(message, color, duration));
         }
 
-        public void SetAffixInfo(string iconText, string effectText, Sprite iconSprite = null)
+        internal void SetTestBoostButton(bool visible, bool interactable, UnityEngine.Events.UnityAction useBoost)
+        {
+            if (visible && _testBoostButton == null)
+            {
+                _testBoostButton = ExpeditionUi.Button(transform, "TestBoostButton", "+100 урона\n+20 п.п. крита",
+                    .08f, .08f, .24f, .91f, useBoost, true, 20);
+                var label = _testBoostButton.GetComponentInChildren<TMP_Text>();
+                label.enableAutoSizing = true;
+                label.fontSizeMin = 13;
+                label.fontSizeMax = 20;
+                label.textWrappingMode = TextWrappingModes.NoWrap;
+                label.margin = Vector4.zero;
+                GetComponentInParent<ExpeditionBattleLayout>()?.RefreshTurnBadgeLayout();
+            }
+            if (_testBoostButton == null) return;
+            _testBoostButton.gameObject.SetActive(visible);
+            _testBoostButton.interactable = interactable;
+        }
+
+        public void SetAffixInfo(string iconText, string effectText, Sprite iconSprite = null, string visibleTitle = null)
         {
             var has = !string.IsNullOrWhiteSpace(effectText);
             var hasIcon = iconSprite != null;
@@ -884,6 +907,7 @@ namespace Project.Match3
                 affixButton.gameObject.SetActive(has);
             if (affixTooltipRoot != null && !has)
                 affixTooltipRoot.gameObject.SetActive(false);
+            SetAffixBadge(has ? visibleTitle : null);
             if (!has) return;
 
             if (affixTooltipText != null)
@@ -902,8 +926,8 @@ namespace Project.Match3
             WireAffixTooltipCloseButton();
             if (affixButtonLabel != null)
             {
-                affixButtonLabel.gameObject.SetActive(!hasIcon);
-                if (!hasIcon)
+                affixButtonLabel.gameObject.SetActive(!hasIcon && !ShowsPvpAffix);
+                if (!hasIcon && !ShowsPvpAffix)
                     affixButtonLabel.text = string.IsNullOrWhiteSpace(iconText) ? "?" : iconText;
             }
             if (affixButtonIconImage != null)
@@ -911,6 +935,34 @@ namespace Project.Match3
                 affixButtonIconImage.sprite = iconSprite;
                 affixButtonIconImage.color = hasIcon ? Color.white : new Color(1f, 1f, 1f, 0f);
             }
+        }
+
+        private void SetAffixBadge(string title)
+        {
+            if (affixButton == null) return;
+            var showTitle = !string.IsNullOrWhiteSpace(title);
+            var wasShowingTitle = ShowsPvpAffix;
+            if (showTitle && _affixBadgeTitle == null)
+            {
+                _affixBadgeTitle = ExpeditionUi.Text(affixButton.transform, "AffixName", string.Empty, 23,
+                    .05f, .02f, .95f, .38f, TextAlignmentOptions.Center);
+                _affixBadgeTitle.color = ExpeditionTheme.Ivory;
+                _affixBadgeTitle.fontStyle = FontStyles.Bold;
+                _affixBadgeTitle.margin = Vector4.zero;
+                _affixBadgeTitle.enableAutoSizing = true;
+                _affixBadgeTitle.fontSizeMin = 15;
+                _affixBadgeTitle.fontSizeMax = 23;
+                _affixBadgeTitle.textWrappingMode = TextWrappingModes.NoWrap;
+            }
+            if (_affixBadgeTitle != null)
+            {
+                _affixBadgeTitle.text = title ?? string.Empty;
+                _affixBadgeTitle.gameObject.SetActive(showTitle);
+            }
+            if (wasShowingTitle == showTitle) return;
+            if (affixButtonIconImage != null)
+                ExpeditionUi.SetRect(affixButtonIconImage.rectTransform, .10f, showTitle ? .41f : .10f, .90f, .95f);
+            GetComponentInParent<ExpeditionBattleLayout>()?.RefreshTurnBadgeLayout();
         }
 
         private IEnumerator ShowExtraTurnRoutine(string message, Color color, float duration)

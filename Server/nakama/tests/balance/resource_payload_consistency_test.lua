@@ -8,22 +8,25 @@ local source = file:read("*a"); file:close()
 local start = assert(source:find("local function workshop_payload_arrays", 1, true))
 local finish = assert(source:find("local function sheet_has_learned", start, true))
 local sheet = { inventory = {}, inventory_counts = {} }
-local nk = { json_encode = function(v) return v end, logger_error = function() end }
+local nk = { json_encode = function(v) return v end, logger_error = function() end, storage_read = function() return {} end }
 package.preload.nakama = function() return nk end
 local defs = {
   ingot_green = { kind = "material" }, ingot_blue = { kind = "material" },
   ingot_purple = { kind = "material" }, tesseract = { kind = "tesseract" },
 }
+local equip_order = {"Helmet","Shoulders","Chest","Gloves","Legs","Feet","WeaponLeft","WeaponRight","Relic"}
 local env = setmetatable({
   CFG = CFG,
-  Runtime = { Inventory = require("modules.duel_match3_inventory"), ConsumableModule = {status=function()return{}end} },
+  EQUIP_ORDER = equip_order,
+  Runtime = { Inventory = require("modules.duel_match3_inventory"), ConsumableModule = {status=function()return{}end},
+    Gameplay = require("modules.duel_server_settings_gameplay"), TierPromotion = require("modules.duel_equipment_tier_promotion") },
   nk = nk,
   CharStats = { compute_character_display_stats = function() return {} end },
   character_sheet_payload_arrays = function(s) return s.equipment or {}, s.inventory, s.inventory_counts end,
   learned_recipes_payload = function() return {} end,
   ensure_sheet_workshop = function(s)
     s.workshop_slots = s.workshop_slots or {}
-    for i = 1, 8 do s.workshop_slots[i] = s.workshop_slots[i] or {} end
+    for i = 1, #equip_order do s.workshop_slots[i] = s.workshop_slots[i] or {} end
   end,
   ensure_sheet_inventory_counts = function(s)
     s.inventory = s.inventory or {}; s.inventory_counts = s.inventory_counts or {}

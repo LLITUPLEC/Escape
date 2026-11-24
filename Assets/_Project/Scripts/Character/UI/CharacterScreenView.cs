@@ -33,7 +33,7 @@ namespace Project.Character.UI
 
         private readonly List<EquipmentSlotView> _equipmentSlots = new();
         private readonly List<ItemSlotView> _inventorySlots = new();
-        private string[] _equipmentDefIds = new string[8];
+        private readonly string[] _equipmentDefIds = new string[EquipmentSlots.Count];
         private string[] _inventoryDefIds = new string[25];
         private int[] _inventoryCounts = new int[25];
         private ItemCatalog _activeCatalog;
@@ -174,14 +174,14 @@ namespace Project.Character.UI
         {
             EnsureBuilt();
             _activeCatalog = catalog;
-            var bySlot = new EquipmentSlotView[8];
+            var bySlot = new EquipmentSlotView[EquipmentSlots.Count];
             foreach (var s in _equipmentSlots)
             {
                 var idx = (int)s.SlotId;
-                if (idx >= 0 && idx < 8) bySlot[idx] = s;
+                if (idx >= 0 && idx < bySlot.Length) bySlot[idx] = s;
             }
 
-            for (var i = 0; i < 8; i++)
+            for (var i = 0; i < bySlot.Length; i++)
             {
                 var id = equipmentDefIds != null && i < equipmentDefIds.Length ? equipmentDefIds[i] : null;
                 var def = catalog != null && !string.IsNullOrEmpty(id) ? catalog.Get(id) : null;
@@ -267,6 +267,18 @@ namespace Project.Character.UI
             if (inventoryIndex < _inventoryCounts.Length && _inventoryCounts[inventoryIndex] < 1) return false;
             itemDef = _activeCatalog != null ? _activeCatalog.Get(itemId) : null;
             return itemDef != null;
+        }
+
+        internal CharacterDragSlotHandle SelectInventoryItem(string defId)
+        {
+            for (var i = 0; i < _inventorySlots.Count; i++)
+            {
+                var index = _inventorySlots[i].InventorySlotIndex;
+                if (!TryGetInventoryItem(index, out var id, out _) || id != defId) continue;
+                _expeditionLayout?.SelectInventoryPage(index / InventoryPageSize);
+                return _inventorySlots[i].GetComponent<CharacterDragSlotHandle>();
+            }
+            return null;
         }
 
         public bool TryGetEquipmentItem(EquipmentSlotId slotId, out string itemId, out ItemDefinition itemDef)
@@ -373,15 +385,21 @@ namespace Project.Character.UI
 
             // Prefer pre-placed slots inside prefab (so you can fully control visuals/layout).
             _equipmentSlots.AddRange(equipmentRoot.GetComponentsInChildren<EquipmentSlotView>(true));
-            if (_equipmentSlots.Count > 0) return;
-
-            // Fallback: auto-build if no slots found.
-            if (equipmentSlotPrefab == null) return;
             foreach (EquipmentSlotId slotId in System.Enum.GetValues(typeof(EquipmentSlotId)))
             {
-                var inst = Instantiate(equipmentSlotPrefab, equipmentRoot, false);
+                if (_equipmentSlots.Exists(slot => slot.SlotId == slotId)) continue;
+                var weapon = _equipmentSlots.Find(slot => slot.SlotId == EquipmentSlotId.WeaponRight);
+                var source = equipmentSlotPrefab != null ? equipmentSlotPrefab : weapon;
+                if (source == null) continue;
+                var parent = slotId == EquipmentSlotId.Relic && weapon != null ? weapon.transform.parent : equipmentRoot;
+                var inst = Instantiate(source, parent, false);
                 inst.name = "Slot_" + slotId;
                 inst.Init(slotId);
+                if (slotId == EquipmentSlotId.Relic)
+                {
+                    var label = inst.transform.Find("Label")?.GetComponent<TMPro.TMP_Text>();
+                    if (label != null) label.text = "Реликвия";
+                }
                 _equipmentSlots.Add(inst);
             }
         }

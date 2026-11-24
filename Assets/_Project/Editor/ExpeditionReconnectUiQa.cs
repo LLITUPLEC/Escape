@@ -142,7 +142,7 @@ namespace Project.Editor
             var root = Get<RectTransform>(panel, "_root");
             var title = Get<TMP_Text>(panel, "_title"); var description = Get<TMP_Text>(panel, "_description");
             Check(title.fontSize >= 40 && description.fontSize >= 27, "Appearance title and description retain readable phone typography " + name, report);
-            foreach (var field in new[] { "_requirements", "_reward", "_status", "_collectionBonus" })
+            foreach (var field in new[] { "_requirements", "_reward", "_status" })
             {
                 var text = Get<TMP_Text>(panel, field); text.ForceMeshUpdate();
                 Check(text.fontSize >= 27 && !text.isTextOverflowing && text.preferredHeight <= text.rectTransform.rect.height + 2, "Detail has full non-truncated content " + field + "/" + name, report);
@@ -175,8 +175,8 @@ namespace Project.Editor
                     "Footer control has readable text and at least6px above/below its glyphs " + field + "/" + name, report);
             }
             Check(root.GetComponentsInChildren<Image>(true).Single(image => image.name == "AppearanceBodyPreview").sprite != null
-                && root.GetComponentsInChildren<Image>(true).Single(image => image.name == "AppearanceAvatarPreview").sprite != null,
-                "Appearance preview contains both shipping body and paired portrait " + name, report);
+                && !root.GetComponentsInChildren<Image>(true).Any(image => image.name == "AppearanceAvatarPreview"),
+                "Appearance details show the full-body artwork " + name, report);
         }
 
         private static void VerifyAbilities(Canvas canvas, RectTransform safe, Camera camera, RenderTexture target, DuelMatch3Manager manager, int height, Report report)

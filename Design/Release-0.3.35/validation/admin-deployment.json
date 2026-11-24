@@ -1,0 +1,27 @@
+{
+  "checkedUtc": "2026-11-18T23:22:04.636601+03:00",
+  "url": "https://console.prokrust-play.ru/escape-admin/settings/",
+  "fieldCount": 235,
+  "booleanFields": 6,
+  "falseBooleanValues": 0,
+  "settingsFingerprintSha256": "c9b87e5575cdb8393ca00a7ac21b9307b796cd46b8164f3f468205f34bf5d3e1",
+  "settingsPreserved": true,
+  "privateConfigPreserved": true,
+  "storedOverrides": 8,
+  "bridgeContainerPreserved": true,
+  "existingSessionPreserved": true,
+  "productionSettingsWrites": false,
+  "staticSha256": {
+    "admin/admin.css": "eb249bebec845dcd988fe6ad1afea0bfe37ce75fe2affd3731276ca434a95475",
+    "admin/admin-client.js": "f47562c04bb013c3afc0e91df63dcfe503a4bb50f31d92e124f6b5a17153a929",
+    "admin/settings/index.html": "57f03b62af87e7d0d06210c4eb6eafb8fa9117b7d81577e4a9f6addcb81b7b91",
+    "admin/settings-page.js": "06f46abe709306f8ef6da78cd9f7cf82cdbe1c0b412b80a45a8a9680c039d11c"
+  },
+  "stage": "/opt/escape/release035-admin-stage-settings-2018fa42",
+  "candidateSha256": "fa9c00cd0bcd605a1654b3a6f45a9308b1b91fb8192e72030dfb1aa84e34318b",
+  "authenticatedReadOnlySmoke": true,
+  "httpAssetHashesVerified": true,
+  "verificationMode": "read-only follow-up; guarded cross-apply assertions passed before initial canonical-page URL check",
+  "booleanFalseOfflineRoundtripPassed": true,
+  "booleanFalseProductionSavePerformed": false
+}

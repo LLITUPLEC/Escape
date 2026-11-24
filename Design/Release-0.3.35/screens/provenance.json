@@ -1,0 +1,5 @@
+{
+  "hub": "Production Shelter capture reused from 0.3.34. Demo profile and presentation are the same in 0.3.35.",
+  "character": "Production shop Resources tab capture reused from 0.3.34. It shows the default catalog and synthetic profile.",
+  "mine": "Production workbench capture reused from 0.3.34. Default presentation and recipes remain applicable to 0.3.35. Dynamic terms are verified separately in native economy QA."
+}

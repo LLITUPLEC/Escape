@@ -1,0 +1,32 @@
+...
+----------------------------------------------------------------------
+Ran 3 tests in 1.641s
+
+OK
+/docker-entrypoint.sh: /docker-entrypoint.d/ is not empty, will attempt to perform configuration
+/docker-entrypoint.sh: Looking for shell scripts in /docker-entrypoint.d/
+/docker-entrypoint.sh: Launching /docker-entrypoint.d/10-listen-on-ipv6-by-default.sh
+10-listen-on-ipv6-by-default.sh: info: Getting the checksum of /etc/nginx/conf.d/default.conf
+10-listen-on-ipv6-by-default.sh: info: Enabled listen on IPv6 in /etc/nginx/conf.d/default.conf
+/docker-entrypoint.sh: Sourcing /docker-entrypoint.d/15-local-resolvers.envsh
+/docker-entrypoint.sh: Launching /docker-entrypoint.d/20-envsubst-on-templates.sh
+20-envsubst-on-templates.sh: Running envsubst on /etc/nginx/templates/default.conf.template to /etc/nginx/conf.d/default.conf
+/docker-entrypoint.sh: Launching /docker-entrypoint.d/30-tune-worker-processes.sh
+/docker-entrypoint.sh: Configuration complete; ready for start up
+nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+nginx: configuration file /etc/nginx/nginx.conf test is successful
+PASS gateway candidate and release032-admin-stage-settings-4aeab86e
+changes=["nginx.conf.template", "admin_bridge.py", "admin/index.html", "admin/admin.css", "admin/admin-client.js", "admin/settings/index.html", "admin/settings-page.js"]
+baseline=c29c06353626ba27b1b41165f17113822008b4a0afc8e8a360c611e487d8786a
+ Container escape-admin-bridge-1  Recreate
+ Container escape-admin-bridge-1  Recreated
+ Container escape-admin-bridge-1  Starting
+ Container escape-admin-bridge-1  Started
+ Container escape-admin-bridge-1  Waiting
+ Container escape-admin-bridge-1  Healthy
+nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+nginx: configuration file /etc/nginx/nginx.conf test is successful
+2026/11/17 21:08:24 [notice] 46#46: signal process started
+PASS read-only settings from private production RPC (60 fields)
+PASS all admin pages, private data access, wrong-origin rejection, Aura read and non-owner Telegram /start ignored
+PASS admin gateway refresh

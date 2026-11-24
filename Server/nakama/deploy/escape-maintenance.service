@@ -1,0 +1,20 @@
+[Unit]
+Description=Escape maintenance schedule controller
+After=docker.service network-online.target
+Wants=docker.service network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/escape
+ExecStart=/usr/bin/python3 -B /opt/escape/maintenance_scheduler.py
+Restart=on-failure
+RestartSec=2s
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/escape/maintenance /opt/escape/maintenance-control
+
+[Install]
+WantedBy=multi-user.target

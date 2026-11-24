@@ -7,11 +7,9 @@ return function(deps)
   local CFG = deps.CFG
   local clamp_int = deps.clamp_int
   local read_pve_progress = deps.read_pve_progress
-  local write_pve_progress = deps.write_pve_progress
   local current_level_from_xp = deps.current_level_from_xp
   local get_bot_profile = deps.get_bot_profile
   local normalize_mine_difficulty = deps.normalize_mine_difficulty
-  local award_pve_defeat = deps.award_pve_defeat
   local ContestGoals = deps.ContestGoals
   local add_blueprint = deps.add_blueprint
   local empty_key_items = deps.empty_key_items
@@ -69,68 +67,29 @@ return function(deps)
     progress.level = current_level_from_xp(progress.xp)
   end
 
-  function P.award_victory(user_id, opts)
-    opts = opts or {}
-    local flat = {
-      xp = tonumber(opts.xp) or tonumber(CFG.PVP_WIN_XP) or 50,
-      gold = tonumber(opts.gold) or tonumber(CFG.PVP_WIN_GOLD) or 75,
-      ore = tonumber(opts.ore) or 0,
-      matter = tonumber(opts.matter) or 0,
-      ingots = tonumber(opts.ingots) or 0,
-      tesseract = tonumber(opts.tesseract) or 0,
-      key_id = tostring(opts.key_id or ""),
-      key_amount = tonumber(opts.key_amount) or 0,
-      blueprint = tostring(opts.blueprint or ""),
-      recipe_item_id = tostring(opts.recipe_item_id or ""),
-    }
-    local max_retries = 5
-    for i = 1, max_retries do
-      local progress, version = read_pve_progress(user_id)
-      local previous_level = progress.level
-      apply_flat_rewards_to_progress(progress, flat)
-      ResourceMedals.earned(progress, flat.gold, flat.ore, flat.matter)
-      local ok, err = pcall(function()
-        write_pve_progress(user_id, progress, version, previous_level)
-      end)
-      if ok then
-        return {
-          reward_xp = flat.xp,
-          reward_gold = flat.gold,
-          reward_ore = flat.ore,
-          reward_matter = flat.matter,
-          reward_ingots = flat.ingots,
-          reward_tesseract = flat.tesseract,
-          reward_key_id = flat.key_id,
-          reward_key_amount = flat.key_amount,
-          reward_blueprint = flat.blueprint,
-          reward_recipe_item_id = flat.recipe_item_id,
-          level = progress.level or 1,
-          xp = progress.xp or 0,
-          gold = progress.gold or 0,
-        }
-      end
-      local err_text = tostring(err)
-      if string.find(err_text, "version", 1, true) == nil or i == max_retries then
-        nk.logger_error("award_pvp_victory: " .. err_text)
-        break
-      end
-    end
+  local function reward_amount(value)
+    return type(value) == "number" and value >= 0 and value < math.huge and value == math.floor(value)
+  end
 
-    return {
-      reward_xp = flat.xp,
-      reward_gold = flat.gold,
-      reward_ore = flat.ore,
-      reward_matter = flat.matter,
-      reward_ingots = flat.ingots,
-      reward_tesseract = flat.tesseract,
-      reward_key_id = flat.key_id,
-      reward_key_amount = flat.key_amount,
-      reward_blueprint = flat.blueprint,
-      reward_recipe_item_id = flat.recipe_item_id,
-      level = 1,
-      xp = 0,
-      gold = 0,
-    }
+  local function valid_pvp_plan(uid, id, plan)
+    return type(plan) == "table" and plan.schema == 1 and type(plan.result_id) == "string"
+      and id == plan.result_id .. ":pvp" and type(plan.match_id) == "string" and plan.match_id ~= ""
+      and (plan.mode == "classic" or plan.mode == "pro") and type(plan.winner) == "string" and plan.winner ~= ""
+      and type(plan.won) == "boolean" and plan.won == (uid == plan.winner)
+      and reward_amount(plan.xp) and reward_amount(plan.gold) and (plan.won or plan.gold == 0)
+  end
+
+  function P.build_reward(uid, id, plan)
+    assert(valid_pvp_plan(uid, id, plan), "invalid_pvp_reward_plan")
+    local progress, version = read_pve_progress(uid)
+    local previous_level = progress.level
+    progress.xp = (tonumber(progress.xp) or 0) + plan.xp
+    progress.gold = (tonumber(progress.gold) or 0) + plan.gold
+    if plan.gold > 0 then ResourceMedals.earned(progress, plan.gold, 0, 0) end
+    progress.level = current_level_from_xp(progress.xp)
+    local writes = deps.build_pve_progress_writes(uid, progress, version, previous_level)
+    return writes, { reward_xp = plan.xp, reward_gold = plan.gold,
+      level = progress.level, xp = progress.xp, gold = progress.gold }
   end
 
   local function resolve_race_reward_opts(state)
@@ -185,6 +144,53 @@ return function(deps)
     game_over_payload.rewardBlueprint = reward.reward_blueprint or ""
     game_over_payload.rewardRecipeItemId = reward.reward_recipe_item_id or ""
     game_over_payload.newLevel = reward.level or 1
+  end
+
+  local function settle_pvp(state, winner, game_over_payload)
+    local result_id, match_id, players = state.stats_result_id, state.match_id, state.players_sorted
+    if not state.started or not state.ended or type(result_id) ~= "string" or result_id == ""
+      or type(match_id) ~= "string" or match_id == "" or type(players) ~= "table" or #players ~= 2
+      or players[1] == players[2] or (winner ~= players[1] and winner ~= players[2]) then
+      return false, "invalid_pvp_result"
+    end
+    local journal, id = deps.journal, result_id .. ":pvp"
+    local mode = state.pvp_pro and "pro" or "classic"
+    local attempt = state._pvp_reward_attempt
+    if not attempt then
+      local specs = {}
+      for _, uid in ipairs(players) do
+        if not P.is_human_duelist_uid(state, uid) then return false, "invalid_pvp_participant" end
+        local won = uid == winner
+        local old = journal.read(uid, id)
+        local plan = old and old.plan
+        if old and (old.kind ~= "pvp" or not valid_pvp_plan(uid, id, plan) or plan.match_id ~= match_id
+          or plan.mode ~= mode or plan.winner ~= winner) then return false, "pvp_result_conflict" end
+        plan = plan or { schema = 1, result_id = result_id, match_id = match_id, mode = mode, winner = winner, won = won,
+          xp = won and math.max(0, math.floor(tonumber(CFG.PVP_WIN_XP) or 50)) or 10,
+          gold = won and math.max(0, math.floor(tonumber(CFG.PVP_WIN_GOLD) or 75)) or 0 }
+        local tickets = state._journal_tickets and state._journal_tickets[uid]
+        specs[#specs + 1] = { uid = uid, id = id, kind = "pvp", plan = plan, ticket = tickets and tickets[id] }
+      end
+      attempt = { id = id, winner = winner, specs = specs, receipts = {} }
+      state._pvp_reward_attempt = attempt
+    end
+    if attempt.id ~= id or attempt.winner ~= winner then return false, "pvp_result_conflict" end
+    if not attempt.prepared then
+      local prepared, err = journal.prepare_many(attempt.specs)
+      if not prepared then return false, err end
+      attempt.prepared = true
+    end
+    for _, spec in ipairs(attempt.specs) do
+      local uid = spec.uid
+      if not attempt.receipts[uid] then
+        local ok, err, receipt = journal.commit(uid, id, function(plan) return P.build_reward(uid, id, plan) end)
+        if not ok then return false, err end
+        attempt.receipts[uid] = receipt
+      end
+    end
+    state.last_reward = attempt.receipts[winner]
+    fill_game_over_reward_fields(game_over_payload, state.last_reward)
+    return true
   end
 
   local function settle_race(state, winner, is_draw, game_over_payload)
@@ -282,29 +288,11 @@ return function(deps)
   end
 
   function P.apply_game_over_rewards(state, winner, game_over_payload)
-    if state == nil or winner == nil or winner == "" then
-      return
-    end
-    local is_race = state.pvp_race == true
-    if is_race then return settle_race(state, winner, false, game_over_payload) end
-    -- Race vs bot создаётся как mode=pve — награды «Спуска» всё равно выдаём.
-    if not is_race and (state.mode == "pve" or state.arena_mirror ~= nil) then
-      return
-    end
-    if P.is_human_duelist_uid(state, winner) then
-      local opts = nil
-      state.last_reward = P.award_victory(winner, opts)
-      fill_game_over_reward_fields(game_over_payload, state.last_reward)
-    end
-    if type(award_pve_defeat) == "function" then
-      -- В race vs bot проигравший-бот не получает defeat XP.
-      if not (is_race and state.mode == "pve") then
-        local loser = deps.other_player_id(state, winner)
-        if loser ~= nil and P.is_human_duelist_uid(state, loser) then
-          award_pve_defeat(loser, 0)
-        end
-      end
-    end
+    if state == nil or winner == nil or winner == "" then return true end
+    if state.friendly_match == true then return true end
+    if state.pvp_race == true then return settle_race(state, winner, false, game_over_payload) end
+    if state.mode ~= "pvp" or state.arena_mirror ~= nil then return true end
+    return settle_pvp(state, winner, game_over_payload)
   end
 
   --- Ничья в «Спуске»: обоим людям — возврат entry + RACE_DRAW_XP.
@@ -312,6 +300,7 @@ return function(deps)
     if state == nil or state.pvp_race ~= true then
       return
     end
+    if state.friendly_match == true then return true end
     return settle_race(state, "", true, game_over_payload)
   end
 

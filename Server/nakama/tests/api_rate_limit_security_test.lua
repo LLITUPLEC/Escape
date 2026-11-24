@@ -39,9 +39,13 @@ local nk = {
   end,
   register_rpc = function(fn, name) assert(not rpc[name]); rpc[name] = fn end,
   register_rt_before = function(fn, name) assert(not hooks[name]); hooks[name] = fn end,
+  register_rt_after = function() end,
 }
 package.preload.nakama = function() return nk end
 local limit = require("modules.duel_api_rate_limit")
+-- The limiter tests isolate accounting I/O. Real session admission is tested
+-- through these same RPC and realtime entry points in session_authority_test.
+limit.require_current = function() end
 local function denied(fn, expected_code)
   local ok, err = pcall(fn)
   assert(not ok and type(err) == "table", "Expected a typed runtime error")
@@ -166,6 +170,12 @@ assert(#limit.filter_match_messages({ presences = { alice = {} } }, {
 for _, filename in ipairs({ "duel_match3", "duel_session", "duel_online", "duel_friends", "duel_leaderboard", "duel_account_wipe", "duel_account_gender" }) do
   local file = assert(io.open("Server/nakama/modules/" .. filename .. ".lua", "r"))
   local source = file:read("*a"); file:close()
+  if filename == "duel_match3" then
+    -- Escape admin admits only the private HTTP-key context, as checked by escape_admin_security_test.
+    local removed
+    source, removed = source:gsub('nk%.register_rpc%(Runtime%.Admin%.rpc, "duel_escape_admin"%)', "")
+    assert(removed == 1)
+  end
   assert(not source:find("nk.register_rpc(", 1, true), "Unprotected RPC in " .. filename)
   assert(source:find("RateLimit.register_rpc(", 1, true))
 end
@@ -194,6 +204,9 @@ print('PASS authoritative owner practice joins are bounded without durable budge
 local before_forged=writes
 denied(function()hooks.MatchJoin({user_id='different-owner'},join_body)end,7)
 real_match.authoritative=false
+denied(function()hooks.MatchJoin({user_id='relayed-token'},{match_join={token='ordinary-relayed-token'}})end,7)
+real_match.label='ordinary-relayed-room'
+denied(function()hooks.MatchJoin({user_id='relayed-id'},join_body)end,7)
 real_match.label=Practice.label('practice-join-owner-relayed')
 denied(function()hooks.MatchJoin({user_id='practice-join-owner-relayed'},join_body)end,7)
 real_match.authoritative=true;real_match.handler_name='unrelated-module'

@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Net.WebSockets;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -114,18 +115,19 @@ namespace Project.Match3
             public const long PlayerLeft    = 12;
             public const long ActionRequest = 13;
             public const long ActionReject  = 14;
-            public const long SelectionSync = 15;
+            public const long LegacySelectionSync = 15; // Reserved for older clients and servers.
             public const long SnapshotRequest = 16;
             /// <summary>Сервер запускает turn_deadline после анимаций на клиенте (см. duel_match3 turn_deadline_paused).</summary>
             public const long TurnInputReady = 17;
             public const long PeerDisconnect = 18;
+            public const long TestBoostStats = 19;
         }
 
         private const string RpcMatch3AchievementSync = "duel_match3_achievement_sync";
         private const string RpcMatch3PveCreate = "duel_match3_pve_create";
         private const string RpcMatch3RaceCreate = "duel_match3_race_create";
         private const string RpcMatch3RaceCancel = "duel_match3_race_cancel";
-        private const int RaceBotFillTimeoutMs = 20_000;
+        private const string RpcMatch3RaceInfo = "duel_match3_race_info";
         private const string DefaultPveBotId = "mine_1";
         private const string RewardExpIconPath = "Assets/_Project/img/resources_hud/exp.png";
         private const string RewardOreIconPath = "Assets/_Project/img/resources_hud/ore.png";
@@ -138,9 +140,7 @@ namespace Project.Match3
         /// <summary>Resources.Load без расширения: Assets/_Project/Resources/UI/Match3GameHUD.prefab</summary>
         private const string Match3HudResourcesPath = "UI/Match3GameHUD";
         private const int DefaultRewardCellsPerLine = 2;
-        private const string PrefLastKnownUsername = "nakama.ui.last_known_username";
-        private const string PrefUserNameByUserIdPrefix = "nakama.ui.username.by_user_id.";
-        private const int FrozenAffixAbilityPenalty = 10;
+        private int FrozenAffixAbilityPenalty => _combatRules?.FROZEN_ABILITY_COST_BONUS ?? 10;
         private const int DefaultLossXpReward = 10;
 
         // ─── Game Constants ───────────────────────────────────────────────────────
@@ -148,29 +148,45 @@ namespace Project.Match3
         private const int   MaxMana         = 100;
         private const int   RaceMaxManaDefault  = 240;
         private const int   RaceGoalManaDefault = 200;
-        private const float TurnDuration    = 30f;
-        private const int   CrossAbilityCost  = 20;
-        private const int   SquareAbilityCost = 20;
-        private const int   PetardAbilityCost = 30;
-        private const int   ShieldAbilityCost = 40;
-        private const int   FuryAbilityCost   = 30;
+        private float TurnDuration => _combatRules?.TURN_SECONDS ?? 30;
+        private int CrossAbilityCost => _combatRules?.CROSS_ABILITY_COST ?? 20;
+        private int SquareAbilityCost => _combatRules?.SQUARE_ABILITY_COST ?? 20;
+        private int PetardAbilityCost => _combatRules?.PETARD_ABILITY_COST ?? 30;
+        private int ShieldAbilityCost => _combatRules?.SHIELD_ABILITY_COST ?? 40;
+        private int FuryAbilityCost => _combatRules?.FURY_ABILITY_COST ?? 30;
         private const float AbilityCostFontSize = 40f;
-        private const int   CrossCooldownTurns = 2;
-        private const int   SquareCooldownTurns = 2;
-        private const int   PetardCooldownTurns = 1;
-        private const int   ShieldCooldownTurns = 1;
-        private const int   FuryCooldownTurns   = 2;
-        private const int   AbilityBaseDamage = 3;
-        private const int   PetardDamage = 15;
-        private const int   SkullDamage = 5;
-        private const int   AnkhHeal = 1;
+        private int CrossCooldownTurns => _combatRules?.CROSS_ABILITY_COOLDOWN ?? 2;
+        private int SquareCooldownTurns => _combatRules?.SQUARE_ABILITY_COOLDOWN ?? 2;
+        private int PetardCooldownTurns => _combatRules?.PETARD_ABILITY_COOLDOWN ?? 1;
+        private int ShieldCooldownTurns => _combatRules?.SHIELD_ABILITY_COOLDOWN ?? 1;
+        private int FuryCooldownTurns => _combatRules?.FURY_ABILITY_COOLDOWN ?? 2;
+        private int AbilityBaseDamage => _combatRules?.ABILITY_BASE_DAMAGE ?? 3;
+        private int PetardDamage => _combatRules?.PETARD_DAMAGE ?? 15;
+        private int SkullDamage => _combatRules?.SKULL_DAMAGE ?? 5;
+        private int AnkhHeal => _combatRules?.ANKH_HEAL ?? 1;
         [Header("Balance Tweaks (can adjust before launch)")]
         [SerializeField, Range(0f, 1f)] private float furyCritChance = 0.25f; // 1.0 = 100%
 
-        private const int ShieldDurationTurns = 3;
-        private const int ShieldMaxStacks = 3;
-        private const int ShieldArmorPerStack = 4;
-        private const int ShieldHealPerStack = 3;
+        private int ShieldDurationTurns => _combatRules?.SHIELD_DURATION_TURNS ?? 3;
+        private int ShieldMaxStacks => _combatRules?.SHIELD_MAX_STACKS ?? 3;
+        private int ShieldArmorPerStack => _combatRules?.SHIELD_ARMOR_PER_STACK ?? 4;
+        private int ShieldHealPerStack => _combatRules?.SHIELD_HEAL_PER_STACK ?? 3;
+        private float FuryCritChance => _combatRules?.FURY_CRIT_CHANCE ?? furyCritChance;
+        private M3CombatRules _combatRules;
+#if UNITY_EDITOR
+        internal static Func<CancellationToken, Task<string>> EditorRaceInfoOverride;
+        internal static Func<float> EditorMatchmakerClockOverride;
+#endif
+        private static float MatchmakerNow
+        {
+            get
+            {
+#if UNITY_EDITOR
+                if (EditorMatchmakerClockOverride != null) return EditorMatchmakerClockOverride();
+#endif
+                return Time.realtimeSinceStartup;
+            }
+        }
         private const string LocalPlayerId = "a-local-player";
         private const string BotPlayerId = "z-bot-player";
 
@@ -180,8 +196,12 @@ namespace Project.Match3
         private string    _opUserId;
         private string    _opDisplayName;
         private string    _matchmakerTicket;
+        private ISocket   _matchmakerSocket;
+        private bool      _matchmakerTicketMissing;
         private bool      _isLeavingToMenu;
-        private CancellationTokenSource _cts;
+        private CancellationTokenSource _cts, _capacityLifetime;
+        private string _capacitySearchId;
+        private string _lastFailureNotification;
         private EnergyHeaderPurchaseController _energyPurchase;
         private TaskCompletionSource<IMatchmakerMatched> _mmTcs;
         private ISocket _hookedSocket;
@@ -204,18 +224,19 @@ namespace Project.Match3
         private bool _localTurnTimeoutDispatched;
         private bool  _gameEnded;
         private Coroutine _remoteSyncRoutine;
-        private readonly Queue<M3BoardSyncMsg> _pendingBoardSyncs = new();
+        private readonly Queue<(M3BoardSyncMsg Board, M3TestBoostMsg Boost)> _pendingBoardSyncs = new();
+        private bool _canUseTestBoost;
         private readonly HashSet<M3BoardSyncMsg> _silentBoardSyncs = new();
         private readonly Match3PresentationSyncGate _presentationSyncGate = new();
         private Match3AbilityFx _abilityFx;
         private bool _awaitingPresentationSnapshot;
         private long _consumableBountyEndsAt,_consumableServerNow;
+        private float _consumableBountyMultiplier = 1.5f;
         private Coroutine _snapshotRetryRoutine;
         private bool _hasInitialBoardSync;
         private bool _matchRevealPending;
         private string _revealedMatchId;
         private PublicPlayerAppearance.State _remoteAppearance;
-        private int _remoteSelX = -1, _remoteSelY = -1;
         private string _lastRewardText;
         private int _lastRewardXp;
         private int _lastRewardGold;
@@ -236,8 +257,10 @@ namespace Project.Match3
         private bool _lastRewardPending;
         private long _lastRewardItemLootPendingCount;
         private M3ItemLoot[] _lastRewardPendingItems = Array.Empty<M3ItemLoot>();
+        private M3ItemLoot[] _lastRewardDeliveredItems = Array.Empty<M3ItemLoot>();
         private bool _pendingGameOver;
         private bool _pendingGameOverWon;
+        private bool _endedByTurnTimeouts;
         private bool _isArenaTournamentMatch;
         private string _arenaGameOverRound = string.Empty;
         private string _arenaGameOverBetTier = string.Empty;
@@ -251,6 +274,7 @@ namespace Project.Match3
         private Match3LaunchMode _launchMode = Match3LaunchMode.Multiplayer;
         private bool _pvpProQueue;
         private bool _pvpRaceQueue;
+        private bool _isFriendlyMatch;
         private bool _raceHudApplied;
         private int _raceMaxMana = RaceMaxManaDefault;
         private int _raceGoalMana = RaceGoalManaDefault;
@@ -268,6 +292,7 @@ namespace Project.Match3
         private string _preferredSoloDifficulty;
         private bool _autoStartPreferredSolo;
         private string _activePveAffix = string.Empty;
+        private bool _activePvpAuraAffix, _raceAffixRules, _raceBombTurnBonus;
         /// <summary>Локальная симуляция: суммарный «плоский» урон за один resolve (бомбы + урон способности), один DealDamage в конце — как на сервере.</summary>
         private int _localActionOutgoingFlat;
         /// <summary>Локально: капсулы за ход (крест/каскады) — одно лечение в конце resolve.</summary>
@@ -280,7 +305,8 @@ namespace Project.Match3
         private bool         _inputBlocked;
         private bool _connectionInputPaused, _matchCancelled;
         private bool CanSendGameplayInput => _useLocalBotSimulation || ServerConnectionGuard.CanPlay &&
-            BattleOwnerIsCurrent && !_networkSnapshotPending && !_cancelPreparationIntent && !_isLeavingToMenu;
+            BattleOwnerIsCurrent && !_networkSnapshotPending && !_cancelPreparationIntent && !_isLeavingToMenu &&
+            !_mineTurnBusy && !_mineDispatchPending;
 
         // ─── UI Component Instances ───────────────────────────────────────────────
         private Match3PlayerPanel   _myPanel;
@@ -315,6 +341,7 @@ namespace Project.Match3
         private int _myProgressionLevel = -1;
         private int _opProgressionLevel = -1;
         private PveProgressInfo _pveProgress;
+        private string _pvePriceDifficulty;
         private const float CheatRowsHoldSeconds = 3f;
 
         // ─── Lifecycle ────────────────────────────────────────────────────────────
@@ -322,6 +349,7 @@ namespace Project.Match3
         private async void Start()
         {
             _cts     = new CancellationTokenSource();
+            _capacityLifetime = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
             _board   = new Match3BoardLogic();
             _myStats = new PlayerStats();
             _opStats = new PlayerStats();
@@ -330,6 +358,7 @@ namespace Project.Match3
             _matchRevealPending = true;
             _pvpProQueue = !_isSoloBotMode && Match3LaunchContext.ConsumePvpPro();
             _pvpRaceQueue = !_isSoloBotMode && Match3LaunchContext.ConsumePvpRace();
+            _capacitySearchId = (_pvpRaceQueue ? Match3LaunchContext.TakeRaceCapacityAttempt() : null) ?? BattleCapacity.NewAttempt();
             if (_pvpRaceQueue) _pvpProQueue = false;
             Match3LaunchContext.ConsumeSoloMine(out _preferredSoloBotId, out _preferredSoloFloor, out _preferredSoloDifficulty, out _autoStartPreferredSolo);
             _useLocalBotSimulation = false;
@@ -340,7 +369,7 @@ namespace Project.Match3
             EnsureCamera();
             BuildUI();
             if (_pveStartButton != null) GameplayConnectionButton.Bind(_pveStartButton);
-            _searchingPanel?.SetModeLabel(_isSoloBotMode ? "Экспедиция" : _pvpRaceQueue ? "Спуск" : _pvpProQueue ? "Дуэль Pro" : "Дуэль");
+            RefreshSearchModeLabel();
             // Любой вход в DuelMatch3 (поиск/PvE/друзья) снимает висящие предложения Спуска.
             _isGlobalBossPractice = Match3LaunchContext.PeekGlobalBoss()?.Practice == true;
             if (!_isGlobalBossPractice)
@@ -350,8 +379,11 @@ namespace Project.Match3
             }
             EnsureAudioSource();
             TryAutoAssignSfxInEditor();
+            string friendlyMatchId = null;
             var friendRacePending = !_isSoloBotMode && Match3LaunchContext.TryPeekFriendRaceJoin(
-                out _, out _, out _, out _);
+                out friendlyMatchId, out _, out _, out _);
+            if (friendRacePending)
+                _admissionMatchId = friendlyMatchId;
             _searchingPanel?.Show(_isSoloBotMode
                 ? "Подготовка боя с ботом…"
                 : (friendRacePending
@@ -376,117 +408,107 @@ namespace Project.Match3
 
             try
             {
-                await ServerConnectionGuard.RequireAsync(_cts.Token);
-                _myUserId = NakamaBootstrap.Instance.Session.UserId;
-                BindCurrentBattleOwner();
-                ReplaceMatchSocketHooks(NakamaBootstrap.Instance.Socket);
-                if (await TryRestoreExistingMatchAsync(_cts.Token, true)) return;
-                if (_launchMode == Match3LaunchMode.Multiplayer &&
-                    Match3LaunchContext.TryPeekArenaJoin(out var arenaMatchId, out var arenaOppHint, out var arenaOppIsBot, out var arenaOppUserId))
-                {
-                    _pvpProQueue = false;
-                    _pvpRaceQueue = false;
-                    _isArenaTournamentMatch = true;
-                    _hud?.SetTournamentStage(Match3LaunchContext.PeekArenaRound(arenaMatchId));
-                    _mmTcs?.TrySetCanceled();
-                    await CancelMatchmakerTicketAsync();
-                    try
-                    {
-                        _match = await NakamaBootstrap.Instance.Socket.JoinMatchAsync(arenaMatchId);
-                    }
-                    catch (Exception joinEx)
-                    {
-                        Match3LaunchContext.ClearArenaJoinArm();
-                        ArenaMatch8Bridge.BlockArenaJoinMatchId(arenaMatchId);
-                        Debug.LogWarning("[Match3] Arena JoinMatchAsync: " + joinEx.Message);
-                        MainThreadDispatcher.Enqueue(() => { SceneManager.LoadScene("ArenaMenu"); });
-                        return;
-                    }
-
-                    Match3LaunchContext.ConsumeArenaJoinArm();
-                    if (!string.IsNullOrEmpty(arenaOppUserId) && arenaOppUserId != _myUserId)
-                        _opUserId = arenaOppUserId;
-                    if (_match?.Presences != null)
-                        foreach (var p in _match.Presences)
-                            if (p.UserId != _myUserId)
-                            {
-                                _opUserId = p.UserId;
-                                _opDisplayName = ReadPresenceUsername(p);
-                                break;
-                            }
-                    _opponentIsServerBot = arenaOppIsBot ||
-                                          (!string.IsNullOrEmpty(_opUserId) &&
-                                           _opUserId.StartsWith("zz-bot-", StringComparison.Ordinal));
-                    if (!string.IsNullOrWhiteSpace(arenaOppHint))
-                        _opDisplayName = arenaOppHint;
-                    MainThreadDispatcher.Enqueue(OnMatchFound);
-                }
-                else if (_launchMode == Match3LaunchMode.Multiplayer &&
-                         Match3LaunchContext.TryPeekFriendRaceJoin(
-                             out var raceMatchId, out var raceOppHint, out var raceOppUserId, out _))
-                {
-                    _pvpProQueue = false;
-                    _isArenaTournamentMatch = false;
-                    _mmTcs?.TrySetCanceled();
-                    await CancelMatchmakerTicketAsync();
-                    if (!string.IsNullOrEmpty(raceOppUserId) && raceOppUserId != _myUserId)
-                        _opUserId = raceOppUserId;
-                    if (!string.IsNullOrWhiteSpace(raceOppHint))
-                        _opDisplayName = raceOppHint;
-                    _opponentIsServerBot = false;
-
-                    try
-                    {
-                        await ServerConnectionGuard.RequireAsync(_cts.Token);
-                        _match = await NakamaBootstrap.Instance.Socket.JoinMatchAsync(raceMatchId);
-                    }
-                    catch (Exception joinEx)
-                    {
-                        Match3LaunchContext.ClearFriendRaceJoinArm();
-                        Debug.LogWarning("[Match3] FriendRace JoinMatchAsync: " + joinEx.Message);
-                        MainThreadDispatcher.Enqueue(() =>
-                        {
-                            ExpeditionAudio.Play(ExpeditionCue.UiBlocked);
-                            _searchingPanel?.Show("Не удалось войти в матч.\n" + joinEx.Message);
-                        });
-                        return;
-                    }
-
-                    Match3LaunchContext.ConsumeFriendRaceJoinArm();
-                    if (_match?.Presences != null)
-                        foreach (var p in _match.Presences)
-                            if (p.UserId != _myUserId)
-                            {
-                                _opUserId = p.UserId;
-                                _opDisplayName = ReadPresenceUsername(p);
-                                break;
-                            }
-                    if (!string.IsNullOrWhiteSpace(raceOppHint))
-                        _opDisplayName = raceOppHint;
-                    MainThreadDispatcher.Enqueue(OnMatchFound);
-                }
-                else
-                {
-                    _isArenaTournamentMatch = false;
-                    _pendingLaunchTask = FindMatchAsync(_cts.Token);
-                    await _pendingLaunchTask;
-                    MainThreadDispatcher.Enqueue(OnMatchFound);
-                }
+                _pendingLaunchTask = LaunchMultiplayerAsync(_cts.Token);
+                await _pendingLaunchTask;
             }
-            catch (OperationCanceledException) { /* destroyed */ }
+            catch (OperationCanceledException) { /* destroyed or cancelled */ }
             catch (Exception e)
             {
+                if (_cancelPreparationIntent) return;
                 Debug.LogException(e);
                 MainThreadDispatcher.Enqueue(() =>
                 {
+                    if (this == null || _cancelPreparationIntent) return;
                     ExpeditionAudio.Play(ExpeditionCue.UiBlocked);
                     _searchingPanel?.Show("Ошибка подключения: " + e.Message);
                 });
             }
         }
 
+        private void RefreshSearchModeLabel() => _searchingPanel?.SetModeLabel(_isArenaTournamentMatch ? "Турнир" :
+            _isSoloBotMode ? "Экспедиция" : _pvpRaceQueue ? "Спуск" : _pvpProQueue ? "Дуэль Pro" : "Дуэль");
+
+        private async Task LaunchMultiplayerAsync(CancellationToken ct)
+        {
+            Match3LaunchContext.TryPeekArenaJoin(out var arenaMatchId, out _, out _, out _);
+            if (string.IsNullOrEmpty(arenaMatchId) && Match3LaunchContext.TryPeekRecoveredMatch(out var savedArena) &&
+                !string.IsNullOrEmpty(savedArena.arena_tournament_id))
+                arenaMatchId = savedArena.match_id;
+            if (!string.IsNullOrEmpty(arenaMatchId))
+            {
+                _isArenaTournamentMatch = true;
+                _pvpProQueue = _pvpRaceQueue = false;
+                RefreshSearchModeLabel();
+                _admissionMatchId = arenaMatchId;
+                _hud?.SetTournamentStage(Match3LaunchContext.PeekArenaRound(arenaMatchId));
+                _myUserId = NakamaBootstrap.Instance?.Session?.UserId;
+                BindCurrentBattleOwner();
+                await JoinPendingArenaMatchAsync(ct);
+                return;
+            }
+            await ServerConnectionGuard.RequireAsync(ct);
+            _myUserId = NakamaBootstrap.Instance.Session.UserId;
+            BindCurrentBattleOwner();
+            ReplaceMatchSocketHooks(NakamaBootstrap.Instance.Socket);
+            if (_cancelPreparationIntent || await TryRestoreExistingMatchAsync(ct, true) || _cancelPreparationIntent) return;
+            if (_launchMode == Match3LaunchMode.Multiplayer &&
+                Match3LaunchContext.TryPeekFriendRaceJoin(out var raceMatchId, out var raceOppHint, out var raceOppUserId, out _))
+            {
+                _pvpProQueue = false;
+                _isArenaTournamentMatch = false;
+                _mmTcs?.TrySetCanceled();
+                await CleanupMatchmakerTicketAsync();
+                if (_cancelPreparationIntent) return;
+                _admissionMatchId = raceMatchId;
+                if (!string.IsNullOrEmpty(raceOppUserId) && raceOppUserId != _myUserId)
+                    _opUserId = raceOppUserId;
+                if (!string.IsNullOrWhiteSpace(raceOppHint))
+                    _opDisplayName = raceOppHint;
+                _opponentIsServerBot = false;
+
+                try
+                {
+                    await ServerConnectionGuard.RequireAsync(ct);
+                    if (_cancelPreparationIntent) return;
+                    _match = await NakamaBootstrap.Instance.Socket.JoinMatchAsync(raceMatchId);
+                }
+                catch (Exception joinEx)
+                {
+                    Match3LaunchContext.ClearFriendRaceJoinArm();
+                    Debug.LogWarning("[Match3] FriendRace JoinMatchAsync: " + joinEx.Message);
+                    MainThreadDispatcher.Enqueue(() =>
+                    {
+                        ExpeditionAudio.Play(ExpeditionCue.UiBlocked);
+                        _searchingPanel?.Show("Не удалось войти в матч.\n" + joinEx.Message);
+                    });
+                    return;
+                }
+
+                Match3LaunchContext.ConsumeFriendRaceJoinArm();
+                if (_match?.Presences != null)
+                    foreach (var p in _match.Presences)
+                        if (p.UserId != _myUserId)
+                        {
+                            _opUserId = p.UserId;
+                            _opDisplayName = ReadPresenceUsername(p);
+                            break;
+                        }
+                if (!string.IsNullOrWhiteSpace(raceOppHint))
+                    _opDisplayName = raceOppHint;
+                MainThreadDispatcher.Enqueue(OnMatchFound);
+            }
+            else
+            {
+                _isArenaTournamentMatch = false;
+                await FindMatchAsync(ct);
+                if (_match != null) MainThreadDispatcher.Enqueue(OnMatchFound);
+            }
+        }
+
         private void OnDestroy()
         {
+            _capacityLifetime?.Cancel();
+            _capacityLifetime?.Dispose();
             _abilityFx?.CancelTransient();
             if (_botTurnRoutine != null)
             {
@@ -494,7 +516,7 @@ namespace Project.Match3
                 _botTurnRoutine = null;
             }
             _mmTcs?.TrySetCanceled();
-            _ = CancelMatchmakerTicketAsync();
+            _ = CleanupMatchmakerTicketAsync();
             _cts?.Cancel();
             _cts?.Dispose();
             if (_hookedSocket != null)
@@ -516,13 +538,16 @@ namespace Project.Match3
                     _connectionInputPaused = paused;
                     _boardView?.SetDimmed(paused || !_hasInitialBoardSync);
                     RefreshAbilityUi(_isMyTurn && !_inputBlocked, _gameEnded);
-                    if (recovered && _match != null) TryRecoverMatchNetworkFireAndForget();
+                    if (recovered && ActiveMatchId != null) TryRecoverMatchNetworkFireAndForget();
                 }
             }
-            if (!_useLocalBotSimulation && _match != null && BattleOwnerIsCurrent)
+            if (HasPendingArenaJoin && BattleOwnerIsCurrent && !_cancelPreparationIntent && !_isLeavingToMenu &&
+                !_reconnectInFlight && Time.unscaledTime >= _nextMatchRecovery && ServerConnectionGuard.CanPlay)
+                _pendingLaunchTask = JoinPendingArenaMatchAsync(_cts.Token);
+            if (!_useLocalBotSimulation && ActiveMatchId != null && BattleOwnerIsCurrent)
             {
                 var socket = NakamaBootstrap.Instance?.Socket;
-                if ((socket == null || !socket.IsConnected || !ServerConnectionGuard.CanPlay ||
+                if ((socket == null || !socket.IsConnected || !ReferenceEquals(socket, _hookedSocket) || !ServerConnectionGuard.CanPlay ||
                      _networkSnapshotPending && Time.unscaledTime >= _nextMatchRecovery) && !_reconnectInFlight)
                 {
                     _socketDownAccum += Time.unscaledDeltaTime;
@@ -536,19 +561,20 @@ namespace Project.Match3
                 else
                     _socketDownAccum = 0f;
             }
+            CheckMineTurnWakeup();
             UpdateHudTimerAndPhase();
         }
 
         private void OnApplicationPause(bool pauseStatus)
         {
-            if (pauseStatus || _gameEnded || _pendingGameOver || _useLocalBotSimulation || _match == null)
+            if (pauseStatus || _gameEnded || _pendingGameOver || _useLocalBotSimulation || ActiveMatchId == null)
                 return;
             TryRecoverMatchNetworkFireAndForget();
         }
 
         private void TryRecoverMatchNetworkFireAndForget()
         {
-            if (_reconnectInFlight || _gameEnded || _pendingGameOver || _useLocalBotSimulation || _match == null)
+            if (_reconnectInFlight || _gameEnded || _pendingGameOver || _useLocalBotSimulation || ActiveMatchId == null)
                 return;
             _ = RecoverMatchNetworkAsync();
         }
@@ -573,7 +599,7 @@ namespace Project.Match3
 
         private long AlignedUtcNowMsForHud() => _hasServerClockSample ? UtcNowMs() + _serverClockOffsetMs : UtcNowMs();
 
-        private float GetTurnDurationSeconds() => HasAffix("scree") ? TurnDuration / 3f : TurnDuration;
+        private float GetTurnDurationSeconds() => HasAffix("scree") ? Mathf.Max(1, Mathf.Floor(TurnDuration / 3f)) : TurnDuration;
 
         private float GetRemainingTurnSecondsForHud()
         {
@@ -631,7 +657,7 @@ namespace Project.Match3
             if (msg.globalBoss)
             {
                 _bossTurnPaused = msg.turnPaused;
-                if (msg.turnDurationSeconds > 0) _bossDecisionDuration = Mathf.Clamp(msg.turnDurationSeconds, 1, 120);
+                if (msg.turnDurationSeconds > 0) _bossDecisionDuration = Mathf.Max(1, msg.turnDurationSeconds);
             }
             _localTurnTimeoutDispatched = false;
             if (msg.turnEndsAtUnixMs > 0)
@@ -652,8 +678,13 @@ namespace Project.Match3
         /// <summary>Сервер стартует дедлайн хода только после этого (анимации на клиенте уже отыграны).</summary>
         private async void SendTurnInputReadyToServerFireAndForget()
         {
-            if (_gameEnded || _useLocalBotSimulation || _match == null || _matchRevealPending ||
+            if (_gameEnded || _useLocalBotSimulation || ActiveMatchId == null || _matchRevealPending ||
                 _cancelPreparationIntent || _isLeavingToMenu || !BattleOwnerIsCurrent || !ServerConnectionGuard.CanPlay) return;
+            if (_mineTurnId != null)
+            {
+                _mineReadyPending = true;
+                return;
+            }
             var socket = NakamaBootstrap.Instance?.Socket;
             if (socket == null) return;
             try
@@ -682,67 +713,121 @@ namespace Project.Match3
 
         private async Task FindMatchAsync(CancellationToken ct)
         {
-            await ServerConnectionGuard.RequireAsync(ct);
-            if (_cancelPreparationIntent) throw new OperationCanceledException("Search cancelled.", ct);
-            _mmTcs = new TaskCompletionSource<IMatchmakerMatched>();
+            while (!await FindMatchOrBotAsync(ct))
+            {
+                ct.ThrowIfCancellationRequested();
+                if (_cancelPreparationIntent) return;
+                _searchingPanel?.Show("Ищем игрока…");
+            }
+        }
+
+        private async Task<bool> FindMatchOrBotAsync(CancellationToken ct)
+        {
+            await Match3RecoveryService.RequireConnectionAsync(ct);
+            if (_cancelPreparationIntent) return true;
             ct.ThrowIfCancellationRequested();
-            await CancelMatchmakerTicketAsync();
+            var raceInfo = _pvpRaceQueue ? await ReadRaceSearchInfoAsync(ct) : null;
+            if (_cancelPreparationIntent) return true;
+            ct.ThrowIfCancellationRequested();
 
             // Очереди: classic / pro / race («Спуск») — не смешиваются.
             var rules = _pvpRaceQueue ? "race" : (_pvpProQueue ? "pro" : "classic");
             var query = $"+properties.mode:match3 +properties.rules:{rules}";
-            var ticket = await NakamaBootstrap.Instance.Socket.AddMatchmakerAsync(
-                query: query,
-                minCount: 2,
-                maxCount: 2,
-                stringProperties: new Dictionary<string, string>
-                {
-                    { "mode", "match3" },
-                    { "rules", rules },
-                });
-            _matchmakerTicket = ticket?.Ticket;
-            if (!ct.IsCancellationRequested && this != null && !string.IsNullOrEmpty(_matchmakerTicket))
-                ExpeditionAudio.Play(ExpeditionCue.QueueEnter);
-
-            IMatchmakerMatched matched = null;
-            var pending = _mmTcs.Task;
-            var searchStarted = Time.realtimeSinceStartup;
+            var socket = NakamaBootstrap.Instance.Socket;
+            ReplaceMatchSocketHooks(socket);
+            _waitingFreeAdmission = !_pvpRaceQueue;
+            _mmTcs = new TaskCompletionSource<IMatchmakerMatched>(TaskCreationOptions.RunContinuationsAsynchronously);
+            IMatchmakerMatched matched;
             try
             {
+                var ticket = await BattleCapacity.RunAsync(NakamaBootstrap.Instance.Session, rules, _capacitySearchId, async token =>
+                {
+                    token.ThrowIfCancellationRequested();
+                    _waitingFreeAdmission = false;
+                    _matchmakerSocket = socket;
+                    try
+                    {
+                        return await socket.AddMatchmakerAsync(query: query, minCount: 2, maxCount: 2,
+                            stringProperties: new Dictionary<string, string>
+                            {
+                                { "mode", "match3" }, { "rules", rules }, { "capacity_request_id", _capacitySearchId },
+                            });
+                    }
+                    catch (Exception e) when (BattleCapacityQueue.IsQueueRejection(e))
+                    {
+                        _matchmakerSocket = null;
+                        _waitingFreeAdmission = !_pvpRaceQueue;
+                        throw;
+                    }
+                }, null, _capacityLifetime.Token, () => _ = CancelPreparationAsync());
+                _matchmakerTicket = ticket?.Ticket;
+                if (string.IsNullOrEmpty(_matchmakerTicket)) throw new InvalidOperationException("matchmaker_ticket_unavailable");
+                if (_mmTcs.Task.Status == TaskStatus.RanToCompletion && _mmTcs.Task.Result.Ticket != _matchmakerTicket)
+                    _mmTcs = new TaskCompletionSource<IMatchmakerMatched>(TaskCreationOptions.RunContinuationsAsynchronously);
+                if (_cancelPreparationIntent) return true;
+                ct.ThrowIfCancellationRequested();
+                ExpeditionAudio.Play(ExpeditionCue.QueueEnter);
+
+                var pending = _mmTcs.Task;
+                var nextBotCheck = MatchmakerNow + (raceInfo?.BotWaitSeconds ?? 20);
                 while (!pending.IsCompleted)
                 {
                     ct.ThrowIfCancellationRequested();
+                    if (_cancelPreparationIntent) return true;
                     if (!CanSendGameplayInput) throw new InvalidOperationException(ServerConnectionGuard.UnavailableMessage);
-                    if (_pvpRaceQueue && (Time.realtimeSinceStartup - searchStarted) * 1000 >= RaceBotFillTimeoutMs) break;
+                    if (_pvpRaceQueue && MatchmakerNow >= nextBotCheck)
+                    {
+                        // Recheck before removing the ticket. An administrator can
+                        // disable fallback while this player is searching.
+                        raceInfo = await ReadRaceSearchInfoAsync(ct);
+                        if (_cancelPreparationIntent) return true;
+                        ct.ThrowIfCancellationRequested();
+                        if (pending.IsCompleted) break;
+                        if (raceInfo.BotAvailable) break;
+                        nextBotCheck = MatchmakerNow + raceInfo.BotWaitSeconds;
+                    }
                     await Task.WhenAny(pending, Task.Delay(200, ct));
                 }
-                if (pending.IsCompleted) matched = await pending;
-                else
+                if (_cancelPreparationIntent) return true;
+                if (!pending.IsCompleted)
                 {
-                    await CancelMatchmakerTicketAsync();
-                    if (pending.Status == TaskStatus.RanToCompletion) matched = await pending;
-                    else
+                    var removed = await RemoveMatchmakerTicketAsync();
+                    // A missing ticket can mean that a player match is still being assigned.
+                    if (!removed && !pending.IsCompleted && !_cancelPreparationIntent)
+                        await Task.WhenAny(pending, Task.Delay(1500, ct));
+                    if (_cancelPreparationIntent) return true;
+                    if (!pending.IsCompleted)
                     {
-                        _mmTcs = null;
-                        _matchmakerTicket = null;
-                        await ServerConnectionGuard.RequireAsync(ct);
+                        if (!removed && await TryRestoreExistingMatchAsync(ct, true)) return true;
+                        if (_cancelPreparationIntent) return true;
+                        ClearMatchmakerTicket();
                         _searchingPanel?.Show("Соперник не найден.\nПодключаем бота…");
-                        await CreateRaceVsBotAndJoinAsync(ct);
-                        return;
+                        return await CreateRaceVsBotAndJoinAsync(ct);
                     }
                 }
+                matched = await pending;
+            }
+            catch (AssignmentFailure failure)
+            {
+                // The matchmaker consumed the ticket before notifying both players.
+                ClearMatchmakerTicket();
+                if (_cancelPreparationIntent) return true;
+                if (failure.Message == "capacity_queued") return false;
+                throw;
             }
             catch
             {
-                _mmTcs?.TrySetCanceled();
-                await CancelMatchmakerTicketAsync();
+                if (_cancelPreparationIntent) return true;
+                await CleanupMatchmakerTicketAsync();
                 throw;
             }
 
-            _mmTcs = null;
-            _matchmakerTicket = null; // consumed by successful match
+            _admissionMatchId = matched.MatchId;
+            ClearMatchmakerTicket(); // Consumed by the authoritative matchmaker assignment.
             ct.ThrowIfCancellationRequested();
-            await ServerConnectionGuard.RequireAsync(ct);
+            if (_cancelPreparationIntent) return true;
+            await Match3RecoveryService.RequireConnectionAsync(ct);
+            if (_cancelPreparationIntent || !BattleOwnerIsCurrent) return true;
             _match = await NakamaBootstrap.Instance.Socket.JoinMatchAsync(matched);
 
             if (matched?.Users != null)
@@ -755,22 +840,46 @@ namespace Project.Match3
 
             _opponentIsServerBot = !string.IsNullOrEmpty(_opUserId) &&
                                   _opUserId.StartsWith("zz-bot-", StringComparison.Ordinal);
+            return true;
         }
 
-        private async Task CreateRaceVsBotAndJoinAsync(CancellationToken ct)
+        private async Task<RaceSearchInfo> ReadRaceSearchInfoAsync(CancellationToken ct)
+        {
+            var owner = Match3AccountOperation.Capture();
+            string json;
+#if UNITY_EDITOR
+            if (EditorRaceInfoOverride != null) json = await EditorRaceInfoOverride(ct);
+            else
+#endif
+            {
+                var payload = JsonUtility.ToJson(new SessionEpochRpcPayload { session_epoch = NakamaBootstrap.GetLocalSessionEpoch() });
+                var response = await owner.Bootstrap.Client.RpcAsync(owner.Session, RpcMatch3RaceInfo, payload, canceller: ct);
+                json = response?.Payload ?? "{}";
+            }
+            ct.ThrowIfCancellationRequested();
+            if (!BattleOwnerIsCurrent || !owner.IsSameAuthentication)
+                throw new OperationCanceledException("Authentication changed.", ct);
+            var info = JsonUtility.FromJson<RaceSearchInfo>(json);
+            if (info == null || !info.ok) throw new InvalidOperationException(info?.err ?? "race_info_unavailable");
+            return info;
+        }
+
+        private async Task<bool> CreateRaceVsBotAndJoinAsync(CancellationToken ct)
         {
             if (string.IsNullOrEmpty(_admissionRequestId)) _admissionRequestId = Guid.NewGuid().ToString("N");
             var payload = JsonUtility.ToJson(new RaceCreateRpcRequest
             {
                 session_epoch = NakamaBootstrap.GetLocalSessionEpoch(),
                 request_id = _admissionRequestId,
+                keep_entry_for_human = true,
             });
-            var rpc = await NakamaBootstrap.Instance.Client.RpcAsync(
-                NakamaBootstrap.Instance.Session, RpcMatch3RaceCreate, payload, canceller: ct);
+            var rpc = await BattleCapacity.RpcAsync(NakamaBootstrap.Instance.Session, "race", _capacitySearchId,
+                RpcMatch3RaceCreate, payload, _capacityLifetime.Token, () => _ = CancelPreparationAsync());
             var model = JsonUtility.FromJson<RaceCreateRpcResponse>(rpc?.Payload ?? "");
             if (!BattleOwnerIsCurrent) throw new OperationCanceledException("Authentication changed.", ct);
             if (model == null || !model.ok || string.IsNullOrEmpty(model.match_id))
             {
+                if (model != null && model.bots_disabled && !model.entry_refunded) return false;
                 var detail = model != null && !string.IsNullOrEmpty(model.err) ? model.err : "unknown";
                 throw new Exception("race_create_failed: " + detail);
             }
@@ -778,7 +887,7 @@ namespace Project.Match3
             if (model.race_goal_mana > 0)
                 _raceGoalMana = model.race_goal_mana;
             _admissionMatchId = model.match_id;
-            if (_cancelPreparationIntent) return;
+            if (_cancelPreparationIntent) return true;
 
             _opUserId = string.IsNullOrEmpty(model.bot_user_id) ? "zz-bot-race_bot" : model.bot_user_id;
             _opDisplayName = string.IsNullOrEmpty(model.bot_name) ? "Странник" : model.bot_name;
@@ -787,6 +896,7 @@ namespace Project.Match3
             var joined = await socket.JoinMatchAsync(model.match_id);
             if (!BattleOwnerIsCurrent || !ReferenceEquals(socket, NakamaBootstrap.Instance.Socket)) throw new OperationCanceledException("Transport changed.", ct);
             _match = joined;
+            return true;
         }
 
         private void OnMatchFound()
@@ -802,8 +912,8 @@ namespace Project.Match3
 
         private void BeginConfirmedMatchPresentation()
         {
-            if (_match == null || _revealedMatchId == _match.Id || _gameEnded || _cancelPreparationIntent || !BattleOwnerIsCurrent) return;
-            _revealedMatchId = _match.Id;
+            if (ActiveMatchId == null || _revealedMatchId == ActiveMatchId || _gameEnded || _cancelPreparationIntent || !BattleOwnerIsCurrent) return;
+            _revealedMatchId = ActiveMatchId;
             _matchRevealPending = true;
             StartGameWaitingServer();
             _searchingPanel?.SetCancelState("Отмена", true);
@@ -812,9 +922,15 @@ namespace Project.Match3
 
         private IEnumerator PresentConfirmedMatch()
         {
+            if (_isArenaTournamentMatch)
+            {
+                _searchingPanel?.ShowConnecting("Ждём подтверждения соперника и поля боя от сервера…");
+                while (!_hasInitialBoardSync && !_pendingGameOver && !_gameEnded && !_cancelPreparationIntent && BattleOwnerIsCurrent)
+                    yield return null;
+            }
             // Keep OP 17 (turn-ready) behind this reveal by queuing BoardSyncs.
             // The authoritative initial turn remains paused during the two seconds.
-            if (!_isSoloBotMode && !_opponentIsServerBot && !string.IsNullOrEmpty(_opUserId))
+            if (!_pendingGameOver && !_isSoloBotMode && !_opponentIsServerBot && !string.IsNullOrEmpty(_opUserId))
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
                 timeout.CancelAfter(1500);
@@ -823,11 +939,17 @@ namespace Project.Match3
                 if (appearance.Status == TaskStatus.RanToCompletion) _remoteAppearance = appearance.Result;
             }
             ApplyExpeditionPortraits();
-            for (var left = 2; left > 0 && !_gameEnded && !_cancelPreparationIntent && !_isLeavingToMenu && BattleOwnerIsCurrent; left--)
+            for (var left = 2; left > 0 && !_pendingGameOver && !_gameEnded && !_cancelPreparationIntent && !_isLeavingToMenu && BattleOwnerIsCurrent; left--)
             {
+                if (_isArenaTournamentMatch && !ServerConnectionGuard.CanPlay)
+                {
+                    _searchingPanel?.ShowConnecting("Восстанавливаем связь с турнирным боем…");
+                    _matchRevealRoutine = null;
+                    yield break;
+                }
                 _searchingPanel?.ShowReady(_opPanel?.avatarImage != null ? _opPanel.avatarImage.sprite : null,
                     !string.IsNullOrWhiteSpace(_opDisplayName) ? _opDisplayName : "Соперник", !_isSoloBotMode,
-                    $"Соперник готов. Бой начнётся через {left}…");
+                    $"До боя · {left}", _isSoloBotMode && !_isArenaTournamentMatch, ResolveMyDisplayName());
                 if (_isArenaTournamentMatch) ExpeditionAudio.Play(ExpeditionCue.TournamentCountdown);
                 yield return new WaitForSecondsRealtime(1);
             }
@@ -899,25 +1021,58 @@ namespace Project.Match3
         {
             if (await TryRestoreExistingMatchAsync(ct)) return;
             if (_cancelPreparationIntent) return;
-            _admissionRequestId = Guid.NewGuid().ToString("N");
+            var requestId = BattleCapacity.NewAttempt();
+            _waitingFreeAdmission = true;
             var safeBotId = string.IsNullOrWhiteSpace(botId) ? DefaultPveBotId : botId;
             var bot = _pveBots != null ? _pveBots.Find(x => x != null && x.id == safeBotId) : null;
             _activePveBotFloor = bot != null ? Mathf.Max(1, bot.floor) : 1;
+            var difficulty = _pveProgress?.mine?.current_difficulty;
+            if (string.IsNullOrWhiteSpace(difficulty)) difficulty = "easy";
             var payload = JsonUtility.ToJson(new PveCreateRpcRequest
             {
                 bot_id = safeBotId,
                 floor = bot != null ? Mathf.Max(1, bot.floor) : 1,
-                difficulty = _pveProgress != null && _pveProgress.mine != null && !string.IsNullOrWhiteSpace(_pveProgress.mine.current_difficulty)
-                    ? _pveProgress.mine.current_difficulty
-                    : "easy",
+                difficulty = difficulty,
+                relic_catalog_version = 2,
+                turn_protocol = 1,
                 session_epoch = NakamaBootstrap.GetLocalSessionEpoch(),
-                request_id = _admissionRequestId,
+                request_id = requestId,
             });
-            var rpc = await NakamaBootstrap.Instance.Client.RpcAsync(
-                NakamaBootstrap.Instance.Session, RpcMatch3PveCreate, payload, canceller: ct);
-
-            var model = JsonUtility.FromJson<PveCreateRpcResponse>(rpc?.Payload ?? "");
-            if (!BattleOwnerIsCurrent) throw new OperationCanceledException("Authentication changed.", ct);
+            var boot = NakamaBootstrap.Instance;
+            var session = boot.Session;
+            var owner = LocalAccountCacheScope.Current;
+            var epoch = NakamaBootstrap.GetLocalSessionEpoch();
+            var generation = boot.AuthenticationGeneration;
+            bool SameOwner() => ReferenceEquals(session, boot.Session) && boot.AuthenticationGeneration == generation &&
+                epoch == NakamaBootstrap.GetLocalSessionEpoch() && LocalAccountCacheScope.IsCurrent(owner);
+            PlayerResourcesService.Preview preview = null;
+            long sequence = 0;
+            bool sent = false, reconciled = false;
+            PveCreateRpcResponse model;
+            try
+            {
+                var rpc = await BattleCapacity.RpcAsync(session, "mine_turn", requestId, RpcMatch3PveCreate, payload, _capacityLifetime.Token,
+                    () => _ = CancelPreparationAsync(), submitted =>
+                    {
+                        sent = submitted; _waitingFreeAdmission = !submitted; _admissionRequestId = submitted ? requestId : null;
+                        preview?.Dispose(); preview = null;
+                        if (!submitted) return;
+                        sequence = PlayerResourcesService.NextRequestSequence();
+                        if (difficulty == _pvePriceDifficulty) preview = PlayerResourcesService.PreviewMineAdmission(bot?.cost_attack);
+                    });
+                if (!SameOwner() || !BattleOwnerIsCurrent) throw new OperationCanceledException("Authentication changed.", ct);
+                model = JsonUtility.FromJson<PveCreateRpcResponse>(rpc?.Payload ?? "");
+                if (model?.ok == true)
+                {
+                    reconciled = PlayerResourcesService.ApplyMineAdmission(owner, sequence, model.admission_wallet, model.energy_max);
+                    if (!string.IsNullOrEmpty(model.request_id)) _admissionRequestId = model.request_id;
+                }
+            }
+            finally
+            {
+                preview?.Dispose();
+                if (sent && !reconciled && SameOwner()) _ = PlayerResourcesService.RefreshAfterUncertainReplyAsync();
+            }
             if (model == null || !model.ok || string.IsNullOrEmpty(model.match_id))
             {
                 var detail = model != null && !string.IsNullOrEmpty(model.err) ? model.err : "unknown";
@@ -932,10 +1087,7 @@ namespace Project.Match3
             UpdateAffixHud();
 
             _opUserId = string.IsNullOrEmpty(model.bot_user_id) ? ("zz-bot-" + DefaultPveBotId) : model.bot_user_id;
-            var socket = NakamaBootstrap.Instance.Socket;
-            var joined = await socket.JoinMatchAsync(model.match_id);
-            if (!BattleOwnerIsCurrent || !ReferenceEquals(socket, NakamaBootstrap.Instance.Socket)) throw new OperationCanceledException("Transport changed.", ct);
-            _match = joined;
+            await JoinBattleTransportAsync(model.match_id, ct);
             var botName = string.IsNullOrEmpty(model.bot_name) ? "Бот" : model.bot_name;
             MainThreadDispatcher.Enqueue(() => OnBotMatchFound(botName));
         }
@@ -951,6 +1103,7 @@ namespace Project.Match3
 
             _pveBots = new List<PveBotInfo>(model.bots);
             _pveProgress = model.progression ?? new PveProgressInfo();
+            _pvePriceDifficulty = _pveProgress.mine?.current_difficulty;
             _myProgressionLevel = Mathf.Max(1, _pveProgress.level);
             _selectedPveBotIndex = Mathf.Clamp(_selectedPveBotIndex, 0, _pveBots.Count - 1);
             ct.ThrowIfCancellationRequested();
@@ -972,8 +1125,8 @@ namespace Project.Match3
 
         private void PlayBattleStartSound()
         {
-            if (string.IsNullOrEmpty(_match?.Id) || _match.Id == _audioBattleStartedMatchId) return;
-            _audioBattleStartedMatchId = _match.Id;
+            if (string.IsNullOrEmpty(ActiveMatchId) || ActiveMatchId == _audioBattleStartedMatchId) return;
+            _audioBattleStartedMatchId = ActiveMatchId;
             ExpeditionAudio.Play(ExpeditionCue.BattleStart);
         }
 
@@ -1074,6 +1227,8 @@ namespace Project.Match3
             _nextMatchRecovery = Time.unscaledTime + 8;
             _hud?.ResetRoundNumber();
             _hasInitialBoardSync = false;
+            _canUseTestBoost = false;
+            HideCheatRowsOverlay();
             _pendingBoardSyncs.Clear();
             _silentBoardSyncs.Clear();
             _presentationSyncGate.Reset();
@@ -1082,7 +1237,7 @@ namespace Project.Match3
             _pendingGameOver = false;
             _pendingGameOverWon = false;
             _pendingGameOverDraw = false;
-            _remoteSelX = _remoteSelY = -1;
+            _endedByTurnTimeouts = false;
             _boardView?.RefreshAll(_board);
             RefreshStatsUI();
             RefreshAbilityUi(false, _gameEnded);
@@ -1106,7 +1261,7 @@ namespace Project.Match3
 
         private void BeginMyTurn()
         {
-            var turnDuration = HasAffix("scree") ? (TurnDuration / 3f) : TurnDuration;
+            var turnDuration = GetTurnDurationSeconds();
             if (_botTurnRoutine != null)
             {
                 StopCoroutine(_botTurnRoutine);
@@ -1121,7 +1276,6 @@ namespace Project.Match3
             ClearAbilityAim();
             _selX = _selY = -1;
             _boardView?.ClearSelections();
-            _remoteSelX = _remoteSelY = -1;
             _abilityPanel?.ShowHint(false);
             _abilityPanel?.SetSelectedAbility(null);
 
@@ -1134,7 +1288,7 @@ namespace Project.Match3
 
         private void BeginOpponentTurn()
         {
-            var turnDuration = HasAffix("scree") ? (TurnDuration / 3f) : TurnDuration;
+            var turnDuration = GetTurnDurationSeconds();
             _isMyTurn    = false;
             _turnTimer   = turnDuration;
             if (_turnEndsAtUnixMs <= 0 && _useLocalBotSimulation)
@@ -1143,7 +1297,6 @@ namespace Project.Match3
             _pendingAbility = null;
             _selX = _selY = -1;
             _boardView?.ClearSelections();
-            _remoteSelX = _remoteSelY = -1;
             _abilityPanel?.ShowHint(false);
             _abilityPanel?.SetSelectedAbility(null);
 
@@ -1209,19 +1362,16 @@ namespace Project.Match3
             {
                 _selX = x; _selY = y;
                 _boardView?.SetCellSelected(x, y, true);
-                SendSelectionSync(x, y, true);
             }
             else if (_selX == x && _selY == y)
             {
                 _boardView?.SetCellSelected(x, y, false);
-                SendSelectionSync(x, y, false);
                 _selX = _selY = -1;
             }
             else
             {
                 int px = _selX, py = _selY;
                 _boardView?.SetCellSelected(px, py, false);
-                SendSelectionSync(px, py, false);
                 _selX = _selY = -1;
                 TrySwapCells(px, py, x, y);
             }
@@ -1236,7 +1386,6 @@ namespace Project.Match3
             if (_selX >= 0 && _selY >= 0)
             {
                 _boardView?.SetCellSelected(_selX, _selY, false);
-                SendSelectionSync(_selX, _selY, false);
                 _selX = _selY = -1;
             }
 
@@ -1250,7 +1399,6 @@ namespace Project.Match3
                 // Not adjacent → select new cell.
                 _selX = x2; _selY = y2;
                 _boardView?.SetCellSelected(x2, y2, true);
-                SendSelectionSync(x2, y2, true);
                 return;
             }
 
@@ -1357,25 +1505,22 @@ namespace Project.Match3
             _lastRewardRecipeItemId = string.Empty;
             _lastRewardPending = false; _lastRewardItemLootPendingCount = 0;
             _lastRewardPendingItems = Array.Empty<M3ItemLoot>();
+            _lastRewardDeliveredItems = Array.Empty<M3ItemLoot>();
             _lastRewardIngotDef = string.Empty; _arenaCraftPendingCount = 0;
+            _arenaMeadReward = null;
         }
 
         private string ResolveMyDisplayName()
         {
-            if (!string.IsNullOrWhiteSpace(_myUserId))
-            {
-                var perUserName = PlayerPrefs.GetString(PrefUserNameByUserIdPrefix + _myUserId, string.Empty);
-                if (!string.IsNullOrWhiteSpace(perUserName))
-                    return perUserName;
-            }
-
             var session = NakamaBootstrap.Instance != null ? NakamaBootstrap.Instance.Session : null;
+            if (session == null || !string.IsNullOrEmpty(_myUserId) && session.UserId != _myUserId) return "Вы";
+            var name = Project.Character.NicknameService.CachedUsername();
+            if (!string.IsNullOrWhiteSpace(name)) return name;
             var sessionUsername = ReadUsernameFromObject(session);
             if (!string.IsNullOrWhiteSpace(sessionUsername))
                 return sessionUsername;
 
-            var fallback = PlayerPrefs.GetString(PrefLastKnownUsername, string.Empty);
-            return string.IsNullOrWhiteSpace(fallback) ? "Вы" : fallback;
+            return "Вы";
         }
 
         private static string ReadPresenceUsername(IUserPresence presence)
@@ -1496,10 +1641,11 @@ namespace Project.Match3
 
             var count = 0;
             count += AddRewardRow(rewardExpSprite, rewardXp);
-            count += AddRewardRow(rewardGoldSprite, rewardGold);
-            count += AddRewardRow(rewardOreSprite, rewardOre);
+            var mead = won ? _arenaMeadReward : null;
+            count += AddRewardRow(rewardGoldSprite, rewardGold, mead?.goldBefore ?? 0, mead?.goldBonus ?? 0);
+            count += AddRewardRow(rewardOreSprite, rewardOre, mead?.oreBefore ?? 0, mead?.oreBonus ?? 0);
             count += AddRewardRow(rewardMatterSprite, rewardMatter);
-            count += AddRewardRow(ResolvePveIngotRewardRowSprite(), _lastRewardIngots);
+            count += AddRewardRow(ResolvePveIngotRewardRowSprite(), _lastRewardIngots, mead?.ingotsBefore ?? 0, mead?.ingotsBonus ?? 0);
             if (!string.IsNullOrWhiteSpace(_lastRewardKeyId) && _lastRewardKeyAmount > 0)
                 count += AddRewardRowDisplay(rewardKeySprite, "+" + _lastRewardKeyAmount);
             if (!string.IsNullOrWhiteSpace(_lastRewardBlueprint) && string.IsNullOrWhiteSpace(_lastRewardRecipeItemId))
@@ -1516,6 +1662,13 @@ namespace Project.Match3
             }
             if (_lastRewardTesseract > 0)
                 count += AddRewardRow(rewardTesseractSprite, _lastRewardTesseract);
+            foreach (var item in _lastRewardDeliveredItems)
+            {
+                if (item == null || item.amount <= 0 || item.def_id is not ("craft_boost_15" or "craft_boost_30" or "craft_boost_60")) continue;
+                var def = itemCatalog != null ? itemCatalog.Get(item.def_id) : null;
+                var icon = def?.Icon ?? Resources.Load<Sprite>("Expedition/ItemIcons/" + item.def_id);
+                count += AddRewardRowDisplay(icon, $"×{item.amount}");
+            }
 
             if (_lastRewardPending)
             {
@@ -1551,6 +1704,7 @@ namespace Project.Match3
             }
 
             _gameOverRewardRowsRoot.gameObject.SetActive(count > 0);
+            StartArenaMeadRewardsAnimation();
         }
 
         private void AddPendingLootNotice(string message)
@@ -1570,6 +1724,7 @@ namespace Project.Match3
 
         private void ClearRewardRows()
         {
+            ClearArenaMeadRewardsAnimation();
             _gameOverRewardLineRoot = null;
             _gameOverRewardSlotsInLine = 0;
             if (_gameOverRewardRowsRoot == null)
@@ -1611,14 +1766,21 @@ namespace Project.Match3
             _gameOverRewardSlotsInLine = 0;
         }
 
-        private int AddRewardRow(Sprite icon, int value)
+        private int AddRewardRow(Sprite icon, int value, int beforeMead = 0, int meadBonus = 0)
         {
             if (value <= 0)
                 return 0;
+            if (meadBonus > 0 && beforeMead >= 0 && (long)beforeMead + meadBonus == value)
+            {
+                _gameOverRewardLineRoot = null;
+                var count = AddRewardRowDisplay(icon, "+" + beforeMead, beforeMead, meadBonus);
+                _gameOverRewardLineRoot = null;
+                return count;
+            }
             return AddRewardRowDisplay(icon, "+" + value);
         }
 
-        private int AddRewardRowDisplay(Sprite icon, string valueText)
+        private int AddRewardRowDisplay(Sprite icon, string valueText, int beforeMead = 0, int meadBonus = 0)
         {
             if (_gameOverRewardRowsRoot == null || string.IsNullOrEmpty(valueText))
                 return 0;
@@ -1678,6 +1840,7 @@ namespace Project.Match3
             textLe.minWidth = 0f;
             textLe.flexibleWidth = 0f;
 
+            if (meadBonus > 0) PrepareArenaMeadRewardRow(rowRt, text, beforeMead, meadBonus);
             _gameOverRewardSlotsInLine++;
             return 1;
         }
@@ -1688,10 +1851,10 @@ namespace Project.Match3
             _boardView?.ClearAbilityImpact();
             if (_isGlobalBoss) { ShowGlobalBossOutcome(); return; }
             var isDraw = _pendingGameOverDraw;
-            if (!isDraw)
+            if (!isDraw && !_isFriendlyMatch)
                 ReportAchievementProgressAfterGameOver(won);
 
-            if (_match != null)
+            if (ActiveMatchId != null && !_isFriendlyMatch)
                 _ = PullAchievementsAuthoritativeSyncAsync();
 
             _isMyTurn    = false;
@@ -1711,9 +1874,14 @@ namespace Project.Match3
                     arenaTitle = "Победа в турнире!";
             }
             if (_hud != null && _hud.affixTooltipRoot != null) _hud.affixTooltipRoot.gameObject.SetActive(false);
-            _gameOverPanel?.Show(won, _lastRewardText, arenaTitle, _matchCancelled);
+            var timeoutNotice = _endedByTurnTimeouts
+                ? (won ? "Соперник пропустил два хода подряд." : "Вы пропустили два хода подряд.")
+                : null;
+            _gameOverPanel?.Show(won, _lastRewardText, arenaTitle, _matchCancelled, timeoutNotice);
             // Ничья в Спуске тоже с наградой (refund entry + XP) — не подменять на fake loss XP.
             RefreshGameOverRewardRows(won || isDraw);
+            if (_gameOverPanel != null && won && _arenaMeadReward != null)
+                Match3RecoveryService.RememberArenaMeadOutcome(_arenaMeadOutcomeMatchId, _battleOwnerScope);
         }
 
         private void ReportAchievementProgressAfterGameOver(bool won)
@@ -1821,23 +1989,21 @@ namespace Project.Match3
                 HandleLocalActionRequest(req, _myUserId);
                 return;
             }
-            if (_match == null) return;
+            if (ActiveMatchId == null) return;
             _ = SendStateAsync(M3Op.ActionRequest,
                 Encoding.UTF8.GetBytes(JsonUtility.ToJson(req)));
         }
 
-        private void SendSelectionSync(int x, int y, bool selected)
+        private void RequestTestBoost()
         {
-            if (_gameEnded) return;
-            if (_useLocalBotSimulation) return;
-            if (_match == null) return;
-            var msg = new M3SelectionSyncMsg { x = x, y = y, selected = selected };
-            _ = SendStateAsync(M3Op.SelectionSync, Encoding.UTF8.GetBytes(JsonUtility.ToJson(msg)));
+            if (!CanShowTestBoost() || !CanSendGameplayInput || ActiveMatchId == null) return;
+            _ = SendStateAsync(M3Op.ActionRequest, Encoding.UTF8.GetBytes("{\"actionType\":\"test_boost\"}"));
         }
 
         private void RequestSnapshot()
         {
-            if (_useLocalBotSimulation || _match == null || _gameEnded) return;
+            if (_useLocalBotSimulation || ActiveMatchId == null || _gameEnded || _networkSnapshotPending && !_snapshotTransportReady) return;
+            if (_mineTurnId != null && (_mineTurnBusy || _hasInitialBoardSync && _matchRevealPending)) return;
             _awaitingPresentationSnapshot = true;
             _ = SendStateAsync(M3Op.SnapshotRequest, Encoding.UTF8.GetBytes("{}"));
         }
@@ -1852,7 +2018,7 @@ namespace Project.Match3
             }
             _snapshotRetryRoutine = null;
             if (!_hasInitialBoardSync && !_gameEnded && !_pendingGameOver)
-                _searchingPanel?.Show("Бой ещё не подтверждён сервером.\nПроверяем подключение и состояние матча…");
+                _searchingPanel?.ShowConnecting("Бой ещё не подтверждён сервером.\nПроверяем подключение и состояние матча…");
         }
 
         private async Task SendStateAsync(long opCode, byte[] data)
@@ -1861,6 +2027,11 @@ namespace Project.Match3
             {
                 if (_useLocalBotSimulation) return;
                 if (!BattleOwnerIsCurrent || _cancelPreparationIntent || _isLeavingToMenu) return;
+                if (_mineTurnId != null)
+                {
+                    await SendMineTurnAsync(opCode == M3Op.SnapshotRequest ? 0 : opCode, data);
+                    return;
+                }
                 if (_match != null && NakamaBootstrap.Instance?.Socket?.IsConnected == true)
                 {
 #if UNITY_EDITOR
@@ -1880,10 +2051,15 @@ namespace Project.Match3
 
         private void HookSocket(ISocket socket)
         {
-            _socketMatchmakerHandler = value => { if (ReferenceEquals(socket, _hookedSocket) && BattleOwnerIsCurrent) OnMatchmakerMatched(value); };
+            _socketMatchmakerHandler = value => MainThreadDispatcher.Enqueue(() => OnMatchmakerMatched(socket, value));
+            _socketAssignmentFailureHandler = value =>
+            {
+                if (value?.Code == 10048) MainThreadDispatcher.Enqueue(() => OnAssignmentFailure(socket, value));
+            };
             _socketStateHandler = value => { if (ReferenceEquals(socket, _hookedSocket) && BattleOwnerIsCurrent) OnMatchState(value); };
             _socketPresenceHandler = value => { if (ReferenceEquals(socket, _hookedSocket) && BattleOwnerIsCurrent) OnMatchPresence(value); };
             socket.ReceivedMatchmakerMatched += _socketMatchmakerHandler;
+            socket.ReceivedNotification += _socketAssignmentFailureHandler;
             socket.ReceivedMatchState += _socketStateHandler;
             socket.ReceivedMatchPresence += _socketPresenceHandler;
         }
@@ -1891,13 +2067,35 @@ namespace Project.Match3
         private void UnhookSocket(ISocket socket)
         {
             socket.ReceivedMatchmakerMatched -= _socketMatchmakerHandler;
+            socket.ReceivedNotification -= _socketAssignmentFailureHandler;
             socket.ReceivedMatchState -= _socketStateHandler;
             socket.ReceivedMatchPresence -= _socketPresenceHandler;
         }
 
-        private void OnMatchmakerMatched(IMatchmakerMatched matched)
+        private void OnMatchmakerMatched(ISocket socket, IMatchmakerMatched matched)
         {
-            if (CanSendGameplayInput) _mmTcs?.TrySetResult(matched);
+            if (this == null || !BattleOwnerIsCurrent || !ReferenceEquals(socket, _matchmakerSocket) || string.IsNullOrEmpty(matched?.MatchId)) return;
+            if (string.IsNullOrEmpty(_matchmakerTicket) || matched.Ticket == _matchmakerTicket)
+                _mmTcs?.TrySetResult(matched);
+        }
+
+        [Serializable] private sealed class AssignmentNotice { public string request_id, mode, ticket, reason; }
+        private sealed class AssignmentFailure : Exception { public AssignmentFailure(string reason) : base(reason) { } }
+
+        private void OnAssignmentFailure(ISocket socket, IApiNotification message)
+        {
+            if (this == null || _match != null || _cancelPreparationIntent || !BattleOwnerIsCurrent ||
+                !ReferenceEquals(socket, _matchmakerSocket) || _mmTcs == null || _mmTcs.Task.IsCompleted ||
+                (!string.IsNullOrEmpty(message.SenderId) && message.SenderId != Guid.Empty.ToString()) ||
+                (!string.IsNullOrEmpty(message.Id) && message.Id == _lastFailureNotification)) return;
+            AssignmentNotice notice;
+            try { notice = JsonUtility.FromJson<AssignmentNotice>(message.Content); }
+            catch (ArgumentException) { return; }
+            if (notice == null || notice.request_id != _capacitySearchId || string.IsNullOrEmpty(notice.reason) ||
+                notice.mode != (_pvpRaceQueue ? "race" : _pvpProQueue ? "pro" : "classic") ||
+                !string.IsNullOrEmpty(_matchmakerTicket) && !string.IsNullOrEmpty(notice.ticket) && notice.ticket != _matchmakerTicket) return;
+            _lastFailureNotification = message.Id;
+            _mmTcs.TrySetException(new AssignmentFailure(notice.reason));
         }
 
         private void OnMatchPresence(IMatchPresenceEvent e)
@@ -1951,29 +2149,41 @@ namespace Project.Match3
 
         private void OnMatchState(IMatchState state)
         {
-            if (_match == null || state.MatchId != _match.Id) return;
-            // Capture readiness at receive time: a queued pre-join checkpoint must not
-            // become eligible merely because JoinMatchAsync completes before dispatch.
-            if (state.OpCode == M3Op.BoardSync && _networkSnapshotPending && !_snapshotTransportReady) return;
-
+            if (_match == null || state.MatchId != _match.Id || state.OpCode == M3Op.LegacySelectionSync) return;
             string json;
             try { json = Encoding.UTF8.GetString(state.State); } catch { return; }
+            ReceiveBattleEvent(state.MatchId, state.OpCode, json);
+        }
 
-            if (state.OpCode == M3Op.BoardSync)
+        private void ReceiveBattleEvent(string matchId, long opCode, string json, bool checkpoint = false)
+        {
+            // Capture readiness at receive time, before dispatching callbacks for this transport generation.
+            if (opCode == M3Op.BoardSync && _networkSnapshotPending && !_snapshotTransportReady) return;
+            if (opCode == M3Op.BoardSync)
             {
                 M3BoardSyncMsg msg;
                 try { msg = JsonUtility.FromJson<M3BoardSyncMsg>(json); } catch { return; }
-                QueueMatchCallback(state, () => OnBoardSyncReceived(msg));
+                // On resume the most recent full board includes any move settled while the phone was away.
+                if (checkpoint && msg != null) msg.actionType = 0;
+                QueueMatchCallback(matchId, () => OnBoardSyncReceived(msg));
             }
-            else if (state.OpCode == M3Op.GameOver)
+            else if (opCode == M3Op.TestBoostStats)
+            {
+                M3TestBoostMsg msg;
+                try { msg = JsonUtility.FromJson<M3TestBoostMsg>(json); } catch { return; }
+                QueueMatchCallback(matchId, () => OnTestBoostStatsReceived(msg));
+            }
+            else if (opCode == M3Op.GameOver)
             {
                 M3GameOverMsg msg;
                 try { msg = JsonUtility.FromJson<M3GameOverMsg>(json); } catch { return; }
-                QueueMatchCallback(state, () =>
+                QueueMatchCallback(matchId, () =>
                 {
-                    if (_gameEnded || _pendingGameOver) return;
-                    Match3RecoveryService.RememberTerminal(state.MatchId);
+                    if (msg == null || _gameEnded || _pendingGameOver) return;
+                    Match3RecoveryService.RememberTerminal(matchId);
                     _matchCancelled = msg.matchCancelled;
+                    _endedByTurnTimeouts = msg.endReason == "consecutive_turn_timeouts";
+                    _isFriendlyMatch |= msg.friendlyMatch;
                     if (msg.globalBoss)
                     {
                         _isGlobalBoss = true; _bossGameOver = msg; ClearLastPveRewards();
@@ -1985,7 +2195,13 @@ namespace Project.Match3
                     _lastRewardPending = receivesOwnReward && msg.rewardPending;
                     _lastRewardItemLootPendingCount = receivesOwnReward ? Math.Max(0L, msg.itemLootPendingCount) : 0;
                     _lastRewardPendingItems = receivesOwnReward && msg.pendingItems != null ? msg.pendingItems : Array.Empty<M3ItemLoot>();
-                    if (_isSoloBotMode)
+                    _lastRewardDeliveredItems = receivesOwnReward && msg.deliveredItems != null ? msg.deliveredItems : Array.Empty<M3ItemLoot>();
+                    if (_isFriendlyMatch)
+                    {
+                        ClearLastPveRewards();
+                        _lastRewardText = _matchCancelled ? string.Empty : "Товарищеский матч · без наград";
+                    }
+                    else if (_isSoloBotMode)
                     {
                         var rxp = Mathf.Max(0, msg.rewardXp);
                         var rgold = Mathf.Max(0, msg.rewardGold);
@@ -2047,34 +2263,18 @@ namespace Project.Match3
                     }
                     _pendingGameOver = true;
                     _pendingGameOverDraw = msg.isDraw || msg.matchCancelled;
-                    _pendingGameOverWon = !msg.isDraw && msg.winnerUserId == _myUserId;
-                    _arenaGameOverRound = msg.arenaRound ?? string.Empty;
-                    _arenaGameOverBetTier = msg.arenaBetTier ?? string.Empty;
-                    _arenaGameOverKind = msg.arenaKind ?? string.Empty;
-                    // If server included final prize for UI, reuse existing reward UI.
-                    if (_isArenaTournamentMatch && _pendingGameOverWon && string.Equals(_arenaGameOverRound, "final", StringComparison.Ordinal))
-                    {
-                        _lastRewardGold = msg.rewardGold;
-                        _lastRewardOre = msg.rewardOre;
-                        _lastRewardXp = 0;
-                        _lastRewardMatter = 0;
-                        _lastRewardIngots = 0;
-                        _lastRewardKeyId = "";
-                        _lastRewardKeyAmount = 0;
-                        _lastRewardBlueprint = "";
-                        _lastRewardRecipeItemId = "";
-                        _lastRewardTesseract = 0;
-                        _lastRewardText = BuildRewardLinesTextFull(0, _lastRewardGold, _lastRewardOre, 0, 0, "", 0, "", "", 0);
-                    }
-                    ApplyOwnArenaCraftRewards(msg);
+                    _pendingGameOverWon = !_pendingGameOverDraw && !string.IsNullOrEmpty(_myUserId) &&
+                                          string.Equals(msg.winnerUserId, _myUserId, StringComparison.Ordinal);
+                    ApplyArenaGameOverRewards(msg);
+                    if (_arenaMeadReward != null) _arenaMeadOutcomeMatchId = matchId;
                     TryShowDeferredGameOver();
                 });
             }
-            else if (state.OpCode == M3Op.PeerDisconnect)
+            else if (opCode == M3Op.PeerDisconnect)
             {
                 M3PeerDisconnectMsg msg;
                 try { msg = JsonUtility.FromJson<M3PeerDisconnectMsg>(json); } catch { return; }
-                QueueMatchCallback(state, () =>
+                QueueMatchCallback(matchId, () =>
                 {
                     if (_gameEnded) return;
                     if (string.IsNullOrEmpty(msg.disconnectedUserId) || msg.disconnectedUserId == _myUserId)
@@ -2083,17 +2283,25 @@ namespace Project.Match3
                     _hud?.SetTurn("Соперник потерял связь. Ожидаем до " + sec + " сек.");
                 });
             }
-            else if (state.OpCode == M3Op.PlayerLeft)
+            else if (opCode == M3Op.PlayerLeft)
             {
                 // Сервер уже шлёт OP_GAME_OVER с winner и (для финала турнира) наградами.
                 // Мгновенный ShowGameOver здесь гонится с тем же сообщением → пустые строки награды.
             }
-            else if (state.OpCode == M3Op.ActionReject)
+            else if (opCode == M3Op.ActionReject)
             {
                 M3ActionRejectMsg msg;
                 try { msg = JsonUtility.FromJson<M3ActionRejectMsg>(json); } catch { return; }
-                QueueMatchCallback(state, () =>
+                QueueMatchCallback(matchId, () =>
                 {
+                    if (msg == null) return;
+                    if (msg.reason == "test_boost_forbidden")
+                    {
+                        _canUseTestBoost = false;
+                        RefreshTestBoostButton();
+                        return;
+                    }
+                    if (msg.reason == "test_boost_unavailable") return;
                     _inputBlocked = true;
                     RefreshAbilityUi(false, _gameEnded);
                     if (!string.IsNullOrEmpty(msg.reason))
@@ -2102,13 +2310,6 @@ namespace Project.Match3
                         TryRecoverMatchNetworkFireAndForget();
                     else RequestSnapshot();
                 });
-            }
-            else if (state.OpCode == M3Op.SelectionSync)
-            {
-                if (state.UserPresence?.UserId == _myUserId) return;
-                M3SelectionSyncMsg msg;
-                try { msg = JsonUtility.FromJson<M3SelectionSyncMsg>(json); } catch { return; }
-                QueueMatchCallback(state, () => OnRemoteSelection(msg));
             }
         }
 
@@ -2132,6 +2333,7 @@ namespace Project.Match3
             var recovering = _awaitingPresentationSnapshot && msg != null && msg.actionType == 0;
             if (_networkSnapshotPending && !_snapshotTransportReady) return;
             if (!_presentationSyncGate.TryAccept(msg, recovering)) return;
+            if (msg.combatRules != null) _combatRules = msg.combatRules;
             SampleServerClockOnReceive(msg);
             var silent = !_hasInitialBoardSync || _awaitingPresentationSnapshot ||
                          (msg.actionType == 0 && !HasBossAbilityAction(msg));
@@ -2148,13 +2350,31 @@ namespace Project.Match3
             if (silent) _silentBoardSyncs.Add(msg);
 
             EnsureCheatRowsOverlay(msg);
+            _canUseTestBoost = msg.canUseTestBoost;
 
             _hasInitialBoardSync = true;
             if (_snapshotRetryRoutine != null && !_networkSnapshotPending) { StopCoroutine(_snapshotRetryRoutine); _snapshotRetryRoutine = null; }
-            _pendingBoardSyncs.Enqueue(msg);
+            _pendingBoardSyncs.Enqueue((msg, null));
             _inputBlocked = true;
             RefreshAbilityUi(false, _gameEnded);
             TryStartNextBoardSync();
+        }
+
+        private void OnTestBoostStatsReceived(M3TestBoostMsg msg)
+        {
+            if (!_hasInitialBoardSync || _gameEnded || _cancelPreparationIntent || msg == null ||
+                string.IsNullOrEmpty(msg.userId) || msg.baseDamage < 0 || !(msg.baseCrit >= 0f) || float.IsInfinity(msg.baseCrit)) return;
+            _pendingBoardSyncs.Enqueue((null, msg));
+            TryStartNextBoardSync();
+        }
+
+        private void ApplyTestBoostStats(M3TestBoostMsg msg)
+        {
+            var stats = msg.userId == _myUserId ? _myStats : msg.userId == _opUserId ? _opStats : null;
+            if (stats == null) return;
+            stats.baseDamage = msg.baseDamage;
+            stats.baseCrit = msg.baseCrit;
+            RefreshCombatStatsUI();
         }
 
         private void EnsureCheatRowsOverlay(M3BoardSyncMsg msg)
@@ -2169,8 +2389,7 @@ namespace Project.Match3
                     Destroy(_cheatRowsLongPressActivator.gameObject);
                     _cheatRowsLongPressActivator = null;
                 }
-                if (_cheatRowsOverlayView != null)
-                    _cheatRowsOverlayView.SetVisible(false);
+                HideCheatRowsOverlay();
                 return;
             }
 
@@ -2198,15 +2417,22 @@ namespace Project.Match3
         {
             if (_matchRevealPending) return;
             if (_remoteSyncRoutine != null) return;
-            if (_pendingBoardSyncs.Count == 0)
+            // Process stat notices in receive order, after any older board animation.
+            // A stat notice does not block input or touch turn state.
+            while (_pendingBoardSyncs.Count > 0)
             {
-                TryShowDeferredGameOver();
+                var next = _pendingBoardSyncs.Dequeue();
+                if (next.Boost != null)
+                {
+                    ApplyTestBoostStats(next.Boost);
+                    continue;
+                }
+                _inputBlocked = true;
+                RefreshAbilityUi(false, _gameEnded);
+                _remoteSyncRoutine = StartCoroutine(ApplyRemoteBoardSync(next.Board));
                 return;
             }
-            var next = _pendingBoardSyncs.Dequeue();
-            _inputBlocked = true;
-            RefreshAbilityUi(false, _gameEnded);
-            _remoteSyncRoutine = StartCoroutine(ApplyRemoteBoardSync(next));
+            TryShowDeferredGameOver();
         }
 
         private void TryShowDeferredGameOver()
@@ -2216,6 +2442,7 @@ namespace Project.Match3
             if (_remoteSyncRoutine != null || _pendingBoardSyncs.Count > 0) return;
             _pendingGameOver = false;
             _gameEnded = true;
+            RefreshTestBoostButton();
             if (_isArenaTournamentMatch)
             {
                 // Arena tournament:
@@ -2241,28 +2468,11 @@ namespace Project.Match3
             ShowGameOver(_pendingGameOverWon);
         }
 
-        private void OnRemoteSelection(M3SelectionSyncMsg msg)
-        {
-            if (msg.selected)
-            {
-                if (_remoteSelX >= 0 && _remoteSelY >= 0)
-                    _boardView?.SetCellSelected(_remoteSelX, _remoteSelY, false);
-                _remoteSelX = msg.x;
-                _remoteSelY = msg.y;
-                _boardView?.SetCellSelected(msg.x, msg.y, true);
-            }
-            else
-            {
-                _boardView?.SetCellSelected(msg.x, msg.y, false);
-                if (_remoteSelX == msg.x && _remoteSelY == msg.y)
-                    _remoteSelX = _remoteSelY = -1;
-            }
-        }
-
         private IEnumerator ApplyRemoteBoardSync(M3BoardSyncMsg msg)
         {
             // Ensure StartCoroutine has published its handle even for an instantaneous snapshot.
             yield return null;
+            _isFriendlyMatch |= msg.friendlyMatch;
             if (msg.arenaRound is "qf" or "sf" or "final")
             {
                 _isArenaTournamentMatch = true;
@@ -2365,7 +2575,11 @@ namespace Project.Match3
             }
 
             _board.FromArray(msg.board);
-            _activePveAffix = string.IsNullOrWhiteSpace(msg.pveAffix) ? string.Empty : msg.pveAffix;
+            _activePveAffix = AffixCatalog.Normalize(string.IsNullOrWhiteSpace(msg.pvpAuraAffix) ? msg.pveAffix : msg.pvpAuraAffix);
+            _activePvpAuraAffix = _activePveAffix.Length > 0 &&
+                (!string.IsNullOrWhiteSpace(msg.pvpAuraAffix) || !_isSoloBotMode || msg.pvpRace || _isArenaTournamentMatch);
+            _raceAffixRules = msg.pvpRace || _pvpRaceQueue;
+            _raceBombTurnBonus = msg.raceBombTurnBonus;
             UpdateAffixHud();
 
             var ids  = GetSortedIds();
@@ -2425,6 +2639,7 @@ namespace Project.Match3
             _myStats.consumableCritAdd=amA?msg.aConsumableCritAdd:msg.bConsumableCritAdd;
             _opStats.consumableCritAdd=amA?msg.bConsumableCritAdd:msg.aConsumableCritAdd;
             _consumableBountyEndsAt=msg.bountyEndsAt;_consumableServerNow=msg.serverNowUnixMs/1000;
+            _consumableBountyMultiplier = msg.bountyMultiplier > 0 ? msg.bountyMultiplier : 1.5f;
 
             RecalcDerivedBuffs(_myStats);
             RecalcDerivedBuffs(_opStats);
@@ -2529,7 +2744,7 @@ namespace Project.Match3
 
             ApplyTurnDeadlineFromBoardSync(msg);
 
-            if (presentAction && !msg.globalBoss) TryReportAchievementsFromBoardSync(msg, prevMyHp, prevOpHp);
+            if (presentAction && !msg.globalBoss && !_isFriendlyMatch) TryReportAchievementsFromBoardSync(msg, prevMyHp, prevOpHp);
             if (petardPresented && _abilityFx != null) yield return _abilityFx.WaitForImpact();
             // A lethal free boss ability has no board move. Let its impact remain visible
             // before the queued outcome modal replaces combat presentation.
@@ -2560,7 +2775,7 @@ namespace Project.Match3
 
             // Онлайн PVP и PVE: сервер ждёт OP 17 после анимаций. Активный игрок шлёт при своём ходе;
             // в PVE/арене против zz-bot- владелец шлёт OP 17, когда ход у бота (как в соло PvE).
-            if (_turnEndsAtUnixMs <= 0 && !_gameEnded)
+            if (_turnEndsAtUnixMs <= 0 && !_gameEnded && (_mineTurnId == null || _pendingBoardSyncs.Count == 0 && !_pendingGameOver))
             {
                 if (isMyTurnNow)
                     SendTurnInputReadyToServerFireAndForget();
@@ -2967,7 +3182,7 @@ namespace Project.Match3
 
         private bool UseFullHealBonusForLocalSim() => _isSoloBotMode || _pvpProQueue;
 
-        private static int GetHealFlatBonusForTurn(PlayerStats s, bool fullHealBonus)
+        private int GetHealFlatBonusForTurn(PlayerStats s, bool fullHealBonus)
         {
             if (s == null) return 0;
             var shield = GetShieldHealBonus(s);
@@ -3022,8 +3237,11 @@ namespace Project.Match3
             return cells;
         }
 
-        private static int GetManaByGemType(PieceType type)
+        private int GetManaByGemType(PieceType type)
         {
+            var index = (int)type - (int)PieceType.GemRed;
+            if (_combatRules?.GEM_MANA is {Length: 3} mana && index >= 0 && index < mana.Length)
+                return mana[index];
             return type switch
             {
                 PieceType.GemRed => 5,
@@ -3271,7 +3489,9 @@ namespace Project.Match3
             // После записанных actions бонус уже «включён», когда actions >= every.
             var bonus = actions / every;
             if (bonus > 0)
-                _hud.SetRaceManaBonusBanner(true, $"+{bonus} к мане с камней");
+                _hud.SetRaceManaBonusBanner(true, _raceBombTurnBonus
+                    ? $"+{bonus} к мане с камней и списанию за бомбу"
+                    : $"+{bonus} к мане с камней");
             else
                 _hud.SetRaceManaBonusBanner(false, null);
         }
@@ -3281,6 +3501,7 @@ namespace Project.Match3
 
         private void RefreshAbilityUi(bool isMyTurn, bool gameEnded)
         {
+            RefreshTestBoostButton();
             isMyTurn = isMyTurn && CanSendGameplayInput;
             if (!isMyTurn || gameEnded || _inputBlocked) ClearAbilityAim();
             _abilityPanel?.Refresh(
@@ -3296,6 +3517,17 @@ namespace Project.Match3
                 _pvpRaceQueue ? _myStats.racePetardBank : -1);
         }
 
+        private void RefreshTestBoostButton()
+        {
+            if (_hud == null) return;
+            var visible = CanShowTestBoost();
+            _hud.SetTestBoostButton(visible, visible && CanSendGameplayInput, RequestTestBoost);
+        }
+
+        private bool CanShowTestBoost() => _canUseTestBoost && _hasCheatRowsAccess &&
+            _cheatRowsOverlayView != null && _cheatRowsOverlayView.IsVisible &&
+            _hasInitialBoardSync && !_useLocalBotSimulation && !_matchRevealPending && !_gameEnded && !_pendingGameOver;
+
         private void RefreshStatsUI()
         {
             EnsureRaceHudApplied();
@@ -3309,7 +3541,7 @@ namespace Project.Match3
             _myPanel?.UpdateStats(_myStats.hp, EffectiveMaxHp(_myStats), _myStats.mana, maxMana);
             _opPanel?.UpdateStats(_opStats.hp, EffectiveMaxHp(_opStats), _opStats.mana, maxMana);
             _myPanel?.SetConsumableVisual(_myStats.consumableId);_opPanel?.SetConsumableVisual(_opStats.consumableId);
-            Match3ConsumableBountyBadge.Ensure(_myPanel)?.Bind(_consumableBountyEndsAt,_consumableServerNow);
+            Match3ConsumableBountyBadge.Ensure(_myPanel)?.Bind(_consumableBountyEndsAt,_consumableServerNow,_consumableBountyMultiplier);
             RefreshAvatarLevelUI();
             if (!_pvpRaceQueue)
                 RefreshCombatStatsUI();
@@ -3354,7 +3586,10 @@ namespace Project.Match3
             var portrait = _isSoloBotMode ? (monster != null ? monster.Icon : null) : _remoteAppearance?.Body(_expeditionHeroPortrait) ?? _expeditionHeroPortrait;
             if (portrait == null) return;
             _opPanel.avatarImage.sprite = portrait;
-            if (!_isSoloBotMode) ExpeditionBattlePortrait.MarkFullBody(_opPanel.avatarImage);
+            if (!_isSoloBotMode)
+            {
+                ExpeditionBattlePortrait.MarkRemotePlayer(_opPanel.avatarImage, _remoteAppearance?.Avatar());
+            }
             else if (monster != null && monster.Avatar != null)
                 ExpeditionBattlePortrait.MarkAvatar(_opPanel.avatarImage, monster.Avatar);
             else if (monster != null && (monster.Floor == 1 || monster.Floor == 2 || monster.Floor == 4))
@@ -3425,7 +3660,7 @@ namespace Project.Match3
                 var myFury = _myStats.furyTurnsRemaining > 0;
                 var dmg = Mathf.FloorToInt((Mathf.Max(0, _myStats.baseDamage) + (myFury ? Mathf.Max(0, _myStats.furyDamageBonus) : 0))*_myStats.damageMultiplier+.5f);
                 var armor = Mathf.FloorToInt((Mathf.Max(0, _myStats.baseArmor) + GetShieldArmor(_myStats))*_myStats.armorMultiplier+.5f);
-                var crit = Mathf.Max(0f, _myStats.baseCrit) + (myFury ? furyCritChance : 0f)+_myStats.consumableCritAdd;
+                var crit = Mathf.Max(0f, _myStats.baseCrit) + (myFury ? FuryCritChance : 0f)+_myStats.consumableCritAdd;
                 _myPanel.UpdateCombatStats(dmg, armor, Mathf.FloorToInt(GetTotalHealBonus(_myStats)*_myStats.healingMultiplier), Mathf.Clamp01(crit) * 100f);
                 _myPanel.UpdateBuffState(GetShieldStacks(_myStats), Mathf.Max(_myStats.shieldT1, Mathf.Max(_myStats.shieldT2, _myStats.shieldT3)));
                 _myPanel.SetFuryVisual(myFury);
@@ -3436,7 +3671,7 @@ namespace Project.Match3
                 var opFury = _opStats.furyTurnsRemaining > 0;
                 var dmg = Mathf.FloorToInt((Mathf.Max(0, _opStats.baseDamage) + (opFury ? Mathf.Max(0, _opStats.furyDamageBonus) : 0))*_opStats.damageMultiplier+.5f);
                 var armor = Mathf.FloorToInt((Mathf.Max(0, _opStats.baseArmor) + GetShieldArmor(_opStats))*_opStats.armorMultiplier+.5f);
-                var crit = Mathf.Max(0f, _opStats.baseCrit) + (opFury ? furyCritChance : 0f)+_opStats.consumableCritAdd;
+                var crit = Mathf.Max(0f, _opStats.baseCrit) + (opFury ? FuryCritChance : 0f)+_opStats.consumableCritAdd;
                 _opPanel.UpdateCombatStats(dmg, armor, Mathf.FloorToInt(GetTotalHealBonus(_opStats)*_opStats.healingMultiplier), Mathf.Clamp01(crit) * 100f, !_isGlobalBoss);
                 _opPanel.UpdateBuffState(GetShieldStacks(_opStats), Mathf.Max(_opStats.shieldT1, Mathf.Max(_opStats.shieldT2, _opStats.shieldT3)));
                 _opPanel.SetFuryVisual(opFury);
@@ -3465,10 +3700,10 @@ namespace Project.Match3
             return skulls;
         }
 
-        private static int GetShieldArmor(PlayerStats s) => GetShieldStacks(s) * ShieldArmorPerStack;
-        private static int GetShieldHealBonus(PlayerStats s) => GetShieldStacks(s) * ShieldHealPerStack;
+        private int GetShieldArmor(PlayerStats s) => GetShieldStacks(s) * ShieldArmorPerStack;
+        private int GetShieldHealBonus(PlayerStats s) => GetShieldStacks(s) * ShieldHealPerStack;
 
-        private static int GetTotalHealBonus(PlayerStats s)
+        private int GetTotalHealBonus(PlayerStats s)
         {
             if (s == null) return 0;
             return Mathf.Max(0, s.baseHeal) + GetShieldHealBonus(s);
@@ -3498,14 +3733,14 @@ namespace Project.Match3
             }
         }
 
-        private static void ApplyShield(PlayerStats actor)
+        private void ApplyShield(PlayerStats actor)
         {
             if (actor == null) return;
 
             // Add stack up to 3.
             if (actor.shieldT1 <= 0) actor.shieldT1 = ShieldDurationTurns;
-            else if (actor.shieldT2 <= 0) actor.shieldT2 = ShieldDurationTurns;
-            else if (actor.shieldT3 <= 0) actor.shieldT3 = ShieldDurationTurns;
+            else if (ShieldMaxStacks >= 2 && actor.shieldT2 <= 0) actor.shieldT2 = ShieldDurationTurns;
+            else if (ShieldMaxStacks >= 3 && actor.shieldT3 <= 0) actor.shieldT3 = ShieldDurationTurns;
 
             // Refresh duration for ALL existing stacks on every cast.
             if (actor.shieldT1 > 0) actor.shieldT1 = ShieldDurationTurns;
@@ -3533,7 +3768,7 @@ namespace Project.Match3
                 dmg += Mathf.Max(0, attacker.baseDamage);
                 if (attacker.furyTurnsRemaining > 0)
                     dmg += Mathf.Max(0, attacker.furyDamageBonus);
-                var p = Mathf.Clamp01(attacker.baseCrit + (attacker.furyTurnsRemaining > 0 ? furyCritChance : 0f));
+                var p = Mathf.Clamp01(attacker.baseCrit + (attacker.furyTurnsRemaining > 0 ? FuryCritChance : 0f));
                 if (p > 0f && UnityEngine.Random.value < p)
                 {
                     dmg *= 2;
@@ -3554,7 +3789,7 @@ namespace Project.Match3
             return critTriggered;
         }
 
-        private static int GetTotalArmorForDamage(PlayerStats s)
+        private int GetTotalArmorForDamage(PlayerStats s)
         {
             if (s == null) return 0;
             return Mathf.Max(0, s.baseArmor) + GetShieldArmor(s);
@@ -3587,7 +3822,6 @@ namespace Project.Match3
         private void PlaySfx(AudioClip clip, float volume = 1f)
         {
             if (clip == null || !AudioPreferences.SoundEnabled) return;
-            clip = ExpeditionAudio.ResolveVoiceClip(clip);
             EnsureAudioSource();
             if (sfxSource == null) return;
             sfxSource.PlayOneShot(clip, Mathf.Clamp01(volume));
@@ -3603,7 +3837,7 @@ namespace Project.Match3
             if (sfxAbilityFury == null)   sfxAbilityFury   = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/SFX/Bloodlust_cast.ogg");
             if (sfxAbilityShield == null) sfxAbilityShield = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/SFX/Heroism_Cast.ogg");
             if (sfxCascadeFall == null)  sfxCascadeFall  = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/SFX/Match3/fall.wav");
-            if (sfxExtraTurn == null)    sfxExtraTurn    = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/SFX/Match3/5+.wav");
+            if (sfxExtraTurn == null)    sfxExtraTurn    = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/SFX/Match3/5++.wav");
             if (sfxTimerEnd == null)     sfxTimerEnd     = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/SFX/Match3/m3_timer_end.wav");
             if (sfxDamageHit == null)    sfxDamageHit    = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/SFX/Match3/m3_damage_hit.wav");
             if (sfxDamageCrit == null)   sfxDamageCrit   = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/SFX/Match3/m3_damage_crit.wav");
@@ -4014,7 +4248,7 @@ namespace Project.Match3
 
         private async void QuitToMenu()
         {
-            if (!_gameEnded && (_matchRevealPending || _match == null) && !_isGlobalBossPractice)
+            if (!_gameEnded && (_matchRevealPending || ActiveMatchId == null) && !_isGlobalBossPractice)
             { await CancelPreparationAsync(); return; }
             if (_isLeavingToMenu) return;
             if (!BattleOwnerIsCurrent) return;
@@ -4023,7 +4257,7 @@ namespace Project.Match3
             try
             {
                 _mmTcs?.TrySetCanceled();
-                await CancelMatchmakerTicketAsync();
+                await CleanupMatchmakerTicketAsync();
                 if (_isGlobalBossPractice)
                 {
                     // A disposable practice cannot need a durable HTTP forfeit
@@ -4033,9 +4267,9 @@ namespace Project.Match3
                     if (_match != null && socket?.IsConnected == true)
                         await socket.SendMatchStateAsync(_match.Id, M3Op.PlayerLeft, Array.Empty<byte>());
                 }
-                else if (_match != null && !leaveConfirmed)
-                    leaveConfirmed = await ConfirmForfeitAsync(_match.Id);
-                else if (_match == null)
+                else if (ActiveMatchId != null && !leaveConfirmed)
+                    leaveConfirmed = await ConfirmForfeitAsync(ActiveMatchId);
+                else if (ActiveMatchId == null)
                     leaveConfirmed = !_pvpRaceQueue || await RefundRaceEntryAsync();
                 if (!leaveConfirmed)
                 {
@@ -4043,9 +4277,10 @@ namespace Project.Match3
                     return;
                 }
                 _gameEnded = true;
-                if (_match != null) Match3RecoveryService.RememberTerminal(_match.Id);
+                if (ActiveMatchId != null) Match3RecoveryService.RememberTerminal(ActiveMatchId);
                 Match3LaunchContext.ClearRecoveredMatch();
-                Match3LaunchContext.ClearArenaMenuAwaitBracketOverlay();
+                if (_isArenaTournamentMatch) Match3LaunchContext.RequestArenaMenuAwaitBracketOverlay();
+                else Match3LaunchContext.ClearArenaMenuAwaitBracketOverlay();
                 if (_match != null && NakamaBootstrap.Instance?.Socket?.IsConnected == true)
                     await NakamaBootstrap.Instance.Socket.LeaveMatchAsync(_match.Id);
             }
@@ -4062,6 +4297,8 @@ namespace Project.Match3
                     Match3LaunchContext.ClearFriendRaceJoinArm();
                     LoadMatchReturnScene();
                 }
+                else if (_mineTurnId != null && BattleOwnerIsCurrent)
+                    TryRecoverMatchNetworkFireAndForget();
             }
         }
         [Serializable] private sealed class ForfeitRequest { public string match_id; public int session_epoch; }
@@ -4082,8 +4319,8 @@ namespace Project.Match3
                 if (!LocalAccountCacheScope.IsCurrent(owner) || authenticationGeneration != boot.AuthenticationGeneration || !ReferenceEquals(session, boot.Session)) return false;
                 var reply = JsonUtility.FromJson<ForfeitReply>(response?.Payload ?? "{}");
                 if (reply != null && reply.ok && reply.accepted && reply.terminal) return true;
-                if (reply?.err != "result_pending") return false;
-                await Task.Delay(200, timeout.Token);
+                if (reply?.err != "result_pending" && !IsTransientMineError(reply?.err)) return false;
+                await Task.Delay(200 * (attempt + 1), timeout.Token);
             }
             return false;
         }
@@ -4111,6 +4348,7 @@ namespace Project.Match3
                         keys = model.keys,
                         energy = model.energy,
                         energy_max = model.energy_max,
+                        energy_regen_cap = model.energy_regen_cap,
                     });
                     return true;
                 }
@@ -4122,22 +4360,43 @@ namespace Project.Match3
             return false;
         }
 
-        private async Task CancelMatchmakerTicketAsync()
+        private void ClearMatchmakerTicket()
         {
-            var ticket = _matchmakerTicket;
             _matchmakerTicket = null;
-            if (string.IsNullOrWhiteSpace(ticket)) return;
+            _matchmakerSocket = null;
+            _matchmakerTicketMissing = false;
+            _mmTcs = null;
+        }
 
+        private async Task<bool> RemoveMatchmakerTicketAsync()
+        {
+            var socket = _matchmakerSocket;
+            if (socket == null || _matchmakerTicketMissing) return false;
+            var ticket = _matchmakerTicket;
+            if (!socket.IsConnected || string.IsNullOrEmpty(ticket))
+            {
+                // An unacknowledged add may have succeeded. End its owning socket session if still open.
+                if (socket.IsConnected) await socket.CloseAsync();
+                _matchmakerTicketMissing = true;
+                return false;
+            }
             try
             {
-                var socket = NakamaBootstrap.Instance?.Socket;
-                if (socket != null && socket.IsConnected)
-                    await socket.RemoveMatchmakerAsync(ticket);
+                await socket.RemoveMatchmakerAsync(ticket);
             }
-            catch
+            catch (WebSocketException e) when (e.Message == "Matchmaker ticket not found")
             {
-                // ignore cleanup errors during scene transitions
+                _matchmakerTicketMissing = true;
+                return false;
             }
+            ClearMatchmakerTicket();
+            return true;
+        }
+
+        private async Task CleanupMatchmakerTicketAsync()
+        {
+            try { await RemoveMatchmakerTicketAsync(); }
+            catch (Exception e) { Debug.LogWarning("[Match3] Matchmaker ticket removal: " + e.Message); }
         }
 
         // ═════════════════════════════════════════════════════════════════════════
@@ -4682,9 +4941,14 @@ namespace Project.Match3
                 _cheatRowsOverlayView.RefreshAll(_latestCheatRows);
             if (_abilityAimCell.x >= 0)
                 _cheatRowsOverlayView.SetAbilityPreview(_pendingAbility, _abilityAimCell.x, _abilityAimCell.y);
+            RefreshTestBoostButton();
         }
 
-        private void HideCheatRowsOverlay() => _cheatRowsOverlayView?.SetVisible(false);
+        private void HideCheatRowsOverlay()
+        {
+            _cheatRowsOverlayView?.SetVisible(false);
+            RefreshTestBoostButton();
+        }
 
         private void EnsureDamagePopupWidgets(Match3PlayerPanel panel)
         {
@@ -5148,7 +5412,7 @@ namespace Project.Match3
 
         private void UpdateAffixHud()
         {
-            if (_hud == null || !_isSoloBotMode)
+            if (_hud == null)
                 return;
 
             string title = string.Empty;
@@ -5160,8 +5424,18 @@ namespace Project.Match3
                 found = AffixCatalog.TryGetBuiltin(_activePveAffix, out title, out effect);
                 iconSprite = null;
             }
+            if (_raceAffixRules)
+            {
+                if (HasAffix("bare_current"))
+                    effect = "Камни дают вдвое меньше маны, минимум 1. Бомбочки снимают вдвое больше маны.";
+                else if (HasAffix("mana_vampire"))
+                    effect = "Каждый уничтоженный анкх даёт сопернику 2 маны и по-прежнему заряжает петарду.";
+                else if (HasAffix("overload"))
+                    effect = "Камни дают по 1 мане до прибавки за ходы.";
+            }
             var icon = string.IsNullOrWhiteSpace(title) ? string.Empty : title.Substring(0, 1).ToUpperInvariant();
-            _hud.SetAffixInfo(icon, found && !string.IsNullOrWhiteSpace(title) ? (title + ": " + effect) : string.Empty, iconSprite);
+            _hud.SetAffixInfo(icon, found && !string.IsNullOrWhiteSpace(title) ? (title + ": " + effect) : string.Empty,
+                iconSprite, _activePvpAuraAffix && found ? title : null);
         }
 
         private int GetAbilityCooldown(AbilityType ability)
@@ -5191,7 +5465,6 @@ namespace Project.Match3
 
             if (!IsAbilityAvailable(ability)) return;
             ClearAbilityAim();
-            if (_selX >= 0 && _selY >= 0) SendSelectionSync(_selX, _selY, false);
             _pendingAbility = ability;
             _abilityPanel?.SetSelectedAbility(ability);
             _selX = _selY = -1;
@@ -5350,6 +5623,8 @@ namespace Project.Match3
         private sealed class PveCreateRpcResponse
         {
             public bool ok;
+            public string request_id;
+            public MineAdmissionWallet admission_wallet;
             public string match_id;
             public string bot_id;
             public string bot_name;
@@ -5397,6 +5672,7 @@ namespace Project.Match3
         [Serializable]
         private sealed class PveCreateRpcRequest
         {
+            public int relic_catalog_version, turn_protocol;
             public string request_id;
             public string bot_id;
             public int floor;
@@ -5414,6 +5690,7 @@ namespace Project.Match3
         private sealed class RaceCreateRpcResponse
         {
             public bool ok;
+            public bool bots_disabled, entry_refunded;
             public string match_id;
             public string bot_id;
             public string bot_name;
@@ -5422,7 +5699,18 @@ namespace Project.Match3
             public string err;
         }
 
-        [Serializable] private sealed class RaceCreateRpcRequest { public int session_epoch; public string request_id; }
+        [Serializable]
+        private sealed class RaceSearchInfo
+        {
+            public bool ok, bot_available;
+            public int bot_wait_seconds;
+            public string err;
+            // Servers before configurable bot substitution omit both fields.
+            public bool BotAvailable => bot_wait_seconds <= 0 || bot_available;
+            public int BotWaitSeconds => bot_wait_seconds > 0 ? bot_wait_seconds : 20;
+        }
+
+        [Serializable] private sealed class RaceCreateRpcRequest { public int session_epoch; public string request_id; public bool keep_entry_for_human; }
 
         [Serializable]
         private sealed class AchievementSyncRpcResponse
@@ -5460,6 +5748,7 @@ namespace Project.Match3
         [Serializable]
         private sealed class PveBotInfo
         {
+            public MineAdmissionCost[] cost_attack;
             public string id;
             public string name;
             public int difficulty;

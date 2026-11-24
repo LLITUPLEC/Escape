@@ -15,7 +15,8 @@ namespace Project.Character
             public bool ok;
             public string user_id, avatar_id, body_id;
             public Sprite Body(Sprite fallback = null) => CharacterAppearance.Load(body_id, false) ?? fallback;
-            public Sprite Avatar(Sprite fallback = null) => CharacterAppearance.Load(avatar_id, true) ?? fallback;
+            public Sprite Avatar(Sprite fallback = null) =>
+                CharacterAppearance.Load(avatar_id, true) ?? CharacterAppearance.Load(body_id, true) ?? fallback;
         }
         [Serializable] private sealed class Request { public string user_id; }
         private sealed class Cached { public State state; public DateTime expires; }

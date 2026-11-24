@@ -1,6 +1,8 @@
 local nk = require("nakama")
 local resources_ok, ResourceMedals = pcall(require, "modules.duel_resource_medals")
 if not resources_ok then ResourceMedals = require("duel_resource_medals") end
+local gameplay_ok,Gameplay=pcall(require,"modules.duel_server_settings_gameplay")
+if not gameplay_ok then Gameplay=require("duel_server_settings_gameplay") end
 
 --- Барьеры шахты + RPC смены сложности (вынесено из duel_match3.lua из‑за лимита локалей).
 --- require("modules.duel_match3_mine_barriers") → factory(deps)
@@ -23,16 +25,14 @@ return function(deps)
   --- Множитель стоимости барьера: easy ×1, medium ×3, hard ×5 (от базы лёгкой шахты).
   function M.mine_barrier_cost_multiplier(diff)
     local d = normalize_mine_difficulty(diff)
-    if d == "medium" then return 3 end
-    if d == "hard" then return 5 end
-    return 1
+    return Gameplay.number(Gameplay.snapshot(),"mine.barrier.multiplier."..d,({easy=1,medium=3,hard=5})[d] or 1)
   end
 
   local function scale_barrier_requirement(req, mul)
     if type(req) ~= "table" then
       return nil
     end
-    local m = math.max(1, math.floor(tonumber(mul) or 1))
+    local m = math.max(0, math.floor(tonumber(mul) or 1))
     local out = {
       key_id = req.key_id,
       key_amount = math.max(0, tonumber(req.key_amount) or 0),
@@ -52,12 +52,12 @@ return function(deps)
     return out
   end
 
-  local function barrier_requirement_for_floor(diff, floor)
+  local function barrier_requirement_for_floor(diff, floor,multiplier)
     local base = CFG.MINE_BARRIER_REQUIREMENTS[floor]
     if base == nil then
       return nil
     end
-    return scale_barrier_requirement(base, M.mine_barrier_cost_multiplier(diff))
+    return scale_barrier_requirement(base,multiplier or M.mine_barrier_cost_multiplier(diff))
   end
 
   function M.build_barrier_requirements_for_diff(diff)
@@ -67,6 +67,24 @@ return function(deps)
       out[floor] = scale_barrier_requirement(req, mul)
     end
     return out
+  end
+
+  local function term(floor,req)
+    return {schema=1,floor=floor,ore=req.ore or 0,gold=req.gold or 0,matter=req.matter or 0,
+      level=req.level or 0,key_id=req.key_id or "",key_amount=req.key_amount or 0}
+  end
+  function M.build_barrier_terms_for_diff(diff)
+    local result={}
+    for floor,req in pairs(M.build_barrier_requirements_for_diff(diff)) do result[#result+1]=term(floor,req) end
+    table.sort(result,function(a,b)return a.floor<b.floor end)
+    return result
+  end
+  local function matches(expected,current)
+    if type(expected)~="table" or expected.schema~=1 then return false end
+    for _,key in ipairs({"ore","gold","matter","level","key_id","key_amount"}) do
+      if expected[key]~=current[key] then return false end
+    end
+    return true
   end
 
   local function mine_floor_wins(progress, diff, floor)
@@ -100,7 +118,8 @@ return function(deps)
       end
       local target_floor = CFG.clamp_int(p.floor, 2, CFG.PVE_MAX_LEVEL)
       local diff = normalize_mine_difficulty(p.difficulty)
-      local req = barrier_requirement_for_floor(diff, target_floor)
+      local multiplier=M.mine_barrier_cost_multiplier(diff)
+      local req = barrier_requirement_for_floor(diff, target_floor,multiplier)
       if req == nil then
         return nk.json_encode({ ok = false, err = "bad_floor" })
       end
@@ -119,6 +138,11 @@ return function(deps)
             difficulty = diff,
             progression = build_progression_payload_auto(progress, user_id),
           })
+        end
+        local current=term(target_floor,req)
+        local legacy=p.expected_barrier_terms==nil and multiplier==({easy=1,medium=3,hard=5})[diff]
+        if not legacy and not matches(p.expected_barrier_terms,current) then
+          return nk.json_encode({ok=false,err="barrier_quote_changed",barrier_term=current,barrier_cost_multiplier=multiplier})
         end
         if unlocked < (target_floor - 1) then
           return nk.json_encode({

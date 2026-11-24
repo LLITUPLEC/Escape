@@ -7615,7 +7615,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Project.Nakama.NakamaBootstrap
   config: {fileID: 11400000, guid: c38af29577a9c0243af7d972b14cc0b4, type: 2}
-  keepOnlineHeartbeat: 1
   onlineHeartbeatSeconds: 5
 --- !u!4 &560919687
 Transform:

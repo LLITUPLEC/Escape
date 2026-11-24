@@ -237,10 +237,17 @@ try {
         throw 'Public page release content is incorrect or contains unexpanded template tokens.'
     }
     $apkLinks = [regex]::Matches($page, '(?is)<a\b[^>]*\bhref\s*=\s*["''](?<url>[^"'']+\.apk)["''][^>]*>')
-    if ($apkLinks.Count -lt 2) { throw 'Public page must contain both APK download links.' }
+    $previousRelativeUrl = './' + $PreviousApkUrl.AbsolutePath.Substring($BaseUrl.AbsolutePath.Length)
+    $currentLinks = 0
     foreach ($link in $apkLinks) {
-        if ($link.Groups['url'].Value -cne $relativeUrl) { throw 'Public page contains an APK link that does not match the current manifest.' }
+        $linkUrl = $link.Groups['url'].Value
+        if ($linkUrl -ceq $relativeUrl) {
+            $currentLinks++
+        } elseif ($linkUrl -cne $previousRelativeUrl) {
+            throw 'Public page contains an APK link outside the verified release pair.'
+        }
     }
+    if ($currentLinks -lt 2) { throw 'Public page must contain both current APK download links.' }
     $report.checks.page_and_download_links = 'passed'
     $report.checks.page_and_manifest_no_cache = 'passed'
 

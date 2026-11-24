@@ -19,13 +19,26 @@ B.configure({CFG=CFG,now_ms=function()return clock end,api={get_event=function()
  filter_messages=function(s,m)return m end,stale=function()return false end,parse=function(x)return x end,
  validate=function()return true end,action_cost=function()return 1 end,
  choose=function()choose_calls=choose_calls+1;return copy(next_action)end,
- resolve=function(s,a)return true,nil,a.extra==true,a.keep==true,{}end,
+ resolve=function(s,a,actor,_,charge)
+  if charge and a.actionType>=2 and a.actionType<=6 then s.stats[actor].mana=s.stats[actor].mana-1 end
+  return true,nil,a.extra==true,a.keep==true,{}
+ end,
  tick_buffs=function()buffs=buffs+1 end,tick_cooldowns=function()end,reject=function(_,_,why)rejects[#rejects+1]=why end,
  emit=function(_,s)s._terminal_delivered=true end,
  broadcast=function(_,s,a,extra,steps,tick,actor)seen[#seen+1]={paused=s.turn_deadline_paused,deadline=s.turn_deadline_unix_ms,
   actor=actor,adapt=s.global_boss.adaptation_triggered,cry=s.global_boss.scream_triggered,n=s.global_boss.boss_own_turn}end})
 local function msg(op,data)return{{sender={user_id='hero'},op_code=op,data=data}}end
 local count=0;local function check(v,n)assert(v,n);count=count+1;print('PASS '..n)end
+local frenzy=state()
+frenzy.stats.hero.consumable_frenzy={started_at=os.time(),ends_at=os.time()+1200}
+B.loop({},frenzy,1,msg(17))
+check(frenzy.turn_deadline_unix_ms==105000,'ranked boss uses the same five-second frenzy clock as mine PvE')
+local boss_active=state()
+boss_active.active_user_id=boss_active.bot_user_id
+boss_active.stats.hero.consumable_frenzy=frenzy.stats.hero.consumable_frenzy
+B.loop({},boss_active,1,msg(17))
+check(boss_active.turn_deadline_unix_ms==130000,'player frenzy never shortens the boss turn')
+seen={}
 local s=state();B.loop({},s,1,msg(17))
 check(#seen==1 and not seen[1].paused and seen[1].deadline==130000,'OP17 immediately broadcasts one running30second deadline')
 clock=100250;B.loop({},s,2,msg(CFG.OP_SNAPSHOT_REQUEST))

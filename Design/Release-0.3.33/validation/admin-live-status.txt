@@ -1,0 +1,5 @@
+admin-bridge Up 51 seconds (healthy)
+api-gateway Up 16 hours
+nakama Up 2 minutes (healthy)
+postgres Up 4 days (healthy)
+{"public_release_version": "0.3.32", "pending_telegram_outbox": 0}

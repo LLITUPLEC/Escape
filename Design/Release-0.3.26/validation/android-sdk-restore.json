@@ -1,0 +1,8 @@
+{
+  "passed": true,
+  "temporaryTargetSdk": 36,
+  "restoredTargetSdk": 0,
+  "changedSettings": 1,
+  "candidateBeforeRestoreSha256": "fb7e415b52707a17d90239b2fb29a37b71b74b1cde31980015bf8c09be0ea413",
+  "expectedSourceSha256": "355ea937ad921d26127a747dc97c45770da83b46587a7c669420d08a21f587e9"
+}

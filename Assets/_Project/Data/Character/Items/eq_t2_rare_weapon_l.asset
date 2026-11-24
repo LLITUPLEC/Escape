@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1fddd765c599ff49b3b5ac00ac799ab, type: 3}
+  m_Name: eq_t2_rare_weapon_l
+  m_EditorClassIdentifier: Assembly-CSharp::Project.Character.ItemDefinition
+  itemId: eq_t2_rare_weapon_l
+  displayName: "\u0414\u0443\u0448\u0438\u0442\u0435\u043B\u044C"
+  colorDisplayName: {r: 0.088237785, g: 0.4149111, b: 0.9169811, a: 1}
+  description: "\u0425\u0432\u0430\u0442 \u043F\u0435\u0440\u0435\u043A\u0440\u044B\u0432\u0430\u0435\u0442
+    \u0434\u044B\u0445\u0430\u043D\u0438\u0435 \u043F\u0440\u043E\u0442\u0438\u0432\u043D\u0438\u043A\u0443"
+  kind: 0
+  maxStack: 1
+  tier: 2
+  quality: 1
+  recipeTargetSlot: 6
+  craftRecipeId:
+  craftOre: 0
+  craftGold: 0
+  craftIngotDef:
+  craftIngotN: 0
+  craftTesseractN: 0
+  craftItemId:
+  craftMinutes: 0
+  salePrice: 100
+  icon: {fileID: 21300000, guid: 13695041f903fc24ea412cebfa7e18fa, type: 3}
+  equippable: 1
+  slot: 6
+  modifiers: []
+  hp: 1386
+  damage: 293
+  armor: 135
+  healing: 0
+  critChance: 0

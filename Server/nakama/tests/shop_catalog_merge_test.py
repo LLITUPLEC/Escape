@@ -10,6 +10,8 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "Server/nakama/tools"))
 import merge_shop_catalog as token
 import install_shop_catalog as shop
+import install_relic_supplies as supplies
+import update_mead_shop_description as mead
 from storage_admin import AdminError, SYSTEM_USER_ID
 
 MANIFEST = json.loads((ROOT / "Server/nakama/data/migrations/shop-items-0.3.13.json").read_text(encoding="utf-8"))
@@ -54,16 +56,16 @@ def backup():
 
 
 class Tests(unittest.TestCase):
-    def test_token_preserves_all72_definitions_and_operator_metadata(self):
+    def test_token_preserves_existing_definitions_and_operator_metadata(self):
         current = deepcopy(OLD)
         current["operator"] = {"keep": [1, 2]}
         merged, added = token.merge_catalog(current, MANIFEST)
         self.assertEqual(added, ["global_boss_teleport"])
-        self.assertEqual(len(merged["items"]), 73)
+        self.assertEqual(set(merged["items"]), set(OLD["items"]) | {"global_boss_teleport"})
         self.assertEqual(merged["operator"], current["operator"])
         for key, value in current["items"].items():
             self.assertEqual(merged["items"][key], value)
-        self.assertEqual(len(current["items"]), 72)
+        self.assertEqual(current["items"], OLD["items"])
 
     def test_conflicting_existing_token_is_never_overwritten(self):
         current = deepcopy(CATALOG)
@@ -124,6 +126,44 @@ class Tests(unittest.TestCase):
         self.assertEqual(c.row["version"], "operator")
         self.assertEqual(c.writes, 0)
 
+    def test_mead_description_update_only_changes_copy_with_version_and_backup(self):
+        for old_percent, new_percent in ((30, 60), (60, 30)):
+            with self.subTest(old_percent=old_percent, new_percent=new_percent):
+                old = deepcopy(PRICES)
+                offer = next(offer for offer in old["offers"] if offer["id"] == mead.OFFER_ID)
+                self.assertEqual(offer["description"], mead.DESCRIPTIONS[30])
+                offer.update(description=mead.DESCRIPTIONS[old_percent], price=1375, featured=True)
+                console = Console(shop.COLLECTION, shop.KEY, old)
+                self.assertEqual(mead.update_description(console, new_percent), {"mode": "planned", "version": "v1"})
+                path = backup()
+                with self.assertRaises(AdminError):
+                    mead.update_description(console, new_percent, "stale", path)
+                self.assertFalse(path.exists())
+                self.assertEqual(mead.update_description(console, new_percent, "v1", path)["mode"], "updated")
+                self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["value"], old)
+                offer["description"] = mead.DESCRIPTIONS[new_percent]
+                self.assertEqual(console.row["value"], old)
+                self.assertEqual(mead.update_description(console, new_percent)["mode"], "unchanged")
+                self.assertEqual(console.writes, 1)
+
+    def test_mead_description_update_preserves_operator_copy(self):
+        custom = deepcopy(PRICES)
+        offer = next(offer for offer in custom["offers"] if offer["id"] == mead.OFFER_ID)
+        offer["description"] = "Custom notice"
+        console = Console(shop.COLLECTION, shop.KEY, custom)
+        self.assertEqual(mead.update_description(console, 30)["mode"], "preserved_custom_description")
+        self.assertEqual(console.row["value"], custom)
+        self.assertEqual(console.writes, 0)
+
+    def test_relic_supplies_installer_updates_only_the_legacy_mead_title(self):
+        old = deepcopy(PRICES)
+        supplies.offers_by_id(old["offers"])["mead_tournament"]["title"] = "Медовуха"
+        merged, changed = supplies.merge_shop(old, PRICES)
+        self.assertEqual(merged, PRICES)
+        self.assertEqual(changed, ["mead_tournament"])
+        self.assertEqual(supplies.offers_by_id(old["offers"])["mead_tournament"]["title"], "Медовуха")
+        self.assertEqual(supplies.merge_shop(merged, PRICES), (PRICES, []))
+
     def test_resource_anchor_and_item_sale_values_do_not_mint_gold(self):
         offers = {x["id"]: x for x in PRICES["offers"]}
         self.assertEqual((offers["rub_resources_99"]["price"], offers["rub_resources_99"]["gold"], offers["rub_resources_99"]["ore"]), (99, 10000, 10000))
@@ -133,7 +173,7 @@ class Tests(unittest.TestCase):
         for offer in offers.values():
             if offer["currency"] != "matter":
                 continue
-            sale = offer["gold"] + sum(CATALOG["items"][x["def_id"]].get("sale_price", 0) * x["amount"] for x in offer.get("items", []))
+            sale = offer.get("gold", 0) + sum(CATALOG["items"][x["def_id"]].get("sale_price", 0) * x["amount"] for x in offer.get("items", []))
             self.assertLessEqual(sale, offer["price"] * 250)
 
 

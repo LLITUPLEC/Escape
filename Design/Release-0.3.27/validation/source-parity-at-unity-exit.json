@@ -1,0 +1,13 @@
+{
+  "passed": false,
+  "checkedUtc": "2026-11-14T09:58:54.039266+00:00",
+  "referenceFiles": 2213,
+  "candidateFiles": 2213,
+  "referenceManifestSha256": "4a48fd6c2f8d9c49e5e8ac0e6e81708de60a57ef1135bf5b391b30b386b862c5",
+  "candidateManifestSha256": "43dff6cac6b6290bcb13947e52a449552b839c0d7a72c737f820489bcce4b48c",
+  "missing": [],
+  "added": [],
+  "changed": [
+    "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF - Fallback.asset"
+  ]
+}

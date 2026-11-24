@@ -1,0 +1,793 @@
+{
+  "runtime": {
+    "nakama": "3.37.0",
+    "postgresql": "16.15",
+    "nginx": "1.30.6",
+    "schedulerHz": 6,
+    "online": 1000,
+    "minersAssigned": 100,
+    "nakamaCpu": 1.75,
+    "nakamaCommitGiB": 5,
+    "goSoftTargetMiB": 4096,
+    "GOMAXPROCS": 2,
+    "postgresCpu": 1.75,
+    "postgresCommitGiB": 1,
+    "host": "Windows loopback"
+  },
+  "beforeShardQueueFix": {
+    "matrix": "classic-soak-1795461379603305500",
+    "binarySHA256": "79b6531336eab9b407e82640302203c699ede4bb14fbef0542e6859fa48c3999",
+    "inputSHA256": "1d3fcc5958be7d22e8ccb0c9fef9c61a24e53765959b71dd4dd3aa9830064420",
+    "cells": [
+      {
+        "run": "classic-soak-1795461379603305500-100-go6",
+        "targetPairs": 100,
+        "completed": true,
+        "status": "target_missed",
+        "reason": null,
+        "hostSafetyStop": null,
+        "observedBattleSeconds": 720.05,
+        "workWallSeconds": 721.27,
+        "movingPairsAt1000": {
+          "peak": 99,
+          "medianAfterRamp": 94
+        },
+        "atTarget": {
+          "observations": 0,
+          "longestSeconds": 0.0,
+          "totalObservedSeconds": 0.0
+        },
+        "afterRampAtTarget": {
+          "observations": 0,
+          "longestSeconds": 0.0,
+          "totalObservedSeconds": 0.0
+        },
+        "allRoles": {
+          "observations": 0,
+          "longestSeconds": 0.0,
+          "totalObservedSeconds": 0.0
+        },
+        "pvpSwaps": 12401,
+        "pvpPlayersWithSwap": 200,
+        "pvpLatencyMsAfterRamp": {
+          "n": 11040,
+          "p50": 777.09,
+          "p95": 3230.09,
+          "p99": 6427.96
+        },
+        "rawCountersByRole": {
+          "pvp": {
+            "join_reconcile/deadline": 1
+          },
+          "mine": {
+            "mine_create/not_enough_energy": 5
+          }
+        },
+        "peakNakamaPrivateBytes": 2135961600,
+        "workResources": {
+          "seconds": 718.69,
+          "nakamaMeanCores": 1.142,
+          "postgresMeanCores": 1.468,
+          "postgresPeakCommitBytes": 152494080,
+          "nakamaPeakWorkingSetBytes": 1951809536,
+          "hostMinAvailableBytes": 46788608,
+          "nakamaMeanPrivateBytesFirstStationaryMinute": 2036754503,
+          "nakamaMeanPrivateBytesLastMinute": 2121061581,
+          "nakamaPeakPrivateBytes": 2135961600
+        },
+        "forcedCloses": 38,
+        "unexpectedCloses": 0,
+        "timeouts": {
+          "guardDeadline": 38,
+          "menuDeadline": 0,
+          "otherMeasuredDeadline": 0,
+          "recordedBattleErrorsWithTimeout": {
+            "pvp": 1,
+            "mine": 0
+          },
+          "guardsExceededSoft3s": 5043,
+          "lateGuardAcksReceived": 5005
+        },
+        "roomCallbacks": {
+          "queueFull": 4,
+          "queueShards": 1,
+          "engineFallbacks": {
+            "classic_go_fallback": 0,
+            "duel_board_go_fallback": 0
+          },
+          "lifecycleErrors": {
+            "match_in_progress": 1
+          },
+          "uniquePublicRooms": 3,
+          "uniqueRoomsByCallback": {
+            "init": 1,
+            "join_attempt": 0,
+            "join": 0,
+            "loop": 2,
+            "leave": 0,
+            "signal": 0,
+            "terminate": 0
+          },
+          "eventsByCause": {
+            "match busy": 2,
+            "lifecycle rejected Classic callback": 1
+          },
+          "uniqueBusyRoomsByCallback": {
+            "init": 0,
+            "join_attempt": 0,
+            "join": 0,
+            "loop": 2,
+            "leave": 0,
+            "signal": 0,
+            "terminate": 0
+          },
+          "uniqueOtherRoomsByCallback": {
+            "init": 1,
+            "join_attempt": 0,
+            "join": 0,
+            "loop": 0,
+            "leave": 0,
+            "signal": 0,
+            "terminate": 0
+          },
+          "previouslyAckedRoomsByCallback": null,
+          "firstLoopAfterInit": 0,
+          "laterLoop": 2,
+          "failedLoopSeqRange": [
+            448,
+            482
+          ]
+        },
+        "distinctRoomsWithConfirmedSwap": null,
+        "dbCalls": {
+          "n": 3189,
+          "mean": 1.671,
+          "p50": 1,
+          "p95": 1,
+          "p99": 1,
+          "max": 85
+        },
+        "nativeMs": {
+          "n": 3189,
+          "mean": 0.016,
+          "p50": 0.0107,
+          "p95": 0.0193,
+          "p99": 0.051,
+          "max": 6.4795
+        }
+      },
+      {
+        "run": "classic-soak-1795461379603305500-150-go6",
+        "targetPairs": 150,
+        "completed": true,
+        "status": "target_missed",
+        "reason": null,
+        "hostSafetyStop": null,
+        "observedBattleSeconds": 720.04,
+        "workWallSeconds": 720.35,
+        "movingPairsAt1000": {
+          "peak": 144,
+          "medianAfterRamp": 128
+        },
+        "atTarget": {
+          "observations": 0,
+          "longestSeconds": 0.0,
+          "totalObservedSeconds": 0.0
+        },
+        "afterRampAtTarget": {
+          "observations": 0,
+          "longestSeconds": 0.0,
+          "totalObservedSeconds": 0.0
+        },
+        "allRoles": {
+          "observations": 0,
+          "longestSeconds": 0.0,
+          "totalObservedSeconds": 0.0
+        },
+        "pvpSwaps": 19075,
+        "pvpPlayersWithSwap": 300,
+        "pvpLatencyMsAfterRamp": {
+          "n": 17256,
+          "p50": 640.01,
+          "p95": 2032.01,
+          "p99": 2892.64
+        },
+        "rawCountersByRole": {
+          "pvp": {
+            "join_reconcile/nakama_7": 4
+          },
+          "mine": {
+            "mine_create/not_enough_energy": 7
+          }
+        },
+        "peakNakamaPrivateBytes": 2129244160,
+        "workResources": {
+          "seconds": 718.83,
+          "nakamaMeanCores": 1.218,
+          "postgresMeanCores": 1.481,
+          "postgresPeakCommitBytes": 149856256,
+          "nakamaPeakWorkingSetBytes": 1639317504,
+          "hostMinAvailableBytes": 132001792,
+          "nakamaMeanPrivateBytesFirstStationaryMinute": 2091209114,
+          "nakamaMeanPrivateBytesLastMinute": 2127687134,
+          "nakamaPeakPrivateBytes": 2128982016
+        },
+        "forcedCloses": 0,
+        "unexpectedCloses": 0,
+        "timeouts": {
+          "guardDeadline": 0,
+          "menuDeadline": 0,
+          "otherMeasuredDeadline": 0,
+          "recordedBattleErrorsWithTimeout": {
+            "pvp": 0,
+            "mine": 0
+          },
+          "guardsExceededSoft3s": 227,
+          "lateGuardAcksReceived": 227
+        },
+        "roomCallbacks": {
+          "queueFull": 72,
+          "queueShards": 7,
+          "engineFallbacks": {
+            "classic_go_fallback": 0,
+            "duel_board_go_fallback": 0
+          },
+          "lifecycleErrors": {},
+          "uniquePublicRooms": 36,
+          "uniqueRoomsByCallback": {
+            "init": 3,
+            "join_attempt": 0,
+            "join": 0,
+            "loop": 33,
+            "leave": 0,
+            "signal": 0,
+            "terminate": 0
+          },
+          "eventsByCause": {
+            "match busy": 36
+          },
+          "uniqueBusyRoomsByCallback": {
+            "init": 3,
+            "join_attempt": 0,
+            "join": 0,
+            "loop": 33,
+            "leave": 0,
+            "signal": 0,
+            "terminate": 0
+          },
+          "uniqueOtherRoomsByCallback": {
+            "init": 0,
+            "join_attempt": 0,
+            "join": 0,
+            "loop": 0,
+            "leave": 0,
+            "signal": 0,
+            "terminate": 0
+          },
+          "previouslyAckedRoomsByCallback": null,
+          "firstLoopAfterInit": 2,
+          "laterLoop": 31,
+          "failedLoopSeqRange": [
+            2,
+            1325
+          ]
+        },
+        "distinctRoomsWithConfirmedSwap": null,
+        "dbCalls": {
+          "n": 4900,
+          "mean": 1.613,
+          "p50": 1,
+          "p95": 1,
+          "p99": 1,
+          "max": 89
+        },
+        "nativeMs": {
+          "n": 4900,
+          "mean": 0.015,
+          "p50": 0.0107,
+          "p95": 0.0201,
+          "p99": 0.0444,
+          "max": 3.4398
+        }
+      },
+      {
+        "run": "classic-soak-1795461379603305500-250-go6",
+        "targetPairs": 250,
+        "completed": true,
+        "status": "target_missed",
+        "reason": null,
+        "hostSafetyStop": null,
+        "observedBattleSeconds": 720.43,
+        "workWallSeconds": 720.79,
+        "movingPairsAt1000": {
+          "peak": 184,
+          "medianAfterRamp": 152
+        },
+        "atTarget": {
+          "observations": 0,
+          "longestSeconds": 0.0,
+          "totalObservedSeconds": 0.0
+        },
+        "afterRampAtTarget": {
+          "observations": 0,
+          "longestSeconds": 0.0,
+          "totalObservedSeconds": 0.0
+        },
+        "allRoles": {
+          "observations": 0,
+          "longestSeconds": 0.0,
+          "totalObservedSeconds": 0.0
+        },
+        "pvpSwaps": 21322,
+        "pvpPlayersWithSwap": 475,
+        "pvpLatencyMsAfterRamp": {
+          "n": 19359,
+          "p50": 657.74,
+          "p95": 2903.66,
+          "p99": 4877.0
+        },
+        "rawCountersByRole": {
+          "pvp": {
+            "join_reconcile/nakama_7": 25,
+            "recovery/pending_recovery": 18,
+            "queue/deadline": 3
+          },
+          "mine": {
+            "mine_create/not_enough_energy": 3
+          }
+        },
+        "peakNakamaPrivateBytes": 2155884544,
+        "workResources": {
+          "seconds": 718.81,
+          "nakamaMeanCores": 1.209,
+          "postgresMeanCores": 1.356,
+          "postgresPeakCommitBytes": 153718784,
+          "nakamaPeakWorkingSetBytes": 1631563776,
+          "hostMinAvailableBytes": 71909376,
+          "nakamaMeanPrivateBytesFirstStationaryMinute": 2057526477,
+          "nakamaMeanPrivateBytesLastMinute": 2144787934,
+          "nakamaPeakPrivateBytes": 2155884544
+        },
+        "forcedCloses": 0,
+        "unexpectedCloses": 0,
+        "timeouts": {
+          "guardDeadline": 0,
+          "menuDeadline": 0,
+          "otherMeasuredDeadline": 0,
+          "recordedBattleErrorsWithTimeout": {
+            "pvp": 3,
+            "mine": 0
+          },
+          "guardsExceededSoft3s": 5932,
+          "lateGuardAcksReceived": 5932
+        },
+        "roomCallbacks": {
+          "queueFull": 314,
+          "queueShards": 15,
+          "engineFallbacks": {
+            "classic_go_fallback": 0,
+            "duel_board_go_fallback": 0
+          },
+          "lifecycleErrors": {},
+          "uniquePublicRooms": 157,
+          "uniqueRoomsByCallback": {
+            "init": 4,
+            "join_attempt": 0,
+            "join": 0,
+            "loop": 153,
+            "leave": 0,
+            "signal": 0,
+            "terminate": 0
+          },
+          "eventsByCause": {
+            "match busy": 157
+          },
+          "uniqueBusyRoomsByCallback": {
+            "init": 4,
+            "join_attempt": 0,
+            "join": 0,
+            "loop": 153,
+            "leave": 0,
+            "signal": 0,
+            "terminate": 0
+          },
+          "uniqueOtherRoomsByCallback": {
+            "init": 0,
+            "join_attempt": 0,
+            "join": 0,
+            "loop": 0,
+            "leave": 0,
+            "signal": 0,
+            "terminate": 0
+          },
+          "previouslyAckedRoomsByCallback": null,
+          "firstLoopAfterInit": 11,
+          "laterLoop": 142,
+          "failedLoopSeqRange": [
+            2,
+            2396
+          ]
+        },
+        "distinctRoomsWithConfirmedSwap": null,
+        "dbCalls": {
+          "n": 5526,
+          "mean": 1.682,
+          "p50": 1,
+          "p95": 1,
+          "p99": 1,
+          "max": 87
+        },
+        "nativeMs": {
+          "n": 5526,
+          "mean": 0.016,
+          "p50": 0.0106,
+          "p95": 0.0199,
+          "p99": 0.0616,
+          "max": 4.4173
+        }
+      }
+    ]
+  },
+  "afterShardQueueFix": {
+    "matrix": "classic-soak-1795464235188240000",
+    "binarySHA256": "f54e29637bc8b17365686c653099fb81dc161afd4c486c7ea9c5106d947d5d42",
+    "inputSHA256": "b92976f7afa5d3e66f5d44294b4b927bb9c38534c3b33fa629c393e590c7906c",
+    "cells": [
+      {
+        "run": "classic-soak-1795464235188240000-100-go6",
+        "targetPairs": 100,
+        "completed": true,
+        "status": "observed",
+        "reason": null,
+        "hostSafetyStop": null,
+        "observedBattleSeconds": 720.99,
+        "workWallSeconds": 721.26,
+        "movingPairsAt1000": {
+          "peak": 100,
+          "medianAfterRamp": 96
+        },
+        "atTarget": {
+          "observations": 147,
+          "longestSeconds": 76.295,
+          "totalObservedSeconds": 142.526
+        },
+        "afterRampAtTarget": {
+          "observations": 147,
+          "longestSeconds": 76.295,
+          "totalObservedSeconds": 142.526
+        },
+        "allRoles": {
+          "observations": 0,
+          "longestSeconds": 0.0,
+          "totalObservedSeconds": 0.0
+        },
+        "pvpSwaps": 9655,
+        "pvpPlayersWithSwap": 200,
+        "pvpLatencyMsAfterRamp": {
+          "n": 8783,
+          "p50": 1483.62,
+          "p95": 5057.83,
+          "p99": 7177.49
+        },
+        "rawCountersByRole": {
+          "pvp": {},
+          "mine": {}
+        },
+        "peakNakamaPrivateBytes": 2114813952,
+        "workResources": {
+          "seconds": 720.52,
+          "nakamaMeanCores": 1.206,
+          "postgresMeanCores": 1.515,
+          "postgresPeakCommitBytes": 146673664,
+          "nakamaPeakWorkingSetBytes": 1606004736,
+          "hostMinAvailableBytes": 192741376,
+          "nakamaMeanPrivateBytesFirstStationaryMinute": 2019210991,
+          "nakamaMeanPrivateBytesLastMinute": 2114470434,
+          "nakamaPeakPrivateBytes": 2114592768
+        },
+        "forcedCloses": 0,
+        "unexpectedCloses": 0,
+        "timeouts": {
+          "guardDeadline": 0,
+          "menuDeadline": 0,
+          "otherMeasuredDeadline": 0,
+          "recordedBattleErrorsWithTimeout": {
+            "pvp": 0,
+            "mine": 0
+          },
+          "guardsExceededSoft3s": 13902,
+          "lateGuardAcksReceived": 13902
+        },
+        "roomCallbacks": {
+          "queueFull": 0,
+          "queueShards": 0,
+          "engineFallbacks": {
+            "classic_go_fallback": 0,
+            "duel_board_go_fallback": 0
+          },
+          "lifecycleErrors": {},
+          "uniquePublicRooms": 0,
+          "uniqueRoomsByCallback": {
+            "init": 0,
+            "join_attempt": 0,
+            "join": 0,
+            "loop": 0,
+            "leave": 0,
+            "signal": 0,
+            "terminate": 0
+          },
+          "eventsByCause": {},
+          "uniqueBusyRoomsByCallback": {
+            "init": 0,
+            "join_attempt": 0,
+            "join": 0,
+            "loop": 0,
+            "leave": 0,
+            "signal": 0,
+            "terminate": 0
+          },
+          "uniqueOtherRoomsByCallback": {
+            "init": 0,
+            "join_attempt": 0,
+            "join": 0,
+            "loop": 0,
+            "leave": 0,
+            "signal": 0,
+            "terminate": 0
+          },
+          "previouslyAckedRoomsByCallback": {
+            "init": 0,
+            "join_attempt": 0,
+            "join": 0,
+            "loop": 0,
+            "leave": 0,
+            "signal": 0,
+            "terminate": 0
+          },
+          "firstLoopAfterInit": 0,
+          "laterLoop": 0,
+          "failedLoopSeqRange": []
+        },
+        "distinctRoomsWithConfirmedSwap": 201,
+        "dbCalls": {
+          "n": 2493,
+          "mean": 1.557,
+          "p50": 1,
+          "p95": 1,
+          "p99": 1,
+          "max": 73
+        },
+        "nativeMs": {
+          "n": 2493,
+          "mean": 0.016,
+          "p50": 0.013,
+          "p95": 0.0212,
+          "p99": 0.0645,
+          "max": 1.4664
+        }
+      },
+      {
+        "run": "classic-soak-1795464235188240000-150-go6",
+        "targetPairs": 150,
+        "completed": false,
+        "status": "fixture_error",
+        "reason": "fixture stopped after sustained low host memory",
+        "hostSafetyStop": {
+          "utc": "2026-11-23T20:23:21.444+00:00",
+          "reason": "sustained_low_host_available_memory",
+          "durationSeconds": 30.09299999999348,
+          "availableBytes": 178749440
+        },
+        "observedBattleSeconds": 374.56,
+        "workWallSeconds": 374.59,
+        "movingPairsAt1000": {
+          "peak": 150,
+          "medianAfterRamp": 149
+        },
+        "atTarget": {
+          "observations": 104,
+          "longestSeconds": 59.258,
+          "totalObservedSeconds": 102.463
+        },
+        "afterRampAtTarget": {
+          "observations": 104,
+          "longestSeconds": 59.258,
+          "totalObservedSeconds": 102.463
+        },
+        "allRoles": {
+          "observations": 0,
+          "longestSeconds": 0.0,
+          "totalObservedSeconds": 0.0
+        },
+        "pvpSwaps": 8003,
+        "pvpPlayersWithSwap": 300,
+        "pvpLatencyMsAfterRamp": {
+          "n": 6494,
+          "p50": 686.5,
+          "p95": 5052.11,
+          "p99": 7408.88
+        },
+        "rawCountersByRole": {
+          "pvp": {},
+          "mine": {
+            "playing/write ECONNRESET": 1,
+            "mine_command/write ECONNRESET": 3
+          }
+        },
+        "peakNakamaPrivateBytes": 2152615936,
+        "workResources": null,
+        "forcedCloses": 0,
+        "unexpectedCloses": 1001,
+        "timeouts": {
+          "guardDeadline": 0,
+          "menuDeadline": 0,
+          "otherMeasuredDeadline": 0,
+          "recordedBattleErrorsWithTimeout": {
+            "pvp": 0,
+            "mine": 0
+          },
+          "guardsExceededSoft3s": 6558,
+          "lateGuardAcksReceived": 6558
+        },
+        "roomCallbacks": {
+          "queueFull": 0,
+          "queueShards": 0,
+          "engineFallbacks": {
+            "classic_go_fallback": 0,
+            "duel_board_go_fallback": 0
+          },
+          "lifecycleErrors": {},
+          "uniquePublicRooms": 0,
+          "uniqueRoomsByCallback": {
+            "init": 0,
+            "join_attempt": 0,
+            "join": 0,
+            "loop": 0,
+            "leave": 0,
+            "signal": 0,
+            "terminate": 0
+          },
+          "eventsByCause": {},
+          "uniqueBusyRoomsByCallback": {
+            "init": 0,
+            "join_attempt": 0,
+            "join": 0,
+            "loop": 0,
+            "leave": 0,
+            "signal": 0,
+            "terminate": 0
+          },
+          "uniqueOtherRoomsByCallback": {
+            "init": 0,
+            "join_attempt": 0,
+            "join": 0,
+            "loop": 0,
+            "leave": 0,
+            "signal": 0,
+            "terminate": 0
+          },
+          "previouslyAckedRoomsByCallback": {
+            "init": 0,
+            "join_attempt": 0,
+            "join": 0,
+            "loop": 0,
+            "leave": 0,
+            "signal": 0,
+            "terminate": 0
+          },
+          "firstLoopAfterInit": 0,
+          "laterLoop": 0,
+          "failedLoopSeqRange": []
+        },
+        "distinctRoomsWithConfirmedSwap": 175,
+        "dbCalls": null,
+        "nativeMs": null
+      }
+    ]
+  },
+  "additionalRetry": {
+    "targetPairs": 150,
+    "observedSeconds": 135.6,
+    "stopReason": "user_requested_stop",
+    "matrix": "classic-soak-1795465549629573100"
+  },
+  "verification": {
+    "tester": {
+      "passed": true,
+      "checks": 19
+    },
+    "sessions": {
+      "passed": true,
+      "checks": 49
+    },
+    "go-routes": {
+      "passed": true,
+      "checks": 180
+    },
+    "classicPro": {
+      "matches_passed": 2,
+      "swaps_verified": 8,
+      "timeouts": [
+        {
+          "mode": "classic",
+          "finished": true
+        },
+        {
+          "mode": "pro",
+          "finished": true
+        }
+      ],
+      "errors": []
+    },
+    "lua": {
+      "passed": true,
+      "namedCases": 1259,
+      "sourceStable": true
+    },
+    "boardComparisons": {
+      "pro": {
+        "swap": 12,
+        "cross": 12,
+        "square": 12,
+        "multiWave": 21,
+        "tileTypes": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "descent": {
+        "swap": 12,
+        "cross": 12,
+        "square": 12,
+        "multiWave": 21,
+        "tileTypes": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "mine": {
+        "swap": 12,
+        "cross": 12,
+        "square": 12,
+        "multiWave": 21,
+        "tileTypes": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "boss": {
+        "swap": 12,
+        "cross": 12,
+        "square": 12,
+        "multiWave": 21,
+        "tileTypes": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "detectedFaults": [
+        "double_area",
+        "zero_index_counts"
+      ]
+    },
+    "restartAndFunctionalExitCodes": {
+      "functional": 0,
+      "mine-restart": 0,
+      "arena-restart": 0,
+      "go-routes": 0
+    }
+  },
+  "stop": "User ended testing during the additional retry. No final 250-pair measurement on the corrected binary."
+}

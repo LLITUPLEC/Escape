@@ -131,7 +131,7 @@ end
 local ctx = { user_id = "player" }
 local function sell() return economy.duel_character_item_sell(ctx, { source = "inventory", inv_index = 0 }) end
 local function craft() return economy.duel_workshop_craft_start(ctx, { slot_index = 0, output_def_id = "sword" }) end
-local function rush() return economy.duel_workshop_craft_rush(ctx, { slot_index = 0 }) end
+local function rush() return economy.duel_workshop_craft_rush(ctx, { slot_index = 0,expected_rush_gold=10,expected_rush_seconds=1200 }) end
 local passed = 0
 local function test(name, run)
   reset()

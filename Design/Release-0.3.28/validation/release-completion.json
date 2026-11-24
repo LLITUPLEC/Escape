@@ -1,0 +1,38 @@
+{
+  "version": "0.3.28",
+  "versionCode": 30,
+  "state": "published_and_verified",
+  "verifiedUtc": "2026-11-14T14:51:19.4324369+00:00",
+  "url": "https://prokrust-play.ru/escape/",
+  "apkUrl": "https://prokrust-play.ru/escape/downloads/Escape-0.3.28-8b44af97c325.apk",
+  "apkSha256": "8b44af97c325fa5fbaea2010dad9863731693d9f263f59e717511607c5b4f45b",
+  "apkBytes": 134015947,
+  "previousSignerPreserved": true,
+  "physicalDeviceTested": false,
+  "sourceFiles": 2283,
+  "sourceManifestSha256": "4ba8ec863466bf2136a51d8161f61e166ef4501ec0942459d6fde1bb31dfba6d",
+  "wholeProjectParityFiles": 2280,
+  "deploymentScope": [
+    "Escape Nakama runtime",
+    "Aura management page",
+    "Relic and supplies catalogs",
+    "Android APK",
+    "Escape website"
+  ],
+  "runtimeSha256": "edebe17370eff4544fcc54d4b7150ad597b1bc340988ce31332fcc677cce799d",
+  "itemsAdded": 27,
+  "offersAdded": 6,
+  "checks": {
+    "retainedAudioClipsCompared": 32,
+    "clientContentVerified": true,
+    "nativeSymbolsPassed": true,
+    "cloneLibraryRemoved": true,
+    "publicFiles": 32,
+    "previousPublicApkFull": true
+  },
+  "retainedVersions": [
+    "0.3.28",
+    "0.3.27"
+  ],
+  "verifiedDailyVpsBackups": 2
+}

@@ -4,12 +4,13 @@ local hooks = {}
 package.preload.nakama = function()
   return { register_req_before = function(fn, name) assert(not hooks[name]); hooks[name] = fn end }
 end
+package.loaded["modules.duel_session_authority"] = { require_current = function(ctx) assert(ctx.current) end }
 require("modules.duel_storage_guard")
 local protected = {
   "duel_match3_stats", "duel_match3_progress", "duel_match3_character",
   "duel_match3_cheat_whitelist", "duel_match3_item_defs", "duel_match3_achievement_defs",
   "duel_match3_server_aura", "duel_match3_contest_goals", "duel_match3_bot_defs",
-  "duel_api_rate_limits",
+  "duel_api_rate_limits", "duel_session_authority", "duel_equipment_promotion_receipts",
   "duel_friends_race", "arena_tournament", "arena_user_tid", "arena_bot_cooldowns",
   "duel_future_server_state", "arena_future_server_state",
 }
@@ -34,7 +35,8 @@ assert(hooks.DeleteStorageObjects({}, { object_ids = {
 for _, entry in ipairs({ { "WriteStorageObjects", "objects" }, { "DeleteStorageObjects", "object_ids" } }) do
   local hook, field = hooks[entry[1]], entry[2]
   local allowed = { [field] = { { collection = "client_settings", key = "audio" } } }
-  assert(hook({}, allowed) == allowed)
+  assert(hook({ current = true }, allowed) == allowed)
+  assert(not pcall(hook, {}, allowed))
   assert(hook({}, nil) == nil and hook({}, {}) == nil)
   assert(hook({}, { [field] = { { key = "missing_collection" } } }) == nil)
 end

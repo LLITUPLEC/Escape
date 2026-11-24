@@ -49,6 +49,14 @@
     "com.unity.modules.video": "1.0.0",
     "com.unity.modules.vr": "1.0.0",
     "com.unity.modules.wind": "1.0.0",
-    "com.unity.modules.xr": "1.0.0"
-  }
+    "com.unity.modules.xr": "1.0.0",
+    "ru.rustore.update": "10.5.2"
+  },
+  "scopedRegistries": [
+    {
+      "name": "RuStore Nexus",
+      "url": "https://nexus-external.rustore.ru/repository/npm-unity-rustore-exposed/",
+      "scopes": ["ru.rustore"]
+    }
+  ]
 }

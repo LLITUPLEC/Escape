@@ -29,7 +29,7 @@ MonoBehaviour:
   craftIngotN: 200
   craftTesseractN: 0
   craftItemId: eq_t1_normal_gloves
-  craftMinutes: 120
+  craftMinutes: 180
   salePrice: 100
   icon: {fileID: 21300000, guid: 3f9da4851dd4557499aca7fdf2485a7d, type: 3}
   equippable: 1

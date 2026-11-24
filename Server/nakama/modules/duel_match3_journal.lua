@@ -213,6 +213,26 @@ function M.new(deps)
     end)
   end
 
+  -- A result shared by multiple accounts must be recoverable for all of them
+  -- before any wallet is changed. Each preparation owns its user's pending index.
+  function J.prepare_many(specs)
+    return retry(function()
+      if type(specs) ~= "table" or #specs < 1 or #specs > 16 then return false, "invalid_preparation_batch" end
+      local writes, seen = {}, {}
+      for _, spec in ipairs(specs) do
+        if type(spec) ~= "table" or type(spec.uid) ~= "string" or spec.uid == "" or seen[spec.uid] then
+          return false, "invalid_preparation_user"
+        end
+        seen[spec.uid] = true
+        local operations, err = J.prepare_writes(spec.uid, spec.id, spec.kind, spec.plan, spec.ticket)
+        if not operations then return false, err end
+        for _, operation in ipairs(operations) do writes[#writes + 1] = operation end
+      end
+      if #writes > 0 then nk.storage_write(writes) end
+      return true
+    end)
+  end
+
   function J.commit(uid, id, builder)
     if type(builder) ~= "function" then return false, "reward_builder_required" end
     return retry(function()

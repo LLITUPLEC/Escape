@@ -1,0 +1,1860 @@
+{
+  "date": "2026-11-21",
+  "production": {
+    "source": "passive metrics and one existing startup log; no production test traffic",
+    "samples": 3,
+    "fromUtc": "2026-11-21T09:04:02+00:00",
+    "throughUtc": "2026-11-21T09:04:14+00:00",
+    "workingSetMiB": {
+      "nakama": 151.0,
+      "postgres": 34.9,
+      "api-gateway": 5.5,
+      "admin-bridge": 13.6,
+      "caddy": 14.7
+    },
+    "totalWorkingSetMiB": 219.7,
+    "availableHostGiB": 6.66,
+    "nakamaLimitMiB": 1024.0,
+    "nakamaCgroupPeakMiB": 160.3,
+    "memoryEvents": {
+      "low": 0,
+      "high": 0,
+      "max": 0,
+      "oom": 0,
+      "oom_kill": 0,
+      "oom_group_kill": 0
+    },
+    "goSchedulerProcessors": 2,
+    "runtimeManifest": "a48185e38afa66b7f2b4331cdc6810480eb5a8fdd6353fa3d08f4bed458e6e4f"
+  },
+  "interpretation": {
+    "clientWsGuard": "duel_online_ping_and_count, 4 seconds after response; client deadline 3 seconds",
+    "menuPolling": "5 ordinary HTTP RPCs in sequence, then a 5-second pause. Ancillary features such as mail, aura and guidance excluded.",
+    "socketMeasurement": "direct loopback to Nakama; 2 real duel pairs use Nginx in mixed-route cases",
+    "platform": "Windows native Nakama 3.37.0, PostgreSQL 16.15 and Nginx 1.30.6; CPU job quotas and committed memory resemble Linux container limits but are different accounting mechanisms",
+    "failureModel": "deadline breaches are recorded; sustained reconnect storms, 500 simultaneous matches and long-running production traffic are outside these measurements",
+    "p95": "among successful responses; see error totals separately"
+  },
+  "runs": [
+    {
+      "name": "full",
+      "startUtc": "2026-11-21T09:10:18.067Z",
+      "serverFinishedUtc": "2026-11-21T09:13:58.556+00:00",
+      "generatorHttpConnectionsPerOrigin": 256,
+      "fixture": {
+        "expectedManifestSha256": "a48185e38afa66b7f2b4331cdc6810480eb5a8fdd6353fa3d08f4bed458e6e4f",
+        "files": 87,
+        "match": 87,
+        "differences": [],
+        "luaMin": 4,
+        "luaMax": 16,
+        "dbPoolOpen": 16,
+        "dbPoolIdle": 4,
+        "maxMessageBytes": 8192,
+        "adminDeliveryDisabled": true
+      },
+      "scheduler": {
+        "requestedGomaxprocs": null
+      },
+      "hardLimits": {
+        "nakamaPrivateCommitBytes": 1073741824,
+        "nakamaCpuCores": 0.7504,
+        "postgresJobCommitMiB": 384.0,
+        "postgresCpuCores": 0.4992,
+        "pgSharedBuffersMiB": 128.0
+      },
+      "syntheticAccountsAuthenticated": 1000,
+      "wsOpened": 1000,
+      "consolePeakSessions": 1000,
+      "runtimeLoggedFatalOom": true,
+      "peakPrivateMiB": 1024.0,
+      "fixturesCompletedNormally": false,
+      "clientFailure": null,
+      "stages": [
+        {
+          "name": "connected-idle",
+          "secondsScheduled": 32,
+          "clientsWithGuard": 0,
+          "clientsWithMenuPolling": 0,
+          "uniqueClientsWithAck": null,
+          "wsRequests": 0,
+          "wsSuccess": 0,
+          "wsErrors": {},
+          "wsSuccessP95ms": null,
+          "menuRequests": 0,
+          "menuSuccess": 0,
+          "menuByRpc": {},
+          "driverLoopDelayP99ms": 36,
+          "resources": {
+            "name": "connected-idle",
+            "samples": 16,
+            "nakamaPrivateCommitMedianMiB": 675.5,
+            "nakamaPrivateCommitMaxSampleMiB": 675.7,
+            "nakamaKernelHighWaterToEndMiB": 675.7,
+            "nakamaResidentMaxSampleMiB": 645.9,
+            "cpuCoreSecondsPerSecond": 0.018,
+            "nakamaCpuCoresP95": 0.102,
+            "postgresCpuCoresP95": 0.016,
+            "postgresJobKernelHighWaterToEndMiB": 98.9,
+            "hostPhysicalAvailableMinimumMiB": 1318.8
+          }
+        },
+        {
+          "name": "active-100",
+          "secondsScheduled": 30,
+          "clientsWithGuard": 100,
+          "clientsWithMenuPolling": 0,
+          "uniqueClientsWithAck": 100,
+          "wsRequests": 748,
+          "wsSuccess": 748,
+          "wsErrors": {},
+          "wsSuccessP95ms": 6,
+          "menuRequests": 0,
+          "menuSuccess": 0,
+          "menuByRpc": {},
+          "driverLoopDelayP99ms": 35,
+          "resources": {
+            "name": "active-100",
+            "samples": 15,
+            "nakamaPrivateCommitMedianMiB": 727.8,
+            "nakamaPrivateCommitMaxSampleMiB": 747.4,
+            "nakamaKernelHighWaterToEndMiB": 747.4,
+            "nakamaResidentMaxSampleMiB": 696.8,
+            "cpuCoreSecondsPerSecond": 0.103,
+            "nakamaCpuCoresP95": 0.164,
+            "postgresCpuCoresP95": 0.141,
+            "postgresJobKernelHighWaterToEndMiB": 98.9,
+            "hostPhysicalAvailableMinimumMiB": 1258.3
+          }
+        },
+        {
+          "name": "active-300",
+          "secondsScheduled": 30,
+          "clientsWithGuard": 300,
+          "clientsWithMenuPolling": 0,
+          "uniqueClientsWithAck": 300,
+          "wsRequests": 2245,
+          "wsSuccess": 2245,
+          "wsErrors": {},
+          "wsSuccessP95ms": 6,
+          "menuRequests": 0,
+          "menuSuccess": 0,
+          "menuByRpc": {},
+          "driverLoopDelayP99ms": 35,
+          "resources": {
+            "name": "active-300",
+            "samples": 15,
+            "nakamaPrivateCommitMedianMiB": 747.8,
+            "nakamaPrivateCommitMaxSampleMiB": 755.5,
+            "nakamaKernelHighWaterToEndMiB": 755.5,
+            "nakamaResidentMaxSampleMiB": 685.2,
+            "cpuCoreSecondsPerSecond": 0.241,
+            "nakamaCpuCoresP95": 0.326,
+            "postgresCpuCoresP95": 0.203,
+            "postgresJobKernelHighWaterToEndMiB": 98.9,
+            "hostPhysicalAvailableMinimumMiB": 1674.1
+          }
+        },
+        {
+          "name": "active-600",
+          "secondsScheduled": 36,
+          "clientsWithGuard": 600,
+          "clientsWithMenuPolling": 0,
+          "uniqueClientsWithAck": 600,
+          "wsRequests": 3550,
+          "wsSuccess": 2047,
+          "wsErrors": {
+            "guard deadline 3s": 1503
+          },
+          "wsSuccessP95ms": 2759,
+          "menuRequests": 0,
+          "menuSuccess": 0,
+          "menuByRpc": {},
+          "driverLoopDelayP99ms": 35,
+          "resources": {
+            "name": "active-600",
+            "samples": 25,
+            "nakamaPrivateCommitMedianMiB": 901.5,
+            "nakamaPrivateCommitMaxSampleMiB": 1024.0,
+            "nakamaKernelHighWaterToEndMiB": 1024.0,
+            "nakamaResidentMaxSampleMiB": 949.9,
+            "cpuCoreSecondsPerSecond": 0.31,
+            "nakamaCpuCoresP95": 0.727,
+            "postgresCpuCoresP95": 0.648,
+            "postgresJobKernelHighWaterToEndMiB": 109.7,
+            "hostPhysicalAvailableMinimumMiB": 1328.9
+          }
+        }
+      ]
+    },
+    {
+      "name": "full2",
+      "startUtc": "2026-11-21T09:14:56.704Z",
+      "serverFinishedUtc": "2026-11-21T09:18:18.156+00:00",
+      "generatorHttpConnectionsPerOrigin": 256,
+      "fixture": {
+        "expectedManifestSha256": "a48185e38afa66b7f2b4331cdc6810480eb5a8fdd6353fa3d08f4bed458e6e4f",
+        "files": 87,
+        "match": 87,
+        "differences": [],
+        "luaMin": 4,
+        "luaMax": 16,
+        "dbPoolOpen": 16,
+        "dbPoolIdle": 4,
+        "maxMessageBytes": 8192,
+        "adminDeliveryDisabled": true
+      },
+      "scheduler": {
+        "goVersion": "1.25.5",
+        "observedSchedulerProcessors": 2,
+        "requestedGomaxprocs": 2,
+        "requestedGoMemoryLimitMiB": null,
+        "schedulerTraceIntervalMs": 86400000
+      },
+      "hardLimits": {
+        "nakamaPrivateCommitBytes": 1073741824,
+        "nakamaCpuCores": 0.7504,
+        "postgresJobCommitMiB": 384.0,
+        "postgresCpuCores": 0.4992,
+        "pgSharedBuffersMiB": 128.0
+      },
+      "syntheticAccountsAuthenticated": 1000,
+      "wsOpened": 1000,
+      "consolePeakSessions": 1000,
+      "runtimeLoggedFatalOom": true,
+      "peakPrivateMiB": 1024.0,
+      "fixturesCompletedNormally": false,
+      "clientFailure": null,
+      "stages": [
+        {
+          "name": "connected-idle",
+          "secondsScheduled": 16,
+          "clientsWithGuard": 0,
+          "clientsWithMenuPolling": 0,
+          "uniqueClientsWithAck": null,
+          "wsRequests": 0,
+          "wsSuccess": 0,
+          "wsErrors": {},
+          "wsSuccessP95ms": null,
+          "menuRequests": 0,
+          "menuSuccess": 0,
+          "menuByRpc": {},
+          "driverLoopDelayP99ms": 35,
+          "resources": {
+            "name": "connected-idle",
+            "samples": 8,
+            "nakamaPrivateCommitMedianMiB": 593.5,
+            "nakamaPrivateCommitMaxSampleMiB": 593.5,
+            "nakamaKernelHighWaterToEndMiB": 593.5,
+            "nakamaResidentMaxSampleMiB": 559.8,
+            "cpuCoreSecondsPerSecond": 0.017,
+            "nakamaCpuCoresP95": 0.054,
+            "postgresCpuCoresP95": 0.016,
+            "postgresJobKernelHighWaterToEndMiB": 100.2,
+            "hostPhysicalAvailableMinimumMiB": 1809.7
+          }
+        },
+        {
+          "name": "active-100",
+          "secondsScheduled": 20,
+          "clientsWithGuard": 100,
+          "clientsWithMenuPolling": 0,
+          "uniqueClientsWithAck": 100,
+          "wsRequests": 498,
+          "wsSuccess": 498,
+          "wsErrors": {},
+          "wsSuccessP95ms": 6,
+          "menuRequests": 0,
+          "menuSuccess": 0,
+          "menuByRpc": {},
+          "driverLoopDelayP99ms": 35,
+          "resources": {
+            "name": "active-100",
+            "samples": 10,
+            "nakamaPrivateCommitMedianMiB": 629.6,
+            "nakamaPrivateCommitMaxSampleMiB": 659.2,
+            "nakamaKernelHighWaterToEndMiB": 659.2,
+            "nakamaResidentMaxSampleMiB": 624.3,
+            "cpuCoreSecondsPerSecond": 0.089,
+            "nakamaCpuCoresP95": 0.164,
+            "postgresCpuCoresP95": 0.086,
+            "postgresJobKernelHighWaterToEndMiB": 100.2,
+            "hostPhysicalAvailableMinimumMiB": 1795.1
+          }
+        },
+        {
+          "name": "moderate-with-duels",
+          "secondsScheduled": 32,
+          "clientsWithGuard": 100,
+          "clientsWithMenuPolling": 25,
+          "uniqueClientsWithAck": 100,
+          "wsRequests": 731,
+          "wsSuccess": 731,
+          "wsErrors": {},
+          "wsSuccessP95ms": 1284,
+          "menuRequests": 671,
+          "menuSuccess": 671,
+          "menuByRpc": {
+            "duel_online_ping_and_count": {
+              "started": 135,
+              "ok": 135,
+              "p95Ms": 964,
+              "errors": {}
+            },
+            "duel_match3_stats_get": {
+              "started": 134,
+              "ok": 134,
+              "p95Ms": 592,
+              "errors": {}
+            },
+            "duel_nickname_status_get": {
+              "started": 134,
+              "ok": 134,
+              "p95Ms": 566,
+              "errors": {}
+            },
+            "duel_player_resources_get": {
+              "started": 134,
+              "ok": 134,
+              "p95Ms": 542,
+              "errors": {}
+            },
+            "duel_character_get": {
+              "started": 134,
+              "ok": 134,
+              "p95Ms": 585,
+              "errors": {}
+            }
+          },
+          "driverLoopDelayP99ms": 35,
+          "resources": {
+            "name": "moderate-with-duels",
+            "samples": 16,
+            "nakamaPrivateCommitMedianMiB": 770.6,
+            "nakamaPrivateCommitMaxSampleMiB": 927.6,
+            "nakamaKernelHighWaterToEndMiB": 927.6,
+            "nakamaResidentMaxSampleMiB": 883.4,
+            "cpuCoreSecondsPerSecond": 0.213,
+            "nakamaCpuCoresP95": 0.419,
+            "postgresCpuCoresP95": 0.766,
+            "postgresJobKernelHighWaterToEndMiB": 113.8,
+            "hostPhysicalAvailableMinimumMiB": 1550.5
+          },
+          "matches": {
+            "pairsRequested": 2,
+            "pairsPassed": 2,
+            "swapsChecked": 8,
+            "swapP95Ms": 625.0,
+            "matchSetupP95Ms": 16375.0,
+            "participantsWithPayoutVerified": 4,
+            "peakConsoleSessions": 1000,
+            "peakConsoleMatches": 2,
+            "routeResults": {
+              "gateway": {
+                "pairsRequested": 2,
+                "pairsPassed": 2,
+                "swapsChecked": 8
+              }
+            }
+          }
+        },
+        {
+          "name": "active-300",
+          "secondsScheduled": 24,
+          "clientsWithGuard": 300,
+          "clientsWithMenuPolling": 0,
+          "uniqueClientsWithAck": 300,
+          "wsRequests": 1796,
+          "wsSuccess": 1796,
+          "wsErrors": {},
+          "wsSuccessP95ms": 6,
+          "menuRequests": 0,
+          "menuSuccess": 0,
+          "menuByRpc": {},
+          "driverLoopDelayP99ms": 35,
+          "resources": {
+            "name": "active-300",
+            "samples": 12,
+            "nakamaPrivateCommitMedianMiB": 927.7,
+            "nakamaPrivateCommitMaxSampleMiB": 928.1,
+            "nakamaKernelHighWaterToEndMiB": 928.1,
+            "nakamaResidentMaxSampleMiB": 891.7,
+            "cpuCoreSecondsPerSecond": 0.228,
+            "nakamaCpuCoresP95": 0.302,
+            "postgresCpuCoresP95": 0.344,
+            "postgresJobKernelHighWaterToEndMiB": 113.8,
+            "hostPhysicalAvailableMinimumMiB": 1488.3
+          }
+        },
+        {
+          "name": "active-600",
+          "secondsScheduled": 36,
+          "clientsWithGuard": 600,
+          "clientsWithMenuPolling": 0,
+          "uniqueClientsWithAck": 600,
+          "wsRequests": 4267,
+          "wsSuccess": 3587,
+          "wsErrors": {
+            "guard deadline 3s": 680
+          },
+          "wsSuccessP95ms": 1580,
+          "menuRequests": 0,
+          "menuSuccess": 0,
+          "menuByRpc": {},
+          "driverLoopDelayP99ms": 35,
+          "resources": {
+            "name": "active-600",
+            "samples": 24,
+            "nakamaPrivateCommitMedianMiB": 970.9,
+            "nakamaPrivateCommitMaxSampleMiB": 1024.0,
+            "nakamaKernelHighWaterToEndMiB": 1024.0,
+            "nakamaResidentMaxSampleMiB": 988.8,
+            "cpuCoreSecondsPerSecond": 0.29,
+            "nakamaCpuCoresP95": 0.758,
+            "postgresCpuCoresP95": 0.527,
+            "postgresJobKernelHighWaterToEndMiB": 122.1,
+            "hostPhysicalAvailableMinimumMiB": 1293.7
+          }
+        }
+      ]
+    },
+    {
+      "name": "full3",
+      "startUtc": "2026-11-21T09:19:09.397Z",
+      "serverFinishedUtc": "2026-11-21T09:23:16.426+00:00",
+      "generatorHttpConnectionsPerOrigin": 256,
+      "fixture": {
+        "expectedManifestSha256": "a48185e38afa66b7f2b4331cdc6810480eb5a8fdd6353fa3d08f4bed458e6e4f",
+        "files": 87,
+        "match": 87,
+        "differences": [],
+        "luaMin": 4,
+        "luaMax": 16,
+        "dbPoolOpen": 16,
+        "dbPoolIdle": 4,
+        "maxMessageBytes": 8192,
+        "adminDeliveryDisabled": true
+      },
+      "scheduler": {
+        "goVersion": "1.25.5",
+        "observedSchedulerProcessors": 2,
+        "requestedGomaxprocs": 2,
+        "requestedGoMemoryLimitMiB": 768,
+        "schedulerTraceIntervalMs": 86400000
+      },
+      "hardLimits": {
+        "nakamaPrivateCommitBytes": 1073741824,
+        "nakamaCpuCores": 0.7504,
+        "postgresJobCommitMiB": 384.0,
+        "postgresCpuCores": 0.4992,
+        "pgSharedBuffersMiB": 128.0
+      },
+      "syntheticAccountsAuthenticated": 1000,
+      "wsOpened": 1000,
+      "consolePeakSessions": 1000,
+      "runtimeLoggedFatalOom": false,
+      "peakPrivateMiB": 762.9,
+      "fixturesCompletedNormally": false,
+      "clientFailure": "Majority of fixture sockets lost",
+      "stages": [
+        {
+          "name": "connected-idle",
+          "secondsScheduled": 32,
+          "clientsWithGuard": 0,
+          "clientsWithMenuPolling": 0,
+          "uniqueClientsWithAck": null,
+          "wsRequests": 0,
+          "wsSuccess": 0,
+          "wsErrors": {},
+          "wsSuccessP95ms": null,
+          "menuRequests": 0,
+          "menuSuccess": 0,
+          "menuByRpc": {},
+          "driverLoopDelayP99ms": 35,
+          "resources": {
+            "name": "connected-idle",
+            "samples": 16,
+            "nakamaPrivateCommitMedianMiB": 559.8,
+            "nakamaPrivateCommitMaxSampleMiB": 559.9,
+            "nakamaKernelHighWaterToEndMiB": 559.9,
+            "nakamaResidentMaxSampleMiB": 530.7,
+            "cpuCoreSecondsPerSecond": 0.012,
+            "nakamaCpuCoresP95": 0.047,
+            "postgresCpuCoresP95": 0.047,
+            "postgresJobKernelHighWaterToEndMiB": 105.0,
+            "hostPhysicalAvailableMinimumMiB": 1664.5
+          }
+        },
+        {
+          "name": "active-600",
+          "secondsScheduled": 36,
+          "clientsWithGuard": 600,
+          "clientsWithMenuPolling": 0,
+          "uniqueClientsWithAck": 600,
+          "wsRequests": 4489,
+          "wsSuccess": 4489,
+          "wsErrors": {},
+          "wsSuccessP95ms": 1877,
+          "menuRequests": 0,
+          "menuSuccess": 0,
+          "menuByRpc": {},
+          "driverLoopDelayP99ms": 35,
+          "resources": {
+            "name": "active-600",
+            "samples": 19,
+            "nakamaPrivateCommitMedianMiB": 735.4,
+            "nakamaPrivateCommitMaxSampleMiB": 735.4,
+            "nakamaKernelHighWaterToEndMiB": 735.4,
+            "nakamaResidentMaxSampleMiB": 705.0,
+            "cpuCoreSecondsPerSecond": 0.384,
+            "nakamaCpuCoresP95": 0.594,
+            "postgresCpuCoresP95": 0.664,
+            "postgresJobKernelHighWaterToEndMiB": 121.6,
+            "hostPhysicalAvailableMinimumMiB": 1431.6
+          }
+        },
+        {
+          "name": "active-1000",
+          "secondsScheduled": 65,
+          "clientsWithGuard": 1000,
+          "clientsWithMenuPolling": 0,
+          "uniqueClientsWithAck": 512,
+          "wsRequests": 9521,
+          "wsSuccess": 512,
+          "wsErrors": {
+            "guard deadline 3s": 9009
+          },
+          "wsSuccessP95ms": 2817,
+          "menuRequests": 0,
+          "menuSuccess": 0,
+          "menuByRpc": {},
+          "driverLoopDelayP99ms": 35,
+          "resources": {
+            "name": "active-1000",
+            "samples": 34,
+            "nakamaPrivateCommitMedianMiB": 754.6,
+            "nakamaPrivateCommitMaxSampleMiB": 762.9,
+            "nakamaKernelHighWaterToEndMiB": 762.9,
+            "nakamaResidentMaxSampleMiB": 733.8,
+            "cpuCoreSecondsPerSecond": 0.373,
+            "nakamaCpuCoresP95": 0.516,
+            "postgresCpuCoresP95": 0.667,
+            "postgresJobKernelHighWaterToEndMiB": 121.9,
+            "hostPhysicalAvailableMinimumMiB": 1383.4
+          }
+        },
+        {
+          "name": "mixed",
+          "secondsScheduled": 85,
+          "clientsWithGuard": 976,
+          "clientsWithMenuPolling": 244,
+          "uniqueClientsWithAck": 231,
+          "wsRequests": 17531,
+          "wsSuccess": 643,
+          "wsErrors": {
+            "socket closed": 12837,
+            "application error": 119,
+            "guard deadline 3s": 3932
+          },
+          "wsSuccessP95ms": 2939,
+          "menuRequests": 3979,
+          "menuSuccess": 3979,
+          "menuByRpc": {
+            "duel_online_ping_and_count": {
+              "started": 912,
+              "ok": 912,
+              "p95Ms": 7988,
+              "errors": {}
+            },
+            "duel_match3_stats_get": {
+              "started": 834,
+              "ok": 834,
+              "p95Ms": 5309,
+              "errors": {}
+            },
+            "duel_nickname_status_get": {
+              "started": 769,
+              "ok": 769,
+              "p95Ms": 5320,
+              "errors": {}
+            },
+            "duel_player_resources_get": {
+              "started": 732,
+              "ok": 732,
+              "p95Ms": 5351,
+              "errors": {}
+            },
+            "duel_character_get": {
+              "started": 732,
+              "ok": 732,
+              "p95Ms": 6084,
+              "errors": {}
+            }
+          },
+          "driverLoopDelayP99ms": 35,
+          "resources": {
+            "name": "mixed",
+            "samples": 44,
+            "nakamaPrivateCommitMedianMiB": 743.8,
+            "nakamaPrivateCommitMaxSampleMiB": 753.5,
+            "nakamaKernelHighWaterToEndMiB": 762.9,
+            "nakamaResidentMaxSampleMiB": 724.8,
+            "cpuCoreSecondsPerSecond": 0.445,
+            "nakamaCpuCoresP95": 0.648,
+            "postgresCpuCoresP95": 0.688,
+            "postgresJobKernelHighWaterToEndMiB": 124.5,
+            "hostPhysicalAvailableMinimumMiB": 716.7
+          },
+          "matches": {
+            "pairsRequested": 12,
+            "pairsPassed": 0,
+            "swapsChecked": 0,
+            "swapP95Ms": null,
+            "matchSetupP95Ms": null,
+            "participantsWithPayoutVerified": 0,
+            "peakConsoleSessions": null,
+            "peakConsoleMatches": null,
+            "routeResults": {
+              "direct": {
+                "pairsRequested": 10,
+                "pairsPassed": 0,
+                "swapsChecked": 0
+              },
+              "gateway": {
+                "pairsRequested": 2,
+                "pairsPassed": 0,
+                "swapsChecked": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "full4",
+      "startUtc": "2026-11-21T09:24:43.389Z",
+      "serverFinishedUtc": "2026-11-21T09:30:06.018+00:00",
+      "generatorHttpConnectionsPerOrigin": 256,
+      "fixture": {
+        "expectedManifestSha256": "a48185e38afa66b7f2b4331cdc6810480eb5a8fdd6353fa3d08f4bed458e6e4f",
+        "files": 87,
+        "match": 87,
+        "differences": [],
+        "luaMin": 4,
+        "luaMax": 16,
+        "dbPoolOpen": 16,
+        "dbPoolIdle": 4,
+        "maxMessageBytes": 8192,
+        "adminDeliveryDisabled": true
+      },
+      "scheduler": {
+        "goVersion": "1.25.5",
+        "observedSchedulerProcessors": 2,
+        "requestedGomaxprocs": 2,
+        "requestedGoMemoryLimitMiB": null,
+        "schedulerTraceIntervalMs": 86400000
+      },
+      "hardLimits": {
+        "nakamaPrivateCommitBytes": 2147483648,
+        "nakamaCpuCores": 0.7504,
+        "postgresJobCommitMiB": 384.0,
+        "postgresCpuCores": 0.4992,
+        "pgSharedBuffersMiB": 128.0
+      },
+      "syntheticAccountsAuthenticated": 1000,
+      "wsOpened": 1000,
+      "consolePeakSessions": 1000,
+      "runtimeLoggedFatalOom": false,
+      "peakPrivateMiB": 1146.0,
+      "fixturesCompletedNormally": false,
+      "clientFailure": "Majority of fixture sockets lost",
+      "stages": [
+        {
+          "name": "connected-idle",
+          "secondsScheduled": 16,
+          "clientsWithGuard": 0,
+          "clientsWithMenuPolling": 0,
+          "uniqueClientsWithAck": null,
+          "wsRequests": 0,
+          "wsSuccess": 0,
+          "wsErrors": {},
+          "wsSuccessP95ms": null,
+          "menuRequests": 0,
+          "menuSuccess": 0,
+          "menuByRpc": {},
+          "driverLoopDelayP99ms": 35,
+          "resources": {
+            "name": "connected-idle",
+            "samples": 8,
+            "nakamaPrivateCommitMedianMiB": 643.7,
+            "nakamaPrivateCommitMaxSampleMiB": 643.8,
+            "nakamaKernelHighWaterToEndMiB": 643.8,
+            "nakamaResidentMaxSampleMiB": 609.7,
+            "cpuCoreSecondsPerSecond": 0.022,
+            "nakamaCpuCoresP95": 0.062,
+            "postgresCpuCoresP95": 0.0,
+            "postgresJobKernelHighWaterToEndMiB": 100.7,
+            "hostPhysicalAvailableMinimumMiB": 1913.3
+          }
+        },
+        {
+          "name": "active-100",
+          "secondsScheduled": 20,
+          "clientsWithGuard": 100,
+          "clientsWithMenuPolling": 0,
+          "uniqueClientsWithAck": 100,
+          "wsRequests": 498,
+          "wsSuccess": 498,
+          "wsErrors": {},
+          "wsSuccessP95ms": 6,
+          "menuRequests": 0,
+          "menuSuccess": 0,
+          "menuByRpc": {},
+          "driverLoopDelayP99ms": 35,
+          "resources": {
+            "name": "active-100",
+            "samples": 10,
+            "nakamaPrivateCommitMedianMiB": 679.5,
+            "nakamaPrivateCommitMaxSampleMiB": 684.3,
+            "nakamaKernelHighWaterToEndMiB": 684.3,
+            "nakamaResidentMaxSampleMiB": 649.5,
+            "cpuCoreSecondsPerSecond": 0.093,
+            "nakamaCpuCoresP95": 0.14,
+            "postgresCpuCoresP95": 0.078,
+            "postgresJobKernelHighWaterToEndMiB": 100.7,
+            "hostPhysicalAvailableMinimumMiB": 1947.5
+          }
+        },
+        {
+          "name": "moderate-with-duels",
+          "secondsScheduled": 32,
+          "clientsWithGuard": 100,
+          "clientsWithMenuPolling": 25,
+          "uniqueClientsWithAck": 100,
+          "wsRequests": 762,
+          "wsSuccess": 762,
+          "wsErrors": {},
+          "wsSuccessP95ms": 926,
+          "menuRequests": 738,
+          "menuSuccess": 738,
+          "menuByRpc": {
+            "duel_online_ping_and_count": {
+              "started": 149,
+              "ok": 149,
+              "p95Ms": 1071,
+              "errors": {}
+            },
+            "duel_match3_stats_get": {
+              "started": 148,
+              "ok": 148,
+              "p95Ms": 564,
+              "errors": {}
+            },
+            "duel_nickname_status_get": {
+              "started": 148,
+              "ok": 148,
+              "p95Ms": 548,
+              "errors": {}
+            },
+            "duel_player_resources_get": {
+              "started": 147,
+              "ok": 147,
+              "p95Ms": 500,
+              "errors": {}
+            },
+            "duel_character_get": {
+              "started": 146,
+              "ok": 146,
+              "p95Ms": 553,
+              "errors": {}
+            }
+          },
+          "driverLoopDelayP99ms": 35,
+          "resources": {
+            "name": "moderate-with-duels",
+            "samples": 17,
+            "nakamaPrivateCommitMedianMiB": 782.8,
+            "nakamaPrivateCommitMaxSampleMiB": 869.6,
+            "nakamaKernelHighWaterToEndMiB": 869.6,
+            "nakamaResidentMaxSampleMiB": 828.5,
+            "cpuCoreSecondsPerSecond": 0.258,
+            "nakamaCpuCoresP95": 0.589,
+            "postgresCpuCoresP95": 0.648,
+            "postgresJobKernelHighWaterToEndMiB": 113.8,
+            "hostPhysicalAvailableMinimumMiB": 1770.7
+          },
+          "matches": {
+            "pairsRequested": 2,
+            "pairsPassed": 2,
+            "swapsChecked": 8,
+            "swapP95Ms": 1766.0,
+            "matchSetupP95Ms": 14828.0,
+            "participantsWithPayoutVerified": 4,
+            "peakConsoleSessions": 1000,
+            "peakConsoleMatches": 2,
+            "routeResults": {
+              "gateway": {
+                "pairsRequested": 2,
+                "pairsPassed": 2,
+                "swapsChecked": 8
+              }
+            }
+          }
+        },
+        {
+          "name": "active-300",
+          "secondsScheduled": 24,
+          "clientsWithGuard": 300,
+          "clientsWithMenuPolling": 0,
+          "uniqueClientsWithAck": 300,
+          "wsRequests": 1796,
+          "wsSuccess": 1796,
+          "wsErrors": {},
+          "wsSuccessP95ms": 6,
+          "menuRequests": 0,
+          "menuSuccess": 0,
+          "menuByRpc": {},
+          "driverLoopDelayP99ms": 35,
+          "resources": {
+            "name": "active-300",
+            "samples": 12,
+            "nakamaPrivateCommitMedianMiB": 870.1,
+            "nakamaPrivateCommitMaxSampleMiB": 925.8,
+            "nakamaKernelHighWaterToEndMiB": 925.8,
+            "nakamaResidentMaxSampleMiB": 892.9,
+            "cpuCoreSecondsPerSecond": 0.241,
+            "nakamaCpuCoresP95": 0.372,
+            "postgresCpuCoresP95": 0.242,
+            "postgresJobKernelHighWaterToEndMiB": 113.8,
+            "hostPhysicalAvailableMinimumMiB": 1729.1
+          }
+        },
+        {
+          "name": "active-600",
+          "secondsScheduled": 36,
+          "clientsWithGuard": 600,
+          "clientsWithMenuPolling": 0,
+          "uniqueClientsWithAck": 600,
+          "wsRequests": 4699,
+          "wsSuccess": 4696,
+          "wsErrors": {
+            "guard deadline 3s": 3
+          },
+          "wsSuccessP95ms": 1883,
+          "menuRequests": 0,
+          "menuSuccess": 0,
+          "menuByRpc": {},
+          "driverLoopDelayP99ms": 35,
+          "resources": {
+            "name": "active-600",
+            "samples": 18,
+            "nakamaPrivateCommitMedianMiB": 979.5,
+            "nakamaPrivateCommitMaxSampleMiB": 1095.7,
+            "nakamaKernelHighWaterToEndMiB": 1095.7,
+            "nakamaResidentMaxSampleMiB": 1063.1,
+            "cpuCoreSecondsPerSecond": 0.395,
+            "nakamaCpuCoresP95": 0.562,
+            "postgresCpuCoresP95": 0.695,
+            "postgresJobKernelHighWaterToEndMiB": 113.9,
+            "hostPhysicalAvailableMinimumMiB": 1510.0
+          }
+        },
+        {
+          "name": "active-1000",
+          "secondsScheduled": 65,
+          "clientsWithGuard": 1000,
+          "clientsWithMenuPolling": 0,
+          "uniqueClientsWithAck": 468,
+          "wsRequests": 9487,
+          "wsSuccess": 468,
+          "wsErrors": {
+            "guard deadline 3s": 9019
+          },
+          "wsSuccessP95ms": 2946,
+          "menuRequests": 0,
+          "menuSuccess": 0,
+          "menuByRpc": {},
+          "driverLoopDelayP99ms": 35,
+          "resources": {
+            "name": "active-1000",
+            "samples": 34,
+            "nakamaPrivateCommitMedianMiB": 1113.4,
+            "nakamaPrivateCommitMaxSampleMiB": 1113.8,
+            "nakamaKernelHighWaterToEndMiB": 1113.8,
+            "nakamaResidentMaxSampleMiB": 1082.9,
+            "cpuCoreSecondsPerSecond": 0.371,
+            "nakamaCpuCoresP95": 0.5,
+            "postgresCpuCoresP95": 0.698,
+            "postgresJobKernelHighWaterToEndMiB": 120.3,
+            "hostPhysicalAvailableMinimumMiB": 1387.4
+          }
+        },
+        {
+          "name": "mixed",
+          "secondsScheduled": 85,
+          "clientsWithGuard": 976,
+          "clientsWithMenuPolling": 244,
+          "uniqueClientsWithAck": 0,
+          "wsRequests": 13738,
+          "wsSuccess": 0,
+          "wsErrors": {
+            "guard deadline 3s": 9143,
+            "application error": 299,
+            "socket closed": 4296
+          },
+          "wsSuccessP95ms": null,
+          "menuRequests": 2146,
+          "menuSuccess": 1022,
+          "menuByRpc": {
+            "duel_online_ping_and_count": {
+              "started": 488,
+              "ok": 278,
+              "p95Ms": 9858,
+              "errors": {
+                "client timeout 10s": 210
+              }
+            },
+            "duel_match3_stats_get": {
+              "started": 488,
+              "ok": 135,
+              "p95Ms": 9932,
+              "errors": {
+                "client timeout 10s": 353
+              }
+            },
+            "duel_nickname_status_get": {
+              "started": 488,
+              "ok": 353,
+              "p95Ms": 9580,
+              "errors": {
+                "client timeout 10s": 135
+              }
+            },
+            "duel_player_resources_get": {
+              "started": 438,
+              "ok": 231,
+              "p95Ms": 9714,
+              "errors": {
+                "client timeout 10s": 207
+              }
+            },
+            "duel_character_get": {
+              "started": 244,
+              "ok": 25,
+              "p95Ms": 9988,
+              "errors": {
+                "client timeout 10s": 219
+              }
+            }
+          },
+          "driverLoopDelayP99ms": 35,
+          "resources": {
+            "name": "mixed",
+            "samples": 45,
+            "nakamaPrivateCommitMedianMiB": 1145.9,
+            "nakamaPrivateCommitMaxSampleMiB": 1146.0,
+            "nakamaKernelHighWaterToEndMiB": 1146.0,
+            "nakamaResidentMaxSampleMiB": 1052.6,
+            "cpuCoreSecondsPerSecond": 0.316,
+            "nakamaCpuCoresP95": 0.602,
+            "postgresCpuCoresP95": 0.688,
+            "postgresJobKernelHighWaterToEndMiB": 150.6,
+            "hostPhysicalAvailableMinimumMiB": 1821.0
+          },
+          "matches": {
+            "pairsRequested": 12,
+            "pairsPassed": 0,
+            "swapsChecked": 0,
+            "swapP95Ms": null,
+            "matchSetupP95Ms": null,
+            "participantsWithPayoutVerified": 0,
+            "peakConsoleSessions": 1000,
+            "peakConsoleMatches": 0,
+            "routeResults": {
+              "direct": {
+                "pairsRequested": 10,
+                "pairsPassed": 0,
+                "swapsChecked": 0
+              },
+              "gateway": {
+                "pairsRequested": 2,
+                "pairsPassed": 0,
+                "swapsChecked": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "full5",
+      "startUtc": "2026-11-21T09:30:15.528Z",
+      "serverFinishedUtc": "2026-11-21T09:35:37.713+00:00",
+      "generatorHttpConnectionsPerOrigin": 256,
+      "fixture": {
+        "expectedManifestSha256": "a48185e38afa66b7f2b4331cdc6810480eb5a8fdd6353fa3d08f4bed458e6e4f",
+        "files": 87,
+        "match": 87,
+        "differences": [],
+        "luaMin": 4,
+        "luaMax": 16,
+        "dbPoolOpen": 16,
+        "dbPoolIdle": 4,
+        "maxMessageBytes": 8192,
+        "adminDeliveryDisabled": true
+      },
+      "scheduler": {
+        "goVersion": "1.25.5",
+        "observedSchedulerProcessors": 2,
+        "requestedGomaxprocs": 2,
+        "requestedGoMemoryLimitMiB": null,
+        "schedulerTraceIntervalMs": 86400000
+      },
+      "hardLimits": {
+        "nakamaPrivateCommitBytes": 5368709120,
+        "nakamaCpuCores": 2.0,
+        "postgresJobCommitMiB": 1024.0,
+        "postgresCpuCores": 1.2496,
+        "pgSharedBuffersMiB": 128.0
+      },
+      "syntheticAccountsAuthenticated": 1000,
+      "wsOpened": 1000,
+      "consolePeakSessions": 1000,
+      "runtimeLoggedFatalOom": false,
+      "peakPrivateMiB": 1627.6,
+      "fixturesCompletedNormally": true,
+      "clientFailure": null,
+      "stages": [
+        {
+          "name": "connected-idle",
+          "secondsScheduled": 16,
+          "clientsWithGuard": 0,
+          "clientsWithMenuPolling": 0,
+          "uniqueClientsWithAck": null,
+          "wsRequests": 0,
+          "wsSuccess": 0,
+          "wsErrors": {},
+          "wsSuccessP95ms": null,
+          "menuRequests": 0,
+          "menuSuccess": 0,
+          "menuByRpc": {},
+          "driverLoopDelayP99ms": 36,
+          "resources": {
+            "name": "connected-idle",
+            "samples": 8,
+            "nakamaPrivateCommitMedianMiB": 631.4,
+            "nakamaPrivateCommitMaxSampleMiB": 631.4,
+            "nakamaKernelHighWaterToEndMiB": 631.4,
+            "nakamaResidentMaxSampleMiB": 599.7,
+            "cpuCoreSecondsPerSecond": 0.01,
+            "nakamaCpuCoresP95": 0.031,
+            "postgresCpuCoresP95": 0.039,
+            "postgresJobKernelHighWaterToEndMiB": 106.0,
+            "hostPhysicalAvailableMinimumMiB": 2321.7
+          }
+        },
+        {
+          "name": "moderate-with-duels",
+          "secondsScheduled": 32,
+          "clientsWithGuard": 100,
+          "clientsWithMenuPolling": 25,
+          "uniqueClientsWithAck": 100,
+          "wsRequests": 798,
+          "wsSuccess": 798,
+          "wsErrors": {},
+          "wsSuccessP95ms": 6,
+          "menuRequests": 801,
+          "menuSuccess": 801,
+          "menuByRpc": {
+            "duel_online_ping_and_count": {
+              "started": 161,
+              "ok": 161,
+              "p95Ms": 6,
+              "errors": {}
+            },
+            "duel_match3_stats_get": {
+              "started": 160,
+              "ok": 160,
+              "p95Ms": 7,
+              "errors": {}
+            },
+            "duel_nickname_status_get": {
+              "started": 160,
+              "ok": 160,
+              "p95Ms": 7,
+              "errors": {}
+            },
+            "duel_player_resources_get": {
+              "started": 160,
+              "ok": 160,
+              "p95Ms": 10,
+              "errors": {}
+            },
+            "duel_character_get": {
+              "started": 160,
+              "ok": 160,
+              "p95Ms": 20,
+              "errors": {}
+            }
+          },
+          "driverLoopDelayP99ms": 35,
+          "resources": {
+            "name": "moderate-with-duels",
+            "samples": 16,
+            "nakamaPrivateCommitMedianMiB": 734.1,
+            "nakamaPrivateCommitMaxSampleMiB": 734.5,
+            "nakamaKernelHighWaterToEndMiB": 734.5,
+            "nakamaResidentMaxSampleMiB": 697.6,
+            "cpuCoreSecondsPerSecond": 0.217,
+            "nakamaCpuCoresP95": 0.344,
+            "postgresCpuCoresP95": 0.203,
+            "postgresJobKernelHighWaterToEndMiB": 106.0,
+            "hostPhysicalAvailableMinimumMiB": 2301.3
+          },
+          "matches": {
+            "pairsRequested": 2,
+            "pairsPassed": 2,
+            "swapsChecked": 8,
+            "swapP95Ms": 188.0,
+            "matchSetupP95Ms": 12000.0,
+            "participantsWithPayoutVerified": 4,
+            "peakConsoleSessions": 1000,
+            "peakConsoleMatches": 2,
+            "routeResults": {
+              "gateway": {
+                "pairsRequested": 2,
+                "pairsPassed": 2,
+                "swapsChecked": 8
+              }
+            }
+          }
+        },
+        {
+          "name": "active-600",
+          "secondsScheduled": 36,
+          "clientsWithGuard": 600,
+          "clientsWithMenuPolling": 0,
+          "uniqueClientsWithAck": 600,
+          "wsRequests": 5386,
+          "wsSuccess": 5386,
+          "wsErrors": {},
+          "wsSuccessP95ms": 12,
+          "menuRequests": 0,
+          "menuSuccess": 0,
+          "menuByRpc": {},
+          "driverLoopDelayP99ms": 35,
+          "resources": {
+            "name": "active-600",
+            "samples": 18,
+            "nakamaPrivateCommitMedianMiB": 880.0,
+            "nakamaPrivateCommitMaxSampleMiB": 886.3,
+            "nakamaKernelHighWaterToEndMiB": 886.3,
+            "nakamaResidentMaxSampleMiB": 857.5,
+            "cpuCoreSecondsPerSecond": 0.421,
+            "nakamaCpuCoresP95": 0.636,
+            "postgresCpuCoresP95": 0.767,
+            "postgresJobKernelHighWaterToEndMiB": 106.0,
+            "hostPhysicalAvailableMinimumMiB": 2132.3
+          }
+        },
+        {
+          "name": "active-1000",
+          "secondsScheduled": 65,
+          "clientsWithGuard": 1000,
+          "clientsWithMenuPolling": 0,
+          "uniqueClientsWithAck": 1000,
+          "wsRequests": 14986,
+          "wsSuccess": 14986,
+          "wsErrors": {},
+          "wsSuccessP95ms": 700,
+          "menuRequests": 0,
+          "menuSuccess": 0,
+          "menuByRpc": {},
+          "driverLoopDelayP99ms": 35,
+          "resources": {
+            "name": "active-1000",
+            "samples": 33,
+            "nakamaPrivateCommitMedianMiB": 1008.4,
+            "nakamaPrivateCommitMaxSampleMiB": 1008.4,
+            "nakamaKernelHighWaterToEndMiB": 1008.4,
+            "nakamaResidentMaxSampleMiB": 980.2,
+            "cpuCoreSecondsPerSecond": 0.757,
+            "nakamaCpuCoresP95": 0.992,
+            "postgresCpuCoresP95": 1.477,
+            "postgresJobKernelHighWaterToEndMiB": 121.1,
+            "hostPhysicalAvailableMinimumMiB": 1849.9
+          }
+        },
+        {
+          "name": "mixed",
+          "secondsScheduled": 85,
+          "clientsWithGuard": 976,
+          "clientsWithMenuPolling": 244,
+          "uniqueClientsWithAck": 976,
+          "wsRequests": 14696,
+          "wsSuccess": 14696,
+          "wsErrors": {},
+          "wsSuccessP95ms": 2080,
+          "menuRequests": 7679,
+          "menuSuccess": 7679,
+          "menuByRpc": {
+            "duel_online_ping_and_count": {
+              "started": 1593,
+              "ok": 1593,
+              "p95Ms": 2107,
+              "errors": {}
+            },
+            "duel_match3_stats_get": {
+              "started": 1557,
+              "ok": 1557,
+              "p95Ms": 2227,
+              "errors": {}
+            },
+            "duel_nickname_status_get": {
+              "started": 1544,
+              "ok": 1544,
+              "p95Ms": 2181,
+              "errors": {}
+            },
+            "duel_player_resources_get": {
+              "started": 1514,
+              "ok": 1514,
+              "p95Ms": 2217,
+              "errors": {}
+            },
+            "duel_character_get": {
+              "started": 1471,
+              "ok": 1471,
+              "p95Ms": 2223,
+              "errors": {}
+            }
+          },
+          "driverLoopDelayP99ms": 34,
+          "resources": {
+            "name": "mixed",
+            "samples": 43,
+            "nakamaPrivateCommitMedianMiB": 1466.1,
+            "nakamaPrivateCommitMaxSampleMiB": 1627.5,
+            "nakamaKernelHighWaterToEndMiB": 1627.6,
+            "nakamaResidentMaxSampleMiB": 1593.5,
+            "cpuCoreSecondsPerSecond": 1.037,
+            "nakamaCpuCoresP95": 1.352,
+            "postgresCpuCoresP95": 1.461,
+            "postgresJobKernelHighWaterToEndMiB": 121.2,
+            "hostPhysicalAvailableMinimumMiB": 1433.2
+          },
+          "matches": {
+            "pairsRequested": 12,
+            "pairsPassed": 12,
+            "swapsChecked": 48,
+            "swapP95Ms": 2313.0,
+            "matchSetupP95Ms": 16468.0,
+            "participantsWithPayoutVerified": 24,
+            "peakConsoleSessions": 1000,
+            "peakConsoleMatches": 12,
+            "routeResults": {
+              "direct": {
+                "pairsRequested": 10,
+                "pairsPassed": 10,
+                "swapsChecked": 40
+              },
+              "gateway": {
+                "pairsRequested": 2,
+                "pairsPassed": 2,
+                "swapsChecked": 8
+              }
+            }
+          }
+        },
+        {
+          "name": "all-in-shelter",
+          "secondsScheduled": 65,
+          "clientsWithGuard": 1000,
+          "clientsWithMenuPolling": 1000,
+          "uniqueClientsWithAck": 1000,
+          "wsRequests": 10236,
+          "wsSuccess": 8070,
+          "wsErrors": {
+            "guard deadline 3s": 2166
+          },
+          "wsSuccessP95ms": 2876,
+          "menuRequests": 7708,
+          "menuSuccess": 6395,
+          "menuByRpc": {
+            "duel_online_ping_and_count": {
+              "started": 2010,
+              "ok": 1806,
+              "p95Ms": 9358,
+              "errors": {
+                "client timeout 10s": 204
+              }
+            },
+            "duel_match3_stats_get": {
+              "started": 1963,
+              "ok": 1886,
+              "p95Ms": 9399,
+              "errors": {
+                "client timeout 10s": 77
+              }
+            },
+            "duel_nickname_status_get": {
+              "started": 1466,
+              "ok": 1428,
+              "p95Ms": 9485,
+              "errors": {
+                "client timeout 10s": 38
+              }
+            },
+            "duel_player_resources_get": {
+              "started": 1204,
+              "ok": 921,
+              "p95Ms": 9652,
+              "errors": {
+                "client timeout 10s": 283
+              }
+            },
+            "duel_character_get": {
+              "started": 1065,
+              "ok": 354,
+              "p95Ms": 9959,
+              "errors": {
+                "client timeout 10s": 711
+              }
+            }
+          },
+          "driverLoopDelayP99ms": 35,
+          "resources": {
+            "name": "all-in-shelter",
+            "samples": 35,
+            "nakamaPrivateCommitMedianMiB": 1287.6,
+            "nakamaPrivateCommitMaxSampleMiB": 1297.5,
+            "nakamaKernelHighWaterToEndMiB": 1627.6,
+            "nakamaResidentMaxSampleMiB": 1266.4,
+            "cpuCoreSecondsPerSecond": 0.868,
+            "nakamaCpuCoresP95": 1.17,
+            "postgresCpuCoresP95": 1.617,
+            "postgresJobKernelHighWaterToEndMiB": 147.5,
+            "hostPhysicalAvailableMinimumMiB": 1585.1
+          }
+        }
+      ]
+    },
+    {
+      "name": "full6",
+      "startUtc": "2026-11-21T09:35:47.675Z",
+      "serverFinishedUtc": "2026-11-21T09:41:05.795+00:00",
+      "generatorHttpConnectionsPerOrigin": 256,
+      "fixture": {
+        "expectedManifestSha256": "a48185e38afa66b7f2b4331cdc6810480eb5a8fdd6353fa3d08f4bed458e6e4f",
+        "files": 87,
+        "match": 87,
+        "differences": [],
+        "luaMin": 4,
+        "luaMax": 16,
+        "dbPoolOpen": 16,
+        "dbPoolIdle": 4,
+        "maxMessageBytes": 8192,
+        "adminDeliveryDisabled": true
+      },
+      "scheduler": {
+        "goVersion": "1.25.5",
+        "observedSchedulerProcessors": 2,
+        "requestedGomaxprocs": 2,
+        "requestedGoMemoryLimitMiB": null,
+        "schedulerTraceIntervalMs": 86400000
+      },
+      "hardLimits": {
+        "nakamaPrivateCommitBytes": 5368709120,
+        "nakamaCpuCores": 1.7504,
+        "postgresJobCommitMiB": 1024.0,
+        "postgresCpuCores": 1.7504,
+        "pgSharedBuffersMiB": 128.0
+      },
+      "syntheticAccountsAuthenticated": 1000,
+      "wsOpened": 1000,
+      "consolePeakSessions": 1000,
+      "runtimeLoggedFatalOom": false,
+      "peakPrivateMiB": 1663.3,
+      "fixturesCompletedNormally": true,
+      "clientFailure": null,
+      "stages": [
+        {
+          "name": "connected-idle",
+          "secondsScheduled": 16,
+          "clientsWithGuard": 0,
+          "clientsWithMenuPolling": 0,
+          "uniqueClientsWithAck": null,
+          "wsRequests": 0,
+          "wsSuccess": 0,
+          "wsErrors": {},
+          "wsSuccessP95ms": null,
+          "menuRequests": 0,
+          "menuSuccess": 0,
+          "menuByRpc": {},
+          "driverLoopDelayP99ms": 36,
+          "resources": {
+            "name": "connected-idle",
+            "samples": 8,
+            "nakamaPrivateCommitMedianMiB": 672.9,
+            "nakamaPrivateCommitMaxSampleMiB": 672.9,
+            "nakamaKernelHighWaterToEndMiB": 672.9,
+            "nakamaResidentMaxSampleMiB": 636.1,
+            "cpuCoreSecondsPerSecond": 0.018,
+            "nakamaCpuCoresP95": 0.062,
+            "postgresCpuCoresP95": 0.031,
+            "postgresJobKernelHighWaterToEndMiB": 99.6,
+            "hostPhysicalAvailableMinimumMiB": 2612.2
+          }
+        },
+        {
+          "name": "moderate-with-duels",
+          "secondsScheduled": 32,
+          "clientsWithGuard": 100,
+          "clientsWithMenuPolling": 25,
+          "uniqueClientsWithAck": 100,
+          "wsRequests": 798,
+          "wsSuccess": 798,
+          "wsErrors": {},
+          "wsSuccessP95ms": 6,
+          "menuRequests": 801,
+          "menuSuccess": 801,
+          "menuByRpc": {
+            "duel_online_ping_and_count": {
+              "started": 161,
+              "ok": 161,
+              "p95Ms": 6,
+              "errors": {}
+            },
+            "duel_match3_stats_get": {
+              "started": 160,
+              "ok": 160,
+              "p95Ms": 7,
+              "errors": {}
+            },
+            "duel_nickname_status_get": {
+              "started": 160,
+              "ok": 160,
+              "p95Ms": 6,
+              "errors": {}
+            },
+            "duel_player_resources_get": {
+              "started": 160,
+              "ok": 160,
+              "p95Ms": 10,
+              "errors": {}
+            },
+            "duel_character_get": {
+              "started": 160,
+              "ok": 160,
+              "p95Ms": 18,
+              "errors": {}
+            }
+          },
+          "driverLoopDelayP99ms": 35,
+          "resources": {
+            "name": "moderate-with-duels",
+            "samples": 16,
+            "nakamaPrivateCommitMedianMiB": 720.2,
+            "nakamaPrivateCommitMaxSampleMiB": 733.6,
+            "nakamaKernelHighWaterToEndMiB": 733.6,
+            "nakamaResidentMaxSampleMiB": 697.8,
+            "cpuCoreSecondsPerSecond": 0.232,
+            "nakamaCpuCoresP95": 0.512,
+            "postgresCpuCoresP95": 0.203,
+            "postgresJobKernelHighWaterToEndMiB": 99.6,
+            "hostPhysicalAvailableMinimumMiB": 2610.7
+          },
+          "matches": {
+            "pairsRequested": 2,
+            "pairsPassed": 2,
+            "swapsChecked": 8,
+            "swapP95Ms": 187.0,
+            "matchSetupP95Ms": 13625.0,
+            "participantsWithPayoutVerified": 4,
+            "peakConsoleSessions": 1000,
+            "peakConsoleMatches": 2,
+            "routeResults": {
+              "gateway": {
+                "pairsRequested": 2,
+                "pairsPassed": 2,
+                "swapsChecked": 8
+              }
+            }
+          }
+        },
+        {
+          "name": "active-600",
+          "secondsScheduled": 36,
+          "clientsWithGuard": 600,
+          "clientsWithMenuPolling": 0,
+          "uniqueClientsWithAck": 600,
+          "wsRequests": 5382,
+          "wsSuccess": 5382,
+          "wsErrors": {},
+          "wsSuccessP95ms": 7,
+          "menuRequests": 0,
+          "menuSuccess": 0,
+          "menuByRpc": {},
+          "driverLoopDelayP99ms": 35,
+          "resources": {
+            "name": "active-600",
+            "samples": 18,
+            "nakamaPrivateCommitMedianMiB": 834.6,
+            "nakamaPrivateCommitMaxSampleMiB": 854.3,
+            "nakamaKernelHighWaterToEndMiB": 854.3,
+            "nakamaResidentMaxSampleMiB": 819.8,
+            "cpuCoreSecondsPerSecond": 0.422,
+            "nakamaCpuCoresP95": 0.488,
+            "postgresCpuCoresP95": 0.892,
+            "postgresJobKernelHighWaterToEndMiB": 99.6,
+            "hostPhysicalAvailableMinimumMiB": 2459.5
+          }
+        },
+        {
+          "name": "active-1000",
+          "secondsScheduled": 65,
+          "clientsWithGuard": 1000,
+          "clientsWithMenuPolling": 0,
+          "uniqueClientsWithAck": 1000,
+          "wsRequests": 15704,
+          "wsSuccess": 15704,
+          "wsErrors": {},
+          "wsSuccessP95ms": 376,
+          "menuRequests": 0,
+          "menuSuccess": 0,
+          "menuByRpc": {},
+          "driverLoopDelayP99ms": 35,
+          "resources": {
+            "name": "active-1000",
+            "samples": 33,
+            "nakamaPrivateCommitMedianMiB": 1134.4,
+            "nakamaPrivateCommitMaxSampleMiB": 1154.2,
+            "nakamaKernelHighWaterToEndMiB": 1154.2,
+            "nakamaResidentMaxSampleMiB": 1122.9,
+            "cpuCoreSecondsPerSecond": 0.772,
+            "nakamaCpuCoresP95": 1.031,
+            "postgresCpuCoresP95": 2.078,
+            "postgresJobKernelHighWaterToEndMiB": 121.4,
+            "hostPhysicalAvailableMinimumMiB": 2085.5
+          }
+        },
+        {
+          "name": "mixed",
+          "secondsScheduled": 85,
+          "clientsWithGuard": 976,
+          "clientsWithMenuPolling": 244,
+          "uniqueClientsWithAck": 976,
+          "wsRequests": 17568,
+          "wsSuccess": 17568,
+          "wsErrors": {},
+          "wsSuccessP95ms": 1329,
+          "menuRequests": 12081,
+          "menuSuccess": 12081,
+          "menuByRpc": {
+            "duel_online_ping_and_count": {
+              "started": 2455,
+              "ok": 2455,
+              "p95Ms": 1365,
+              "errors": {}
+            },
+            "duel_match3_stats_get": {
+              "started": 2427,
+              "ok": 2427,
+              "p95Ms": 1352,
+              "errors": {}
+            },
+            "duel_nickname_status_get": {
+              "started": 2424,
+              "ok": 2424,
+              "p95Ms": 1269,
+              "errors": {}
+            },
+            "duel_player_resources_get": {
+              "started": 2404,
+              "ok": 2404,
+              "p95Ms": 1189,
+              "errors": {}
+            },
+            "duel_character_get": {
+              "started": 2371,
+              "ok": 2371,
+              "p95Ms": 1205,
+              "errors": {}
+            }
+          },
+          "driverLoopDelayP99ms": 32,
+          "resources": {
+            "name": "mixed",
+            "samples": 42,
+            "nakamaPrivateCommitMedianMiB": 1434.3,
+            "nakamaPrivateCommitMaxSampleMiB": 1663.3,
+            "nakamaKernelHighWaterToEndMiB": 1663.3,
+            "nakamaResidentMaxSampleMiB": 1624.3,
+            "cpuCoreSecondsPerSecond": 1.344,
+            "nakamaCpuCoresP95": 1.559,
+            "postgresCpuCoresP95": 1.945,
+            "postgresJobKernelHighWaterToEndMiB": 121.7,
+            "hostPhysicalAvailableMinimumMiB": 1544.3
+          },
+          "matches": {
+            "pairsRequested": 12,
+            "pairsPassed": 12,
+            "swapsChecked": 48,
+            "swapP95Ms": 1187.0,
+            "matchSetupP95Ms": 17437.0,
+            "participantsWithPayoutVerified": 24,
+            "peakConsoleSessions": 1000,
+            "peakConsoleMatches": 12,
+            "routeResults": {
+              "direct": {
+                "pairsRequested": 10,
+                "pairsPassed": 10,
+                "swapsChecked": 40
+              },
+              "gateway": {
+                "pairsRequested": 2,
+                "pairsPassed": 2,
+                "swapsChecked": 8
+              }
+            }
+          }
+        },
+        {
+          "name": "all-in-shelter",
+          "secondsScheduled": 65,
+          "clientsWithGuard": 1000,
+          "clientsWithMenuPolling": 1000,
+          "uniqueClientsWithAck": 1000,
+          "wsRequests": 11936,
+          "wsSuccess": 11936,
+          "wsErrors": {},
+          "wsSuccessP95ms": 1922,
+          "menuRequests": 11697,
+          "menuSuccess": 11697,
+          "menuByRpc": {
+            "duel_online_ping_and_count": {
+              "started": 2798,
+              "ok": 2798,
+              "p95Ms": 5704,
+              "errors": {}
+            },
+            "duel_match3_stats_get": {
+              "started": 2480,
+              "ok": 2480,
+              "p95Ms": 5889,
+              "errors": {}
+            },
+            "duel_nickname_status_get": {
+              "started": 2255,
+              "ok": 2255,
+              "p95Ms": 5823,
+              "errors": {}
+            },
+            "duel_player_resources_get": {
+              "started": 2115,
+              "ok": 2115,
+              "p95Ms": 5840,
+              "errors": {}
+            },
+            "duel_character_get": {
+              "started": 2049,
+              "ok": 2049,
+              "p95Ms": 5914,
+              "errors": {}
+            }
+          },
+          "driverLoopDelayP99ms": 32,
+          "resources": {
+            "name": "all-in-shelter",
+            "samples": 34,
+            "nakamaPrivateCommitMedianMiB": 1249.7,
+            "nakamaPrivateCommitMaxSampleMiB": 1267.5,
+            "nakamaKernelHighWaterToEndMiB": 1663.3,
+            "nakamaResidentMaxSampleMiB": 1232.4,
+            "cpuCoreSecondsPerSecond": 1.364,
+            "nakamaCpuCoresP95": 1.594,
+            "postgresCpuCoresP95": 1.962,
+            "postgresJobKernelHighWaterToEndMiB": 126.4,
+            "hostPhysicalAvailableMinimumMiB": 1824.3
+          }
+        }
+      ]
+    },
+    {
+      "name": "full7",
+      "startUtc": "2026-11-21T09:41:15.875Z",
+      "serverFinishedUtc": "2026-11-21T09:43:02.830+00:00",
+      "generatorHttpConnectionsPerOrigin": 1000,
+      "fixture": {
+        "expectedManifestSha256": "a48185e38afa66b7f2b4331cdc6810480eb5a8fdd6353fa3d08f4bed458e6e4f",
+        "files": 87,
+        "match": 87,
+        "differences": [],
+        "luaMin": 4,
+        "luaMax": 16,
+        "dbPoolOpen": 16,
+        "dbPoolIdle": 4,
+        "maxMessageBytes": 8192,
+        "adminDeliveryDisabled": true
+      },
+      "scheduler": {
+        "goVersion": "1.25.5",
+        "observedSchedulerProcessors": 2,
+        "requestedGomaxprocs": 2,
+        "requestedGoMemoryLimitMiB": null,
+        "schedulerTraceIntervalMs": 86400000
+      },
+      "hardLimits": {
+        "nakamaPrivateCommitBytes": 5368709120,
+        "nakamaCpuCores": 1.7504,
+        "postgresJobCommitMiB": 1024.0,
+        "postgresCpuCores": 1.7504,
+        "pgSharedBuffersMiB": 128.0
+      },
+      "syntheticAccountsAuthenticated": 1000,
+      "wsOpened": 1000,
+      "consolePeakSessions": 1000,
+      "runtimeLoggedFatalOom": false,
+      "peakPrivateMiB": 1308.6,
+      "fixturesCompletedNormally": true,
+      "clientFailure": null,
+      "stages": [
+        {
+          "name": "connected-idle",
+          "secondsScheduled": 16,
+          "clientsWithGuard": 0,
+          "clientsWithMenuPolling": 0,
+          "uniqueClientsWithAck": null,
+          "wsRequests": 0,
+          "wsSuccess": 0,
+          "wsErrors": {},
+          "wsSuccessP95ms": null,
+          "menuRequests": 0,
+          "menuSuccess": 0,
+          "menuByRpc": {},
+          "driverLoopDelayP99ms": 36,
+          "resources": {
+            "name": "connected-idle",
+            "samples": 8,
+            "nakamaPrivateCommitMedianMiB": 680.8,
+            "nakamaPrivateCommitMaxSampleMiB": 680.9,
+            "nakamaKernelHighWaterToEndMiB": 680.9,
+            "nakamaResidentMaxSampleMiB": 647.4,
+            "cpuCoreSecondsPerSecond": 0.02,
+            "nakamaCpuCoresP95": 0.062,
+            "postgresCpuCoresP95": 0.0,
+            "postgresJobKernelHighWaterToEndMiB": 100.0,
+            "hostPhysicalAvailableMinimumMiB": 2605.1
+          }
+        },
+        {
+          "name": "all-in-shelter",
+          "secondsScheduled": 75,
+          "clientsWithGuard": 1000,
+          "clientsWithMenuPolling": 1000,
+          "uniqueClientsWithAck": 1000,
+          "wsRequests": 11142,
+          "wsSuccess": 2185,
+          "wsErrors": {
+            "guard deadline 3s": 8957
+          },
+          "wsSuccessP95ms": 2982,
+          "menuRequests": 18058,
+          "menuSuccess": 18058,
+          "menuByRpc": {
+            "duel_online_ping_and_count": {
+              "started": 4000,
+              "ok": 4000,
+              "p95Ms": 4091,
+              "errors": {}
+            },
+            "duel_match3_stats_get": {
+              "started": 3799,
+              "ok": 3799,
+              "p95Ms": 4024,
+              "errors": {}
+            },
+            "duel_nickname_status_get": {
+              "started": 3627,
+              "ok": 3627,
+              "p95Ms": 4042,
+              "errors": {}
+            },
+            "duel_player_resources_get": {
+              "started": 3405,
+              "ok": 3405,
+              "p95Ms": 4063,
+              "errors": {}
+            },
+            "duel_character_get": {
+              "started": 3227,
+              "ok": 3227,
+              "p95Ms": 4170,
+              "errors": {}
+            }
+          },
+          "driverLoopDelayP99ms": 32,
+          "resources": {
+            "name": "all-in-shelter",
+            "samples": 39,
+            "nakamaPrivateCommitMedianMiB": 1273.3,
+            "nakamaPrivateCommitMaxSampleMiB": 1308.6,
+            "nakamaKernelHighWaterToEndMiB": 1308.6,
+            "nakamaResidentMaxSampleMiB": 1270.3,
+            "cpuCoreSecondsPerSecond": 1.46,
+            "nakamaCpuCoresP95": 1.773,
+            "postgresCpuCoresP95": 2.085,
+            "postgresJobKernelHighWaterToEndMiB": 123.3,
+            "hostPhysicalAvailableMinimumMiB": 1714.5
+          }
+        }
+      ]
+    }
+  ],
+  "productionRollout": {
+    "utc": "2026-11-21T09:41:45+00:00",
+    "verifiedAllFourProcessesAndRestartCountersUnchanged": true,
+    "savedPreviousComposeAndLimitsForRollback": true,
+    "composeSha256": "3bc8ff8c0827370c2509b00e8bb845c09fee631a903301e593fa87d9bf2436df",
+    "services": {
+      "nakama": {
+        "beforeRamMiB": 1024.0,
+        "beforeCpuCores": 0.75,
+        "afterRamMiB": 5120.0,
+        "afterCpuCores": 1.75,
+        "postApplyDockerWorkingSetMiB": 146.1,
+        "preservedSwapAllowanceMiB": 1024.0
+      },
+      "postgres": {
+        "beforeRamMiB": 384.0,
+        "beforeCpuCores": 0.5,
+        "afterRamMiB": 1024.0,
+        "afterCpuCores": 1.75,
+        "postApplyDockerWorkingSetMiB": 34.9,
+        "preservedSwapAllowanceMiB": 384.0
+      },
+      "api-gateway": {
+        "beforeRamMiB": 96.0,
+        "beforeCpuCores": 0.25,
+        "afterRamMiB": 96.0,
+        "afterCpuCores": 0.25,
+        "postApplyDockerWorkingSetMiB": 5.5,
+        "preservedSwapAllowanceMiB": 96.0
+      },
+      "admin-bridge": {
+        "beforeRamMiB": 80.0,
+        "beforeCpuCores": 0.25,
+        "afterRamMiB": 80.0,
+        "afterCpuCores": 0.25,
+        "postApplyDockerWorkingSetMiB": 14.2,
+        "preservedSwapAllowanceMiB": 80.0
+      }
+    },
+    "caddyWorkingSetMiB": 16.1,
+    "combinedWorkingSetMiB": 216.8,
+    "workingSetSampleUtc": "2026-11-21T09:42:21+00:00",
+    "availableHostGiB": 6.68,
+    "hostRamGiB": 7.72,
+    "hostRamAboveContainerCeilingsGiB": 1.55
+  }
+}

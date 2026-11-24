@@ -1,0 +1,22 @@
+{
+  "duration": 2.6,
+  "interval": 9,
+  "patches": [
+    {
+      "id": "induction-gauntlet", "x": 610, "y": 55, "w": 414, "h": 524,
+      "pivotX": 674, "pivotY": 463, "dx": -12, "dy": -21, "angle": -6.8,
+      "keys": [{"t": 0.11, "value": 0}, {"t": 0.38, "value": 0.81}, {"t": 0.54, "value": 1.0}, {"t": 0.65, "value": 0.72}, {"t": 0.73, "value": 0.78}, {"t": 0.97, "value": 0}]
+    },
+    {
+      "id": "gaze", "x": 270, "y": 0, "w": 255, "h": 283,
+      "pivotX": 418, "pivotY": 236, "dx": 7, "dy": 4, "angle": 2.8,
+      "keys": [{"t": 0.09, "value": 0}, {"t": 0.43, "value": 1}, {"t": 0.68, "value": 0.89}, {"t": 0.99, "value": 0}]
+    }
+  ],
+  "effects": [
+    {"kind": "arc", "color": "#A2E9FF", "x": 865, "y": 292, "radius": 151, "dx": 70, "dy": -95, "start": 0.41, "peak": 0.54, "end": 0.65, "followPatch": "induction-gauntlet"},
+    {"kind": "glow", "color": "#4CAFFF", "x": 783, "y": 342, "radius": 67, "start": 0.20, "peak": 0.45, "end": 0.69, "followPatch": "induction-gauntlet"},
+    {"kind": "arc", "color": "#78BFFF", "x": 856, "y": 276, "radius": 105, "dx": -76, "dy": -51, "start": 0.52, "peak": 0.64, "end": 0.74, "followPatch": "induction-gauntlet"},
+    {"kind": "sparks", "color": "#DAF5FF", "x": 898, "y": 188, "radius": 49, "dx": -28, "dy": -60, "start": 0.51, "peak": 0.65, "end": 0.80, "followPatch": "induction-gauntlet"}
+  ]
+}

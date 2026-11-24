@@ -38,6 +38,11 @@ local function init() db={};revision=0;now=1792886400;before_write=nil;fail_writ
 local function get(u) return Daily.rpc_get({user_id=u or "alice"},{}) end
 local function claim(kind,id,u,day) return Daily.rpc_claim({user_id=u or "alice"},{kind=kind,quest_id=id,day=day or Daily.day(),session_epoch=7}) end
 local function seed_done(u,day) put(CFG.STATS_COLLECTION,CFG.STATS_KEY,u or "alice",{daily={day=day or Daily.day(),mine_wins=50,ability_uses=50,pvp_played=50}}) end
+local function set_mine(easy, medium, hard)
+  local progress=wallet("alice")
+  progress.mine={current_difficulty="easy",selected_floor=1,unlocked={easy=easy,medium=medium,hard=hard}}
+  put(CFG.PVE_PROGRESS_COLLECTION,CFG.PVE_PROGRESS_KEY,"alice",progress)
+end
 local function total(u,id) local v=sheet(u);local n=0;for i,x in pairs(v.inventory or {}) do if x==id then n=n+(v.inventory_counts[i] or 1) end end;for _,r in ipairs(v.inventory_pending_loot or {}) do if r.def_id==id then n=n+r.amount end end;return n end
 local passed=0
 local function test(name,fn)init();fn();passed=passed+1;print("PASS "..name)end
@@ -78,6 +83,102 @@ test("progress before opening is trusted and quest claims exact once",function()
   seed_done();local s=get();for _,q in ipairs(s.quests)do assert(q.ready);assert(claim("quest",q.id).ok);assert(claim("quest",q.id).already_claimed)end
   assert(get().completion_ready);assert(claim("completion").ok);assert(claim("completion").already_claimed)
   local p=wallet("alice");assert(p.gold==250 and p.ore==125);assert(total("alice","ingot_green")==2 and total("alice","scroll_pve_bounty")==1)
+end)
+test("mine progress can complete the PvP slot once without combining partial routes",function()
+  local snapshot=get();local q=snapshot.quests[3]
+  assert(q.id=="pvp" and q.pve_target==snapshot.quests[1].target+q.target)
+  local function counters(mine,pvp,day)
+    put(CFG.STATS_COLLECTION,CFG.STATS_KEY,"alice",{daily={day=day or Daily.day(),mine_wins=mine,pvp_played=pvp}})
+  end
+  counters(q.pve_target-1,q.target-1)
+  local progress=get().quests[3]
+  assert(progress.pve_progress==q.pve_target-1 and progress.pvp_progress==q.target-1 and not progress.ready)
+  assert(claim("quest","pvp").err=="quest_incomplete")
+  counters(q.pve_target,0,Daily.day()-1)
+  assert(not get().quests[3].ready and claim("quest","pvp").err=="quest_incomplete")
+  counters(q.pve_target,0)
+  progress=get().quests[3]
+  assert(progress.ready and progress.progress==q.target and progress.pvp_progress==0)
+  local granted=claim("quest","pvp");assert(granted.ok and granted.quests[3].claimed)
+  counters(q.pve_target,q.target)
+  assert(claim("quest","pvp").already_claimed and wallet("alice").gold==granted.receipt.gold)
+  assert(total("alice","ingot_green")==granted.receipt.delivered_items[1].amount)
+  counters(0,q.target,Daily.day())
+  assert(get().quests[3].claimed and not get().quests[3].ready)
+end)
+test("daily prizes follow the maximum unlocked floor in the highest mine",function()
+  set_mine(12,1,0)
+  local medium_start=get()
+  assert(medium_start.reward_difficulty=="medium" and medium_start.reward_floor==1)
+  assert(medium_start.quests[3].reward.items[1].def_id=="ingot_blue")
+  set_mine(12,5,0)
+  local medium=get()
+  assert(medium.reward_difficulty=="medium" and medium.reward_floor==5)
+  for i=1,3 do assert(medium.quests[i].reward.gold>medium_start.quests[i].reward.gold) end
+  assert(medium.quests[1].reward.ore>medium_start.quests[1].reward.ore)
+  assert(medium.quests[2].reward.ore>medium_start.quests[2].reward.ore)
+  assert(medium.quests[3].reward.items[1].amount>medium_start.quests[3].reward.items[1].amount)
+  set_mine(12,12,1)
+  local hard=get()
+  assert(hard.reward_difficulty=="hard" and hard.reward_floor==1)
+  assert(hard.quests[3].reward.items[1].def_id=="ingot_purple")
+  assert(hard.quests[3].reward.gold>medium.quests[3].reward.gold)
+  assert(hard.completion_reward.items[1].def_id=="scroll_pve_bounty" and hard.completion_reward.items[1].amount==1)
+end)
+test("claim honors CAS progression, while claimed previews retain the actual prize",function()
+  seed_done()
+  set_mine(12,4,0)
+  local offered=get().quests[3].reward
+  before_write=function() set_mine(12,5,0) end
+  local issued=claim("quest","pvp")
+  assert(issued.ok and issued.quests[3].claimed and issued.receipt.gold>offered.gold)
+  local ingots=issued.receipt.delivered_items[1]
+  assert(ingots.def_id=="ingot_blue" and ingots.amount>offered.items[1].amount)
+  assert(total("alice","ingot_blue")==ingots.amount)
+  set_mine(12,12,7)
+  local current=get()
+  assert(current.reward_difficulty=="hard" and current.reward_floor==7)
+  assert(current.quests[3].reward.gold==issued.receipt.gold and current.quests[3].reward.items[1].def_id=="ingot_blue")
+  assert(claim("quest","pvp").already_claimed and total("alice","ingot_purple")==0)
+end)
+test("login previews and payouts follow the highest unlocked floor at commit time",function()
+  set_mine(12,1,0)
+  local offer=get().login.rewards
+  assert(offer[1].gold==330 and offer[1].ore==220 and offer[2].items[1].amount==6)
+  assert(offer[3].matter==4 and offer[4].items[1].amount==2)
+  before_write=function() set_mine(12,5,0) end
+  local result=claim("login")
+  assert(result.receipt.gold==390 and result.receipt.ore==260 and wallet("alice").gold==390)
+  set_mine(12,12,12)
+  local cycle=get().login.rewards
+  assert(cycle[1].gold==390 and cycle[1].ore==260)
+  assert(cycle[2].items[1].amount==13 and cycle[7].items[4].amount==1)
+  assert(claim("login").already_claimed and wallet("alice").gold==390)
+  now=now+86400
+  assert(claim("login").receipt.delivered_items[1].amount==13 and total("alice","ingot_green")==13)
+end)
+test("legacy unscaled stops and the seventh-day receipt stay in their own cycle",function()
+  set_mine(12,12,12)
+  put(Daily.COLLECTION,Daily.KEY,"alice",{schema=1,total_claimed=6,last_login_day=Daily.day()-3})
+  local before=get().login.rewards
+  assert(before[1].gold==150 and before[2].items[1].amount==3 and before[6].items[1].amount==3)
+  local final=claim("login")
+  assert(final.ok and final.login.rewards[7].items[2].amount==13 and total("alice","global_boss_teleport")==1)
+  set_mine(12,1,0)
+  assert(get().login.rewards[7].items[2].amount==13 and claim("login").already_claimed)
+  now=now+86400
+  assert(get().login.next_day==1 and get().login.rewards[7].items[2].amount==6)
+  assert(claim("login").receipt.gold==330)
+  set_mine(12,12,1)
+  local current=get().login.rewards
+  assert(current[1].gold==330 and current[7].items[2].amount==10)
+end)
+test("an already claimed reward from the legacy day still displays its old contents",function()
+  set_mine(12,5,0)
+  put(Daily.COLLECTION,Daily.KEY,"alice",{schema=1,quest_day=Daily.day(),quest_claimed={pvp=true}})
+  local reply=get()
+  assert(reply.reward_difficulty=="medium" and reply.quests[3].claimed)
+  assert(reply.quests[3].reward.items[1].def_id=="ingot_green" and reply.quests[3].reward.items[1].amount==2)
 end)
 test("day seven keeps existing three prizes and adds one durable boss teleport with a full inventory",function()
   for i=1,6 do assert(claim("login").ok);now=now+86400 end
@@ -120,6 +221,33 @@ test("account isolation keeps progress and receipts separate",function()
 end)
 test("server clock regression never permits an earlier-day duplicate",function()
   assert(claim("login").ok);now=now-86400;assert(claim("login").err=="clock_regression");assert(wallet("alice").gold==150)
+end)
+test("operator changes affect future daily prizes without changing claimed receipts",function()
+  local Settings=require("modules.duel_server_settings")
+  local _,version=Settings.read()
+  assert(Settings.save(version,{["daily.mine.gold_base"]=205,["daily.mine.gold_per_depth"]=4,
+    ["daily.pvp.ingot_base"]=7,["daily.pvp.ingot_per_difficulty"]=2,["daily.pvp.ingot_floor_step"]=3,
+    ["daily.login.1.gold"]=600,["daily.login.1.ore"]=150,["daily.login.bonus_percent_per_depth"]=5,
+    ["daily.complete.scroll_pve_bounty"]=3}))
+  set_mine(12,7,0);seed_done()
+  local r=get();assert(r.quests[1].reward.gold==205+4*18 and r.quests[3].reward.items[1].amount==11)
+  assert(r.login.rewards[1].gold==1140 and r.login.rewards[1].ore==285 and r.completion_reward.items[1].amount==3)
+  assert(claim("quest","mine").receipt.gold==277)
+  local _,v=Settings.read();assert(Settings.save(v,{["daily.mine.gold_base"]=999}))
+  assert(get().quests[1].reward.gold==277 and claim("quest","mine").already_claimed)
+  assert(claim("login").receipt.gold==1140)
+  local _,next_version=Settings.read()
+  assert(Settings.save(next_version,{["daily.login.bonus_percent_per_depth"]=0}))
+  assert(get().login.rewards[1].gold==1140 and get().login.rewards[2].items[1].amount==3)
+  assert(claim("quest","abilities").ok and claim("quest","pvp").ok)
+  assert(claim("completion").ok and total("alice","scroll_pve_bounty")==3)
+end)
+test("login item amounts are dynamic and an ambiguous commit remains a single grant",function()
+  local Settings=require("modules.duel_server_settings")
+  local _,version=Settings.read();assert(Settings.save(version,{["daily.login.2.ingot_green"]=9}))
+  assert(claim("login").ok);now=now+86400;ambiguous=true
+  assert(claim("login").err=="daily_unavailable")
+  assert(claim("login").already_claimed and total("alice","ingot_green")==9)
 end)
 os.time=real_time
 print("daily rewards security: "..passed.." passed")

@@ -36,7 +36,10 @@ local nk = {
 }
 package.loaded.nakama=nk
 package.loaded["modules.duel_api_rate_limit"]={register_rpc=function(fn,name) rpcs[name]=fn end}
-package.loaded["modules.duel_account_gender"]={authoritative=function(uid) return assert(identities[uid],"identity missing") end}
+package.loaded["modules.duel_account_gender"]={
+  authoritative=function(uid) return assert(identities[uid],"identity missing") end,
+  registration_complete_read_only=function(uid) return identities[uid].finalized end,
+}
 local CFG=require("modules.duel_match3_config")
 local Cat=require("modules.duel_match3_achievement_catalog")
 local function put(collection,key,uid,val)
@@ -54,6 +57,7 @@ local function catalog()
   chain("dnn.perfect_bets","dnn.arena_perfect_bets_win",{1,5,25,100})
   chain("sl.bets_won","slaughter.arena_bets_won",{8,40,200,800})
   chain("obs.nail_rusty","pve.kill.mine_2",{25,100,250,500})
+  chain("sl.blacksmith","slaughter.tournament_smith_final",{5,25,100,500,5000})
   chain("obs.shield","uses.shield",{10,50,250,500})
   put(CFG.ACHIEVEMENT_DEFS_COLLECTION,CFG.ACHIEVEMENT_DEFS_KEY,CFG.ACHIEVEMENT_DEFS_STORAGE_USER_ID,{schema_version=1,chains=chains})
   Cat.invalidate_cache()
@@ -72,6 +76,37 @@ local function row() return db["duel_player_cosmetics/appearance_v1/u"] end
 local function theme(reply,id) for _,t in ipairs(reply.themes or {}) do if t.id==id then return t end end error("theme missing: "..id) end
 local passed=0
 local function test(name,fn) init(false);fn();passed=passed+1;print("PASS "..name) end
+
+test("shared qualification grants Smith rank III at 130 and preserves a previously claimed rank",function()
+  local function check(rank)
+    local count, owned=Cosmetics.read_qualification("u","beastbreaker","sl.blacksmith",{},{})
+    assert(count==rank and not owned and not row())
+  end
+  stats({achievement_stats={["slaughter.tournament_smith_final"]=129}})
+  check(2)
+  stats({achievement_stats={["slaughter.tournament_smith_final"]=130}})
+  check(3)
+  stats({achievement_claimed={"sl.blacksmith:2"}})
+  check(3)
+end)
+test("shared qualification accepts earned or permanently owned beastbreaker without writing or selecting it",function()
+  local qualified={mine={floor_states={["hard:12"]={wins=1}}},defeated={mine_2=500}}
+  local qualification=function()
+    return Cosmetics.read_qualification("u","beastbreaker","sl.blacksmith",qualified,{})
+  end
+  stats({achievement_claimed={"sl.blacksmith:2","obs.nail_rusty:1"}})
+  local before=revision
+  local rank, unlocked=qualification()
+  assert(rank==3 and unlocked and not row() and revision==before)
+  identities.u.finalized=false
+  rank, unlocked=qualification()
+  assert(rank==3 and not unlocked and not row() and revision==before)
+  identities.u.finalized=true
+  put("duel_player_cosmetics","appearance_v1","u",{schema_version=1,selected_theme="default",unlocked={beastbreaker=true}})
+  before=revision
+  rank, unlocked=Cosmetics.read_qualification("u","beastbreaker","sl.blacksmith",{},{})
+  assert(rank==3 and unlocked and row().value.selected_theme=="default" and revision==before)
+end)
 
 test("authenticated caller only and strict payload never accepts client progress",function()
   assert(not get(nil,{}).ok and not select({},{}).ok)
@@ -131,6 +166,56 @@ test("Phoenix counts server PvP wins not played losses or mine wins",function()
   assert(not theme(get({user_id="u"},{}),"phoenix").unlocked)
   stats({modes={duel={wins=24},pro={wins=1}},achievement_stats={["dnn.win_at_one_hp"]=1}})
   assert(theme(get({user_id="u"},{}),"phoenix").unlocked)
+end)
+test("legendary collection is opt-in and rejects a non-boolean capability",function()
+  assert(get({user_id="u"},{include_legendary="true"}).err=="bad_payload")
+  assert(select({user_id="u"},{theme_id="rift_duelist",include_legendary=1}).err=="bad_payload")
+  assert(#get({user_id="u"},{}).themes==10)
+  local modern=get({user_id="u"},{include_legendary=true})
+  assert(#modern.themes==12)
+  assert(not theme(modern,"arena_regent").unlocked and theme(modern,"arena_regent").requirements[1].required==500)
+  assert(not theme(modern,"rift_duelist").unlocked and theme(modern,"rift_duelist").requirements[1].required==1000)
+end)
+test("legendary tournament skin counts only tournament titles across all three kinds",function()
+  local counters={
+    ["slaughter.tournament_smith_final"]=200,
+    ["slaughter.tournament_gold_final"]=150,
+    ["slaughter.tournament_ore_final"]=149,
+  }
+  local value={modes={arena={wins=900},duel={wins=999}},achievement_stats=counters,
+    summary={arena_tournaments={gold={played=999}}}}
+  stats(value)
+  local locked=theme(get({user_id="u"},{include_legendary=true}),"arena_regent")
+  assert(not locked.unlocked and locked.requirements[1].current==499)
+  assert(select({user_id="u"},{theme_id="arena_regent",include_legendary=true}).err=="appearance_locked")
+  counters["slaughter.tournament_ore_final"]=150;stats(value)
+  local unlocked=theme(get({user_id="u"},{include_legendary=true}),"arena_regent")
+  assert(unlocked.unlocked and unlocked.reward_granted and unlocked.unlock_reward_damage_percent==10)
+  assert(unlocked.unlock_reward_hp_percent==0 and unlocked.unlock_reward_matter==0)
+  assert(select({user_id="u"},{theme_id="arena_regent",include_legendary=true}).selected_theme=="arena_regent")
+  assert(get({user_id="u"},{}).selected_theme=="default")
+  assert(get({user_id="u"},{include_legendary=true}).selected_theme=="arena_regent")
+  local inbox=Mail.get("u")
+  assert(inbox.unread_count==1 and #inbox.messages==1)
+  local letter=inbox.messages[1]
+  assert(letter.id=="appearance_unlock:arena_regent" and letter.kind=="legendary_appearance_unlock")
+  assert(letter.theme_id=="arena_regent" and letter.avatar_id=="arena_regent-male" and not letter.attachments)
+end)
+test("legendary duelist ignores other mode wins and counts only classic victories",function()
+  local value={played=9999,wins=2500,modes={duel={played=3000,wins=999,losses=2001},
+    pro={wins=1000},arena={wins=1000},race={wins=1000},mine={wins=1000}}}
+  stats(value)
+  local locked=theme(get({user_id="u"},{include_legendary=true}),"rift_duelist")
+  assert(not locked.unlocked and locked.requirements[1].current==999)
+  assert(select({user_id="u"},{theme_id="rift_duelist",include_legendary=true}).err=="appearance_locked")
+  value.modes.duel.wins=1000;stats(value)
+  local unlocked=theme(get({user_id="u"},{include_legendary=true}),"rift_duelist")
+  assert(unlocked.unlocked and unlocked.reward_granted and unlocked.unlock_reward_damage_percent==5)
+  assert(unlocked.unlock_reward_hp_percent==5 and unlocked.unlock_reward_matter==0)
+  assert(select({user_id="u"},{theme_id="rift_duelist",include_legendary=true}).selected_theme=="rift_duelist")
+  assert(select({user_id="u"},{theme_id="default",include_legendary=true}).selected_theme=="default")
+  local b=Cosmetics.passive_bonuses("u")
+  assert(b.hp==.05 and b.damage==.05 and get({user_id="u"},{include_legendary=true}).rewarded_matter_total==0)
 end)
 test("bookmaker requires both actual Tote genius and second won-bets rank",function()
   stats({achievement_stats={["dnn.arena_perfect_bets_win"]=1,["slaughter.arena_bets_won"]=47}})
@@ -311,7 +396,7 @@ local function tess_count()
   return n
 end
 test("each v1 appearance migrates only its unpaid named reward delta and exact replacement bonus",function()
-  for id,reward in pairs(Rewards.catalog)do if id~="dawnwarden"then
+  for id,reward in pairs(Rewards.catalog)do if reward.matter>0 then
     init(false);legacy_rewards({id});progress({matter=7,gold=12})
     local r=get({user_id="u"},{})
     assert(r.ok and r.unlock_reward_schema==2 and r.unlock_reward_matter_granted==reward.matter-5 and matter()==7+reward.matter-5,id)

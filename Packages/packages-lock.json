@@ -250,6 +250,22 @@
       "dependencies": {},
       "hash": "610157ad762084380380148ba8ce14e266a6da97"
     },
+    "ru.rustore.core": {
+      "version": "10.5.1",
+      "depth": 1,
+      "source": "registry",
+      "dependencies": {},
+      "url": "https://nexus-external.rustore.ru/repository/npm-unity-rustore-exposed"
+    },
+    "ru.rustore.update": {
+      "version": "10.5.2",
+      "depth": 0,
+      "source": "registry",
+      "dependencies": {
+        "ru.rustore.core": "10.5.1"
+      },
+      "url": "https://nexus-external.rustore.ru/repository/npm-unity-rustore-exposed"
+    },
     "com.unity.modules.accessibility": {
       "version": "1.0.0",
       "depth": 0,

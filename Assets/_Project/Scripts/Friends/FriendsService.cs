@@ -458,9 +458,10 @@ namespace Project.Friends
                     accept = accept,
                     session_epoch = NakamaBootstrap.GetLocalSessionEpoch(),
                 });
-                var rpc = await NakamaBootstrap.Instance.Client.RpcAsync(
-                        NakamaBootstrap.Instance.Session, RpcFriendsRaceRespond, body, canceller: ct)
-                    .ConfigureAwait(false);
+                var boot = NakamaBootstrap.Instance;
+                var rpc = accept
+                    ? await BattleCapacity.RpcAsync(boot.Session, "friendly", BattleCapacity.NewAttempt(), RpcFriendsRaceRespond, body, ct).ConfigureAwait(false)
+                    : await boot.Client.RpcAsync(boot.Session, RpcFriendsRaceRespond, body, canceller: ct).ConfigureAwait(false);
                 var parsed = JsonUtility.FromJson<FriendsRaceRespondRpcResponse>(rpc?.Payload ?? "{}");
                 if (parsed == null)
                     return new FriendsRaceRespondResult { Ok = false, Err = "parse_failed" };

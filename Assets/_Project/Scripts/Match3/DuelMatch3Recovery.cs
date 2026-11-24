@@ -6,9 +6,9 @@ using System.Threading.Tasks;
 using Nakama;
 using Project.Character;
 using Project.Nakama;
+using Project.UI;
 using Project.Utils;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 namespace Project.Match3
 {
@@ -16,6 +16,7 @@ namespace Project.Match3
     {
         private NakamaBootstrap _battleBootstrap;
         private string _battleOwnerScope, _admissionRequestId, _admissionMatchId;
+        private bool _waitingFreeAdmission;
         private int _battleAuthenticationGeneration, _matchTransportGeneration;
         private bool _battleOwnerBound;
         private volatile bool _networkSnapshotPending, _snapshotTransportReady;
@@ -26,6 +27,7 @@ namespace Project.Match3
         private Action<IMatchState> _socketStateHandler;
         private Action<IMatchPresenceEvent> _socketPresenceHandler;
         private Action<IMatchmakerMatched> _socketMatchmakerHandler;
+        private Action<IApiNotification> _socketAssignmentFailureHandler;
 #if UNITY_EDITOR
         internal static Func<string, CancellationToken, Task<IMatch>> EditorJoinOverride;
         internal static Func<string, long, byte[], Task> EditorStateTransportOverride;
@@ -33,12 +35,62 @@ namespace Project.Match3
         internal static Func<string, CancellationToken, Task<PublicPlayerAppearance.State>> EditorRecoveredAppearanceOverride;
 #endif
 
-        private async Task<IMatch> JoinRecoveredTransportAsync(string matchId, CancellationToken ct)
+        private async Task<IMatch> JoinRecoveredTransportAsync(ISocket socket, string matchId, CancellationToken ct)
         {
 #if UNITY_EDITOR
             if (EditorJoinOverride != null) return await EditorJoinOverride(matchId, ct);
 #endif
-            return await NakamaBootstrap.Instance.Socket.JoinMatchAsync(matchId);
+            var request = socket.JoinMatchAsync(matchId);
+            if (await Task.WhenAny(request, Task.Delay(5000, ct)) == request) return await request;
+            _ = ObserveExpiredJoinAsync(request);
+            _battleBootstrap?.InvalidateGameplaySocket(socket);
+            ct.ThrowIfCancellationRequested();
+            throw new TimeoutException("Match join confirmation timed out.");
+        }
+
+        private static async Task ObserveExpiredJoinAsync(Task request)
+        {
+            try { await request; } catch { }
+        }
+
+        private bool HasPendingArenaJoin => _isArenaTournamentMatch && !_gameEnded && !_pendingGameOver &&
+            _match == null && !string.IsNullOrEmpty(_admissionMatchId);
+
+        private async Task JoinPendingArenaMatchAsync(CancellationToken ct)
+        {
+            if (!HasPendingArenaJoin || _reconnectInFlight || !BattleOwnerIsCurrent) return;
+            var matchId = _admissionMatchId;
+            _reconnectInFlight = true;
+            try
+            {
+                _searchingPanel?.ShowConnecting("Подключаемся к бою турнира…");
+                var recovery = await Match3RecoveryService.RecoverAsync(matchId, null, ct);
+                if (this == null || ct.IsCancellationRequested || _isLeavingToMenu || _cancelPreparationIntent || !BattleOwnerIsCurrent) return;
+                if (FinishMissingArenaMatch(recovery)) return;
+                if (recovery == null || !recovery.ok || recovery.pending_admission)
+                    throw new InvalidOperationException(recovery?.err ?? "arena_admission_pending");
+                if (recovery.match_id != matchId)
+                    throw new InvalidOperationException("arena_match_changed");
+                if (TryRestoreArenaMeadOutcome(recovery)) return;
+                if (!Match3RecoveryService.CanRestore(recovery, _battleOwnerScope, _battleAuthenticationGeneration))
+                {
+                    FinishUnavailableMatch(recovery);
+                    return;
+                }
+                await JoinConfirmedMatchAsync(recovery, ct);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception e)
+            {
+                if (this == null || !BattleOwnerIsCurrent || _cancelPreparationIntent || _isLeavingToMenu) return;
+                _searchingPanel?.ShowConnecting("Не удалось подключиться к бою турнира.\nПодключаемся снова…");
+                Debug.LogWarning("[Match3] Arena admission: " + e.Message);
+            }
+            finally
+            {
+                if (_match == null) _nextMatchRecovery = Time.unscaledTime + 1f;
+                _reconnectInFlight = false;
+            }
         }
         private void LoadMatchReturnScene()
         {
@@ -46,11 +98,9 @@ namespace Project.Match3
 #if UNITY_EDITOR
             if (EditorNavigationOverride != null) { EditorNavigationOverride(scene); return; }
 #endif
-            SceneManager.LoadScene(scene);
+            ExpeditionSceneTransition.Load(scene);
         }
 
-        private void QueueMatchCallback(IMatchState state, Action callback)
-            => QueueMatchCallback(state.MatchId, callback);
         private void QueueMatchCallback(string matchId, Action callback)
         {
             var generation = Volatile.Read(ref _matchTransportGeneration);
@@ -71,12 +121,17 @@ namespace Project.Match3
             _battleAuthenticationGeneration = current.Generation; _battleOwnerBound = true;
         }
         private bool IsCurrentMatchCallback(string matchId, int generation) => this != null && !_isLeavingToMenu &&
-            BattleOwnerIsCurrent && generation == Volatile.Read(ref _matchTransportGeneration) && _match != null && _match.Id == matchId;
+            BattleOwnerIsCurrent && generation == Volatile.Read(ref _matchTransportGeneration) && matchId != null && ActiveMatchId == matchId;
 
         private void SuspendBattlePresentation()
         {
             Interlocked.Increment(ref _matchTransportGeneration);
+            _mineTurnBusy = false;
+            _mineDispatchPending = false;
+            _mineReadyPending = false;
+            _mineWakeAt = 0;
             _networkSnapshotPending = true; _snapshotTransportReady = false; _inputBlocked = true;
+            if (_snapshotRetryRoutine != null) { StopCoroutine(_snapshotRetryRoutine); _snapshotRetryRoutine = null; }
             if (_remoteSyncRoutine != null) { StopCoroutine(_remoteSyncRoutine); _remoteSyncRoutine = null; }
             _pendingBoardSyncs.Clear(); _silentBoardSyncs.Clear();
             _abilityFx?.CancelTransient(); _pendingAbility = null; _selX = _selY = -1;
@@ -97,37 +152,50 @@ namespace Project.Match3
 
         private async Task RecoverCurrentMatchAsync()
         {
-            if (_reconnectInFlight || _gameEnded || _pendingGameOver || _useLocalBotSimulation || _match == null ||
-                _cancelPreparationPending || !BattleOwnerIsCurrent) return;
+            if (_reconnectInFlight || _gameEnded || _pendingGameOver || _useLocalBotSimulation || ActiveMatchId == null ||
+                _cancelPreparationPending || _isLeavingToMenu || !BattleOwnerIsCurrent) return;
             _reconnectInFlight = true;
-            var matchId = _match.Id;
+            var matchId = ActiveMatchId;
             SuspendBattlePresentation(); StopMatchReveal();
             var generation = _matchTransportGeneration;
             try
             {
-                _searchingPanel?.Show("Восстановление связи…\nПроверяем состояние боя.");
+                _searchingPanel?.ShowConnecting("Восстановление связи…\nПроверяем состояние боя.");
                 _searchingPanel?.SetCancelState(_matchRevealPending ? "Отмена" : "Сдаться", true);
-                await Match3RecoveryService.RequireConnectionAsync(_cts.Token);
-                if (!IsCurrentMatchCallback(matchId, generation)) return;
                 Match3RecoveryReply recovery = null;
-                if (!_isGlobalBossPractice)
+                if (_isGlobalBossPractice) await Match3RecoveryService.RequireConnectionAsync(_cts.Token);
+                else
                 {
                     recovery = await Match3RecoveryService.RecoverAsync(matchId, null, _cts.Token);
                     if (!IsCurrentMatchCallback(matchId, generation)) return;
+                    if (FinishMissingArenaMatch(recovery)) return;
                     if (recovery == null || !recovery.ok) throw new InvalidOperationException(recovery?.err ?? "recovery_unconfirmed");
                     if (recovery.pending_admission) throw new InvalidOperationException("admission_pending");
-                    if (!recovery.active || recovery.terminal) { FinishUnavailableMatch(); return; }
                     if (recovery.match_id != matchId) throw new InvalidOperationException("recovery_match_changed");
+                    if (TryRestoreArenaMeadOutcome(recovery)) return;
+                    if (!recovery.active || recovery.terminal)
+                    {
+                        if (_mineTurnId != null && recovery.terminal && !recovery.match_cancelled)
+                        {
+                            _snapshotTransportReady = true;
+                            _matchRevealPending = false;
+                            RequestSnapshot();
+                        }
+                        else FinishUnavailableMatch(recovery);
+                        return;
+                    }
                     ApplyRecoveredMetadata(recovery);
                     if (recovery.started && recovery.battle_started)
                         _audioBattleStartedMatchId = matchId;
                 }
+                if (!IsCurrentMatchCallback(matchId, generation)) return;
                 var socket = NakamaBootstrap.Instance.Socket;
                 ReplaceMatchSocketHooks(socket);
-                var joined = await JoinRecoveredTransportAsync(matchId, _cts.Token);
-                if (!IsCurrentMatchCallback(matchId, generation) || !ReferenceEquals(socket, NakamaBootstrap.Instance.Socket)) return;
-                _match = joined; _snapshotTransportReady = true;
-                if (recovery != null && !recovery.battle_started && recovery.can_cancel)
+                await JoinBattleTransportAsync(matchId, _cts.Token);
+                if (!IsCurrentMatchCallback(matchId, generation)) return;
+                _snapshotTransportReady = true;
+                if (recovery != null && !recovery.battle_started &&
+                    (recovery.can_cancel || _isArenaTournamentMatch && _matchRevealPending))
                 {
                     _revealedMatchId = null;
                     BeginConfirmedMatchPresentation();
@@ -148,21 +216,54 @@ namespace Project.Match3
             {
                 if (IsCurrentMatchCallback(matchId, generation))
                 {
-                    _searchingPanel?.Show("Связь ещё не восстановлена.\nПовторяем подключение к текущему бою…");
+                    _searchingPanel?.ShowConnecting("Связь ещё не восстановлена.\nПовторяем подключение к текущему бою…");
                     Debug.LogWarning("[Match3] Recovery: " + e.Message);
                 }
             }
             finally { _nextMatchRecovery = Time.unscaledTime + 3; _reconnectInFlight = false; }
         }
 
-        private void FinishUnavailableMatch()
+        // An exact-ID lookup returns match_unavailable after the server confirms the
+        // match is gone. Probe, storage and signal errors are transient and retry.
+        private bool FinishMissingArenaMatch(Match3RecoveryReply recovery)
         {
-            if (_match != null) Match3RecoveryService.RememberTerminal(_match.Id);
-            StopMatchReveal(); _matchRevealPending = false; _gameEnded = true; _match = null;
+            if (!_isArenaTournamentMatch || recovery == null || recovery.ok || recovery.err != "match_unavailable") return false;
+            FinishUnavailableMatch(recovery);
+            return true;
+        }
+
+        private void FinishUnavailableMatch(Match3RecoveryReply recovery)
+        {
+            var matchId = ActiveMatchId ?? _admissionMatchId;
+            Match3RecoveryService.RememberTerminal(matchId);
+            if (_isArenaTournamentMatch)
+            {
+                ArenaMatch8Bridge.BlockArenaJoinMatchId(matchId);
+                _admissionMatchId = null;
+            }
+            StopMatchReveal(); _matchRevealPending = false; _gameEnded = true; _match = null; _mineTurnId = null;
             _networkSnapshotPending = true; _inputBlocked = true;
-            Match3LaunchContext.ClearRecoveredMatch();
-            _searchingPanel?.Show("Бой уже завершён или отменён сервером.\nМожно вернуться в меню.");
+            Match3LaunchContext.ClearRecoveredMatch(); Match3LaunchContext.ClearArenaJoinArm();
+            _searchingPanel?.ShowFinished(_isArenaTournamentMatch && recovery?.terminal == true
+                ? DescribeArenaTerminal(recovery)
+                : _isArenaTournamentMatch ? "Этот бой больше недоступен.\nВернитесь в турнирную сетку."
+                : "Бой уже завершён или отменён сервером.\nМожно вернуться в меню.");
             _searchingPanel?.SetCancelState("В меню", true);
+        }
+
+        private string DescribeArenaTerminal(Match3RecoveryReply recovery)
+        {
+            if (recovery.match_cancelled) return "Турнирный бой отменён сервером.";
+            if (string.IsNullOrEmpty(recovery.winner_user_id)) return "Турнирный бой завершён. Результат доступен в сетке турнира.";
+            var won = recovery.winner_user_id == _myUserId;
+            var outcome = won ? "Победа в турнирном бою." : "Поражение в турнирном бою.";
+            return recovery.end_reason switch
+            {
+                "reconnect_timeout" => outcome + (won ? "\nСоперник не успел восстановить связь." : "\nИстекло время переподключения."),
+                "join_timeout" => outcome + (won ? "\nСоперник не успел подключиться." : "\nИстекло время подключения к бою."),
+                "consecutive_turn_timeouts" => outcome + (won ? "\nСоперник пропустил два хода подряд." : "\nВы пропустили два хода подряд."),
+                _ => outcome,
+            };
         }
 
         private void ApplyRecoveredMetadata(Match3RecoveryReply info)
@@ -171,7 +272,9 @@ namespace Project.Match3
             _isSoloBotMode = info.IsSoloBattle;
             _launchMode = _isSoloBotMode ? Match3LaunchMode.SoloBot : Match3LaunchMode.Multiplayer;
             _pvpRaceQueue = info.pvp_race; _pvpProQueue = info.pvp_pro && !_pvpRaceQueue;
+            _isFriendlyMatch = info.friendly_match;
             _isArenaTournamentMatch = !string.IsNullOrEmpty(info.arena_tournament_id);
+            RefreshSearchModeLabel();
             if (_isArenaTournamentMatch)
             {
                 var round = !string.IsNullOrEmpty(info.arena_round) ? info.arena_round :
@@ -182,6 +285,9 @@ namespace Project.Match3
             _isGlobalBoss = info.is_global_boss; _isGlobalBossPractice = false;
             _activePveBotFloor = info.is_global_boss ? 0 : Mathf.Clamp(info.floor, 1, 12);
             _activePveAffix = info.affix ?? string.Empty;
+            _activePvpAuraAffix = false;
+            _raceAffixRules = info.pvp_race;
+            _raceBombTurnBonus = false;
             _preferredSoloDifficulty = string.IsNullOrEmpty(info.difficulty) ? "easy" : info.difficulty;
             if (_isSoloBotMode)
             {
@@ -244,7 +350,10 @@ namespace Project.Match3
             if (explicitLaunch && Match3LaunchContext.TryPeekRecoveredMatch(out var armed)) reply = armed;
             else
             {
-                reply = await Match3RecoveryService.RecoverAsync(null, null, ct);
+                string requestedFriendMatchId = null;
+                if (explicitLaunch)
+                    Match3LaunchContext.TryPeekFriendRaceJoin(out requestedFriendMatchId, out _, out _, out _);
+                reply = await Match3RecoveryService.RecoverAsync(requestedFriendMatchId, null, ct);
                 if (reply == null || !reply.ok)
                     throw new InvalidOperationException(reply?.err ?? "recovery_unconfirmed");
             }
@@ -262,33 +371,46 @@ namespace Project.Match3
                 }
                 throw new InvalidOperationException("admission_pending");
             }
+            if (TryRestoreArenaMeadOutcome(reply)) return true;
             if (!Match3RecoveryService.CanRestore(reply, _battleOwnerScope, _battleAuthenticationGeneration)) return false;
+            await JoinConfirmedMatchAsync(reply, ct);
+            return true;
+        }
+
+        private async Task JoinConfirmedMatchAsync(Match3RecoveryReply reply, CancellationToken ct)
+        {
+            if (_cancelPreparationIntent)
+            {
+                _admissionMatchId = reply.match_id;
+                _admissionRequestId = string.IsNullOrEmpty(reply.request_id) ? null : reply.request_id;
+                return;
+            }
             ApplyRecoveredMetadata(reply);
             var socket = NakamaBootstrap.Instance.Socket;
             ReplaceMatchSocketHooks(socket);
-            var match = await JoinRecoveredTransportAsync(reply.match_id, ct);
-            if (!BattleOwnerIsCurrent || !ReferenceEquals(socket, NakamaBootstrap.Instance.Socket)) throw new OperationCanceledException("Transport changed.", ct);
-            _match = match; _admissionMatchId = reply.match_id; _snapshotTransportReady = true;
+            await JoinBattleTransportAsync(reply.match_id, ct);
+            _admissionMatchId = reply.match_id; _snapshotTransportReady = true;
             Match3LaunchContext.ClearRecoveredMatch();
             var enteringFromBracket = Match3LaunchContext.TryPeekArenaJoin(out var arenaMatchId, out _, out _, out _) && arenaMatchId == reply.match_id;
             if (enteringFromBracket)
                 Match3LaunchContext.ConsumeArenaJoinArm();
-            if (!enteringFromBracket && reply.started && reply.battle_started)
+            if (Match3LaunchContext.TryPeekFriendRaceJoin(out var friendMatchId, out _, out _, out _) && friendMatchId == reply.match_id)
+                Match3LaunchContext.ConsumeFriendRaceJoinArm();
+            if (reply.started && reply.battle_started)
                 _audioBattleStartedMatchId = reply.match_id;
-            if (!enteringFromBracket && (reply.battle_started || reply.started && !reply.can_cancel))
+            if (reply.started && (reply.battle_started || !enteringFromBracket && !reply.can_cancel))
             {
                 _matchRevealPending = false; StartGameWaitingServer();
-                _searchingPanel?.Show("Восстанавливаем текущий бой…");
+                _searchingPanel?.ShowConnecting("Восстанавливаем текущий бой…");
                 _searchingPanel?.SetCancelState("Сдаться", true);
             }
             else { _revealedMatchId = null; BeginConfirmedMatchPresentation(); }
-            return true;
         }
 
         private void OnSearchCancelClicked()
         {
             if (_gameEnded || _pendingGameOver) { QuitToMenu(); return; }
-            if (_matchRevealPending || _match == null || _cancelPreparationIntent) _ = CancelPreparationAsync();
+            if (_matchRevealPending || ActiveMatchId == null || _cancelPreparationIntent) _ = CancelPreparationAsync();
             else { _searchingPanel?.Hide(); ShowQuitConfirmDialog(); }
         }
 
@@ -296,6 +418,7 @@ namespace Project.Match3
         {
             if (_cancelPreparationPending || _isLeavingToMenu || !BattleOwnerIsCurrent) return;
             _cancelPreparationPending = _cancelPreparationIntent = _isLeavingToMenu = true;
+            _capacityLifetime?.Cancel();
             StopMatchReveal(); SuspendBattlePresentation();
             var cancelGeneration = _matchTransportGeneration;
             var confirmed = false;
@@ -303,7 +426,6 @@ namespace Project.Match3
             {
                 _searchingPanel?.Show("Отменяем подготовку боя…\nЖдём подтверждения сервера.");
                 _searchingPanel?.SetCancelState("Отмена…", false);
-                _mmTcs?.TrySetCanceled(); await CancelMatchmakerTicketAsync();
                 var pending = _pendingLaunchTask;
                 if (pending != null && !pending.IsCompleted)
                 {
@@ -312,7 +434,16 @@ namespace Project.Match3
                     try { await pending; } catch (OperationCanceledException) { } catch (Exception) { }
                 }
                 if (this == null || _cts.IsCancellationRequested || !BattleOwnerIsCurrent || cancelGeneration != _matchTransportGeneration) return;
-                var matchId = _match?.Id ?? _admissionMatchId;
+                var ticketRemoved = await RemoveMatchmakerTicketAsync();
+                if (!_isSoloBotMode && ticketRemoved && !string.IsNullOrEmpty(_capacitySearchId))
+                    await BattleCapacity.CancelAsync(NakamaBootstrap.Instance.Session, _pvpRaceQueue ? "race" : _pvpProQueue ? "pro" : "classic",
+                        _capacitySearchId, NakamaBootstrap.GetLocalSessionEpoch());
+                if (_matchmakerTicketMissing && _mmTcs != null && !_mmTcs.Task.IsCompleted)
+                    await Task.WhenAny(_mmTcs.Task, Task.Delay(1500, _cts.Token));
+                if (this == null || _cts.IsCancellationRequested || !BattleOwnerIsCurrent || cancelGeneration != _matchTransportGeneration) return;
+                if (string.IsNullOrEmpty(_admissionMatchId) && _mmTcs?.Task.Status == TaskStatus.RanToCompletion)
+                    _admissionMatchId = _mmTcs.Task.Result.MatchId;
+                var matchId = ActiveMatchId ?? _admissionMatchId;
                 if (_isGlobalBossPractice)
                 {
                     if (!string.IsNullOrEmpty(matchId) && NakamaBootstrap.Instance?.Socket?.IsConnected == true)
@@ -323,16 +454,21 @@ namespace Project.Match3
                 {
                     if (string.IsNullOrEmpty(matchId) && string.IsNullOrEmpty(_admissionRequestId))
                     {
-                        // Never send a blind cancellation: a late request must not cancel a newer admission.
-                        var current = await Match3RecoveryService.RecoverAsync(null, null, _cts.Token);
-                        if (this == null || _cts.IsCancellationRequested || !BattleOwnerIsCurrent || cancelGeneration != _matchTransportGeneration) return;
-                        if (current == null || !current.ok) throw new InvalidOperationException(current?.err ?? "cancel_lookup_unconfirmed");
-                        matchId = current.match_id;
-                        _admissionRequestId = string.IsNullOrEmpty(current.request_id) ? null : current.request_id;
-                        if (string.IsNullOrEmpty(matchId) && string.IsNullOrEmpty(_admissionRequestId))
+                        // Classic and Pro have no paid admission. Removing their ticket ends the search.
+                        confirmed = (_waitingFreeAdmission || ticketRemoved) && !_pvpRaceQueue;
+                        if (!confirmed)
                         {
-                            if (current.pending_admission || current.active) throw new InvalidOperationException("admission_reference_pending");
-                            confirmed = true;
+                            var current = await Match3RecoveryService.RecoverAsync(null, null, _cts.Token);
+                            if (this == null || _cts.IsCancellationRequested || !BattleOwnerIsCurrent || cancelGeneration != _matchTransportGeneration) return;
+                            if (current == null || !current.ok) throw new InvalidOperationException(current?.err ?? "cancel_lookup_unconfirmed");
+                            confirmed = !current.pending_admission && !current.active && !current.terminal;
+                            if (!confirmed)
+                            {
+                                matchId = _admissionMatchId = current.match_id;
+                                _admissionRequestId = string.IsNullOrEmpty(current.request_id) ? null : current.request_id;
+                                if (string.IsNullOrEmpty(matchId) && string.IsNullOrEmpty(_admissionRequestId))
+                                    throw new InvalidOperationException("admission_reference_pending");
+                            }
                         }
                     }
                     for (var attempt = 0; !confirmed && attempt < 3; attempt++)
@@ -356,11 +492,26 @@ namespace Project.Match3
                         if (ack?.err == "battle_already_started" || ack?.err == "cancel_not_allowed")
                         {
                             _cancelPreparationIntent = false; _matchRevealPending = false;
+                            if (ActiveMatchId == null)
+                            {
+                                try
+                                {
+                                    if (!await TryRestoreExistingMatchAsync(_cts.Token) || ActiveMatchId == null)
+                                        throw new InvalidOperationException("battle_recovery_pending");
+                                }
+                                catch
+                                {
+                                    _cancelPreparationIntent = true;
+                                    throw;
+                                }
+                            }
                             _searchingPanel?.Show("Бой уже начался.\nДля выхода из боя подтвердите сдачу.");
                             await Task.Delay(1000, _cts.Token);
                             return;
                         }
-                        if (ack == null || !ack.ok || !ack.refund_pending) throw new InvalidOperationException(ack?.err ?? "cancel_unconfirmed");
+                        if (ack?.err != "result_pending" && ack?.err != "match_unavailable" && !IsTransientMineError(ack?.err) &&
+                            !(ack?.ok == true && ack.refund_pending))
+                            throw new InvalidOperationException(ack?.err ?? "cancel_unconfirmed");
                         await Task.Delay(250, _cts.Token);
                     }
                 }
@@ -370,10 +521,10 @@ namespace Project.Match3
                 if (_match != null && NakamaBootstrap.Instance?.Socket?.IsConnected == true)
                     try { await NakamaBootstrap.Instance.Socket.LeaveMatchAsync(_match.Id); } catch { }
             }
-            catch (OperationCanceledException) { }
+            catch (OperationCanceledException) when (this == null || _cts.IsCancellationRequested || !BattleOwnerIsCurrent) { }
             catch (Exception e)
             {
-                if (BattleOwnerIsCurrent) _searchingPanel?.Show("Отмена ещё не подтверждена.\nВосстановите связь и повторите отмену.");
+                if (BattleOwnerIsCurrent) _searchingPanel?.Show("Сервер пока не подтвердил отмену.\nПовторите попытку.");
                 Debug.LogWarning("[Match3] Preparation cancel: " + e.Message);
             }
             finally

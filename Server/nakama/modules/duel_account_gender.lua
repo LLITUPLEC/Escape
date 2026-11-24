@@ -4,6 +4,8 @@
 local nk = require("nakama")
 local rate_ok, RateLimit = pcall(require, "modules.duel_api_rate_limit")
 if not rate_ok then RateLimit = require("duel_api_rate_limit") end
+local auth_ok, Authority = pcall(require, "modules.duel_session_authority")
+if not auth_ok then Authority = require("duel_session_authority") end
 local M = {}
 local guidance_ok, Guidance = pcall(require, "modules.duel_player_guidance")
 if not guidance_ok then Guidance = require("duel_player_guidance") end
@@ -62,6 +64,9 @@ end
 nk.register_req_after(function(ctx, session, request)
   local uid = ctx and ctx.user_id
   if type(uid) ~= "string" or uid == "" then return end
+  -- A first-time email link can race a previously started device login.
+  -- Only guest accounts can activate a device-authenticated token.
+  if not has_email(uid) and not Authority.admit(ctx, "device") then nk.logger_error("Guest session admission failed") end
   identity(uid, session and session.created == true, nil, session and session.created == true)
 end, "AuthenticateDevice")
 
@@ -70,12 +75,16 @@ nk.register_req_before(function(ctx, payload)
   if type(vars) == "table" and vars.gender ~= nil and not valid(vars.gender) then
     error({ "invalid_account_gender", 3 })
   end
-  return payload
+  return Authority.prepare_auth(payload)
 end, "AuthenticateEmail")
 
 nk.register_req_after(function(ctx)
   local uid = ctx and ctx.user_id
-  if type(uid) == "string" and uid ~= "" then identity(uid, false, nil) end
+  if type(uid) == "string" and uid ~= "" then
+    local revoked = pcall(Authority.revoke, ctx, true)
+    if not revoked then nk.logger_error("Guest session revocation after email linking failed") end
+    identity(uid, false, nil)
+  end
 end, "LinkEmail")
 
 local function reply(value)
@@ -84,6 +93,10 @@ end
 
 -- Internal server consumers derive identity here; no client field is an authority.
 function M.authoritative(uid) return identity(uid, false, nil) end
+function M.registration_complete_read_only(uid)
+  local row = read(uid)
+  return not row or row.value.finalized or has_email(uid)
+end
 local function handler(ctx, payload, choose)
   local uid = ctx and ctx.user_id
   if type(uid) ~= "string" or uid == "" then return nk.json_encode({ ok = false, err = "unauthorized" }) end

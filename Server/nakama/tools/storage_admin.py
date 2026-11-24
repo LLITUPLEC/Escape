@@ -29,7 +29,7 @@ RECORDS = {
     "bots-hard": ("duel_match3_bot_defs", "catalog_hard"),
     "contests": ("duel_match3_contest_goals", "config"),
     "aura": ("duel_match3_server_aura", "active"),
-    "debug-preview": ("duel_match3_cheat_whitelist", "emails"),
+    "debug-preview": ("duel_match3_cheat_whitelist", "verified_v2"),
     "global-boss": ("duel_global_boss", "config"),
     "shop": ("duel_shop_catalog", "v1"),
 }
@@ -92,24 +92,31 @@ def validate_value(alias, value):
     if not isinstance(value, dict):
         raise AdminError("Storage value must be a JSON object")
     if alias == "debug-preview":
-        if not value or set(value) - {"emails", "user_ids"}:
-            raise AdminError("Debug preview requires an emails list, a user_ids list, or both")
-        emails, ids = value.get("emails", []), value.get("user_ids", [])
-        if not isinstance(emails, list) or not isinstance(ids, list):
-            raise AdminError("Debug preview emails and user_ids must be lists")
-        if any(not isinstance(item, str) or not re.fullmatch(r"[^\s@]+@[^\s@]+", item.strip()) for item in emails):
-            raise AdminError("Each debug-preview email must be a single email address")
-        if len({item.strip().lower() for item in emails}) != len(emails):
-            raise AdminError("Duplicate debug-preview email")
-        for item in ids:
+        accounts = value.get("accounts")
+        if set(value) != {"schema", "accounts"} or value["schema"] != 2 or not isinstance(accounts, list) or len(accounts) > 2:
+            raise AdminError("Debug preview requires schema 2 and an accounts list with at most two entries")
+        emails, users = set(), set()
+        for account in accounts:
+            if not isinstance(account, dict) or set(account) - {"email", "user_id"}:
+                raise AdminError("Each test account requires an email and an optional verified user_id")
+            email = account.get("email")
+            if not isinstance(email, str) or len(email) > 254 or not re.fullmatch(r"[^\s@,]+@[^\s@,]+", email):
+                raise AdminError("Each test email must be a single email address")
+            if email.lower() in emails:
+                raise AdminError("Duplicate test email")
+            emails.add(email.lower())
+            if "user_id" not in account:
+                continue
+            item = account["user_id"]
             try:
                 parsed = uuid.UUID(item) if isinstance(item, str) else None
             except ValueError:
                 parsed = None
             if parsed is None or str(parsed) != item.lower() or parsed.int == 0:
-                raise AdminError("Each debug-preview entry must be a non-system canonical user UUID")
-        if len(set(item.lower() for item in ids)) != len(ids):
-            raise AdminError("Duplicate debug-preview user UUID")
+                raise AdminError("Each verified user_id must be a non-system canonical UUID")
+            if parsed in users:
+                raise AdminError("Duplicate verified user UUID")
+            users.add(parsed)
     elif alias == "aura":
         if type(value.get("active")) is not bool:
             raise AdminError("Aura requires an explicit boolean active field")
@@ -201,7 +208,19 @@ class Console:
             raise AdminError("Console connection failed; check URL/TLS/SSH tunnel. No automatic write retry was made") from None
 
     def login(self, username, password):
-        response = self.call("POST", "/v2/console/authenticate", {"username": username, "password": password})
+        login = {"username": username, "password": password}
+        try:
+            response = self.call("POST", "/v2/console/authenticate", login)
+        except ApiError as error:
+            if error.status != 403:
+                raise
+            if not sys.stdin.isatty():
+                raise AdminError("Console MFA requires a terminal for secure code entry") from None
+            response = self.call("POST", "/v2/console/authenticate", {
+                **login, "mfa": getpass.getpass("Console one-time or recovery code: ").strip(),
+            })
+        if response.get("mfa_code"):
+            raise AdminError("Enroll Console MFA through the private SSH tunnel before using this tool")
         self.token = response.get("token")
         if not self.token:
             raise AdminError("Console authentication returned no token; check credentials/MFA")
@@ -285,7 +304,7 @@ def self_test(client):
 
 def make_parser():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--url", default="https://console.prokrust-play.ru")
+    parser.add_argument("--url", default="http://127.0.0.1:27351")
     parser.add_argument("--username", default="escape-admin")
     parser.add_argument("--config", type=Path, help="Read console credentials from JSON-formatted server.yml; never prints them")
     sub = parser.add_subparsers(dest="command", required=True)

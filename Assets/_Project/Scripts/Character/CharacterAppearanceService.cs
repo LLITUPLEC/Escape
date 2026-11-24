@@ -28,8 +28,10 @@ namespace Project.Character
             public int rewarded_tesseract_total, unlock_reward_tesseract_granted, passive_heal_bonus_flat;
             public float passive_armor_bonus_percent, passive_damage_bonus_percent, passive_heal_bonus_percent, passive_crit_bonus_percent;
         }
-        [Serializable] private sealed class SelectRequest { public string theme_id; }
-        [Serializable] private sealed class GetRequest { public string legacy_theme_id; }
+        [Serializable] private sealed class SelectRequest { public string theme_id; public bool include_legendary = true; }
+        [Serializable] private sealed class GetRequest { public string legacy_theme_id; public bool include_legendary = true; }
+        [Serializable] private sealed class LegacySelectRequest { public string theme_id; }
+        [Serializable] private sealed class LegacyGetRequest { public string legacy_theme_id; }
         private static readonly SemaphoreSlim Gate = new SemaphoreSlim(1, 1);
         private static string _scope, _lastError;
         private static bool _loaded, _saving;
@@ -63,6 +65,8 @@ namespace Project.Character
             "railwarden" => new ThemeState { id = id, unlock_reward_matter = 40, unlock_reward_hp_percent = 2, unlock_reward_armor_percent = 2 },
             "beastbreaker" => new ThemeState { id = id, unlock_reward_matter = 300, unlock_reward_hp_percent = 5, unlock_reward_armor_percent = 5, unlock_reward_damage_percent = 5, unlock_reward_heal_percent = 5 },
             "alchemist" => new ThemeState { id = id, unlock_reward_matter = 50, unlock_reward_tesseract = 1, unlock_reward_heal_flat = 300 },
+            "arena_regent" => new ThemeState { id = id, unlock_reward_damage_percent = 10 },
+            "rift_duelist" => new ThemeState { id = id, unlock_reward_damage_percent = 5, unlock_reward_hp_percent = 5 },
             _ => null
         };
 
@@ -81,8 +85,14 @@ namespace Project.Character
         public static string FormatThemeBonus(ThemeState theme) => theme == null ? "Бонусы загружаются…" :
             BonusText(theme.unlock_reward_hp_percent, theme.unlock_reward_armor_percent, theme.unlock_reward_damage_percent,
                 theme.unlock_reward_heal_percent, theme.unlock_reward_crit_percent, theme.unlock_reward_heal_flat);
-        public static string FormatThemeReward(ThemeState theme) => theme == null ? "Награды загружаются…" :
-            theme.unlock_reward_matter + " материи" + (theme.unlock_reward_tesseract > 0 ? " · " + theme.unlock_reward_tesseract + " тессеракт" : "");
+        public static string FormatThemeReward(ThemeState theme)
+        {
+            if (theme == null) return "Награды загружаются…";
+            var parts = new List<string>(2);
+            if (theme.unlock_reward_matter > 0) parts.Add(theme.unlock_reward_matter + " материи");
+            if (theme.unlock_reward_tesseract > 0) parts.Add(theme.unlock_reward_tesseract + " тессеракт");
+            return string.Join(" · ", parts);
+        }
         public static string FormatCollectionBonus()
         {
             ObserveAccount();
@@ -125,11 +135,19 @@ namespace Project.Character
                 var session = bootstrap?.Session;
                 if (bootstrap?.Client == null || session == null) return;
                 var legacy = await MainThreadDispatcher.RunAsync(() => CharacterAppearance.LegacyTheme).ConfigureAwait(false);
-                var payload = string.IsNullOrEmpty(legacy) ? "{}" : JsonUtility.ToJson(new GetRequest { legacy_theme_id = legacy });
                 try
                 {
+                    var payload = string.IsNullOrEmpty(legacy)
+                        ? "{\"include_legendary\":true}"
+                        : JsonUtility.ToJson(new GetRequest { legacy_theme_id = legacy });
                     var rpc = await bootstrap.Client.RpcAsync(session, "duel_player_cosmetics_get", payload, canceller: ct).ConfigureAwait(false);
                     var reply = string.IsNullOrEmpty(rpc?.Payload) ? null : JsonUtility.FromJson<State>(rpc.Payload);
+                    if (reply?.err == "bad_payload")
+                    {
+                        payload = string.IsNullOrEmpty(legacy) ? "{}" : JsonUtility.ToJson(new LegacyGetRequest { legacy_theme_id = legacy });
+                        rpc = await bootstrap.Client.RpcAsync(session, "duel_player_cosmetics_get", payload, canceller: ct).ConfigureAwait(false);
+                        reply = string.IsNullOrEmpty(rpc?.Payload) ? null : JsonUtility.FromJson<State>(rpc.Payload);
+                    }
                     await MainThreadDispatcher.RunAsync(() =>
                     {
                         if (!LocalAccountCacheScope.IsCurrent(context) || !ReferenceEquals(bootstrap, NakamaBootstrap.Instance) || !ReferenceEquals(session, bootstrap.Session)) return;
@@ -169,6 +187,11 @@ namespace Project.Character
                 if (bootstrap?.Client == null || session == null) return false;
                 var rpc = await bootstrap.Client.RpcAsync(session, "duel_player_cosmetics_select", JsonUtility.ToJson(new SelectRequest { theme_id = themeId }), canceller: ct).ConfigureAwait(false);
                 var reply = string.IsNullOrEmpty(rpc?.Payload) ? null : JsonUtility.FromJson<State>(rpc.Payload);
+                if (reply?.err == "bad_payload")
+                {
+                    rpc = await bootstrap.Client.RpcAsync(session, "duel_player_cosmetics_select", JsonUtility.ToJson(new LegacySelectRequest { theme_id = themeId }), canceller: ct).ConfigureAwait(false);
+                    reply = string.IsNullOrEmpty(rpc?.Payload) ? null : JsonUtility.FromJson<State>(rpc.Payload);
+                }
                 return await MainThreadDispatcher.RunAsync(() =>
                 {
                     if (!LocalAccountCacheScope.IsCurrent(context) || !ReferenceEquals(bootstrap, NakamaBootstrap.Instance) || !ReferenceEquals(session, bootstrap.Session)) return false;
@@ -198,8 +221,10 @@ namespace Project.Character
 
         private static bool Accept(State value)
         {
-            if (value == null || !value.ok || value.unlock_reward_schema < 0 || value.unlock_reward_schema > 2 || !AccountGender.IsLoaded || value.gender != (AccountGender.IsFemale ? "female" : "male") || value.themes == null ||
-                value.themes.Length != CharacterAppearance.Themes.Count) return false;
+            if (value == null || !value.ok || value.unlock_reward_schema < 0 || value.unlock_reward_schema > 2 || !AccountGender.IsLoaded ||
+                value.gender != (AccountGender.IsFemale ? "female" : "male") || value.themes == null) return false;
+            var hasLegendaryCatalog = value.themes.Length == CharacterAppearance.Themes.Count;
+            if (hasLegendaryCatalog ? value.unlock_reward_schema != 2 : value.themes.Length != 10) return false;
             var seen = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
             var selectedUnlocked = value.selected_theme == "default";
             var rewardedCount = 0;
@@ -208,7 +233,8 @@ namespace Project.Character
             {
                 if (theme == null || !CharacterAppearance.IsTheme(theme.id) || !seen.Add(theme.id)) return false;
                 if (theme.requirements == null && theme.id == "dawnwarden" && theme.unlocked) theme.requirements = Array.Empty<Requirement>();
-                if (theme.requirements == null || theme.requirements.Length > 3) return false;
+                if (theme.requirements == null || theme.requirements.Length > 3 ||
+                    (theme.requirements.Length == 0 && theme.id != "dawnwarden")) return false;
                 if (theme.id == value.selected_theme) selectedUnlocked = theme.unlocked;
                 foreach (var requirement in theme.requirements)
                     if (requirement == null || requirement.current < 0 || requirement.required < 1 || string.IsNullOrEmpty(requirement.label)) return false;
@@ -239,6 +265,8 @@ namespace Project.Character
                     }
                 }
             }
+            foreach (var theme in CharacterAppearance.Themes)
+                if ((!theme.IsLegendary || hasLegendaryCatalog) && !seen.Contains(theme.Id)) return false;
             if (!selectedUnlocked) return false;
             if (value.unlock_reward_schema == 1 && (value.unlocked_prestige_count != rewardedCount ||
                 value.rewarded_matter_total != rewardedCount * 5 || !Mathf.Approximately(value.passive_hp_bonus_percent, rewardedCount * .5f) ||

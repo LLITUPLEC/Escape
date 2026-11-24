@@ -13,12 +13,16 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
+import stat
 import struct
+import sys
 import uuid
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 ABI_MACHINE = {"arm64-v8a": (64, 183), "armeabi-v7a": (32, 40)}
+IL2CPP_BUILD = Path("Library/Bee/artifacts/Android/il2cppOutput/build")
 
 
 def sha256(path):
@@ -143,15 +147,152 @@ def verify_archive(path, manifest):
                 raise ValueError("Archived symbol hash/size mismatch: " + name)
 
 
+def release_clone(build_root, version, apk, output, *reports):
+    """Recognize only the normal isolated release workflow and its saved artifacts."""
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) or not re.fullmatch(
+        rf"Escape-Expedition-{re.escape(version)}-[0-9]{{8}}-[0-9]{{6}}\.apk", apk.name
+    ):
+        return None
+    clone = ROOT / ".cache/release-work" / version / "editor"
+    if Path(os.path.abspath(build_root)) != clone / IL2CPP_BUILD:
+        return None
+    if apk.parent != ROOT / "Builds" / version or output != apk.with_suffix(".symbols.zip"):
+        return None
+    if any(path.resolve().is_relative_to(clone / "Library") for path in reports):
+        return None
+    return clone
+
+
+def is_reparse_point(path):
+    info = path.lstat()
+    return stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+
+
+def require_plain_path(path):
+    """Refuse junctions and symlinks inside the workspace, including path parents."""
+    current = ROOT
+    for part in path.relative_to(ROOT).parts:
+        current /= part
+        if is_reparse_point(current):
+            raise ValueError(f"Unexpected link or junction: {current}")
+
+
+def walk_error(error):
+    raise error
+
+
+def filesystem_path(path):
+    # Python's Win32 calls otherwise depend on the local LongPathsEnabled setting.
+    if os.name != "nt":
+        return path
+    raw = str(path)
+    if raw.startswith("\\\\"):
+        return "\\\\?\\UNC\\" + raw[2:]
+    return "\\\\?\\" + raw
+
+
+def write_report(path, result):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + "." + uuid.uuid4().hex + ".tmp")
+    try:
+        temporary.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def clean_clone_library(clone, version, apk):
+    """Retain the native Unity report and discard only this completed build's Library."""
+    library = clone / "Library"
+    retired = clone / ("Library.cleanup-" + apk.stem)
+    if not library.exists() and not retired.exists():
+        return False
+    require_plain_path(clone)
+    lockfile = clone / "Temp/UnityLockfile"
+    if lockfile.exists():
+        raise ValueError("Unity still has the release clone open")
+    build_dir = clone / "Builds" / version
+    status_path = build_dir / "build-status.json"
+    require_plain_path(status_path)
+    status_text = status_path.read_text(encoding="utf-8-sig")
+    status = json.loads(status_text)
+    if (status.get("state"), status.get("result"), status.get("development")) != ("succeeded", "Succeeded", False) or (
+        Path(status.get("output") or "") != build_dir / apk.name
+    ):
+        raise ValueError("The clone's latest successful build does not match the archived APK")
+    target = retired if retired.exists() else library
+    require_plain_path(target)
+    for directory, dirs, files in os.walk(filesystem_path(target), onerror=walk_error):
+        for name in dirs + files:
+            item = Path(directory, name)
+            if is_reparse_point(item):
+                raise ValueError(f"Unexpected link or junction in Unity cache: {item}")
+    if target == library:
+        native_report = library / "LastBuild.buildreport"
+        if native_report.is_file():
+            logs = clone / "Logs"
+            logs.mkdir(exist_ok=True)
+            require_plain_path(logs)
+            saved = logs / (apk.stem + ".buildreport")
+            if not saved.exists():
+                temporary = logs / ("." + uuid.uuid4().hex + ".tmp")
+                try:
+                    shutil.copyfile(native_report, temporary)
+                    temporary.rename(saved)
+                finally:
+                    temporary.unlink(missing_ok=True)
+            require_plain_path(saved)
+            if sha256(native_report) != sha256(saved):
+                raise ValueError("The saved Unity build report does not match the original")
+        if lockfile.exists() or status_path.read_text(encoding="utf-8-sig") != status_text:
+            raise ValueError("The release clone was opened or rebuilt during cleanup")
+        library.rename(retired)
+    if retired.resolve(strict=True) != retired:
+        raise ValueError(f"Unity cache resolved outside the expected path: {retired}")
+    shutil.rmtree(filesystem_path(retired))
+    return not library.exists()
+
+
+def existing_result(report, output, apk, validation):
+    """Verify the retained bytes again when the compiled files have been cleaned up."""
+    result = json.loads(report.read_text(encoding="utf-8-sig"))
+    expected = {
+        "version": validation["version"], "versionCode": validation["version_code"], "apk": apk.name,
+        "apkSha256": validation["sha256"], "archive": output.relative_to(ROOT).as_posix(),
+        "archiveBytes": output.stat().st_size, "archiveSha256": sha256(output)
+    }
+    if not all(result.get(flag) is True for flag in (
+        "passed", "allGnuBuildIdsMatchApk", "allSymbolSha256AndZipCrcVerified", "fullIl2cppDebugIncluded"
+    )) or any(result.get(key) != value for key, value in expected.items()):
+        raise ValueError("Existing symbols validation differs from the retained APK and archive")
+    return result
+
+
+def finish(result, report, clone, apk, keep_cache):
+    if clone is not None and not keep_cache:
+        try:
+            removed = clean_clone_library(clone, result["version"], apk)
+        except (OSError, ValueError) as error:
+            print(f"Unity cache cleanup skipped or incomplete: {error}", file=sys.stderr)
+        else:
+            if removed:
+                result["sourceInputsDeleted"] = True
+                write_report(report, result)
+    print(json.dumps({key: result[key] for key in (
+        "passed", "archive", "archiveBytes", "archiveSha256", "allGnuBuildIdsMatchApk", "sourceInputsDeleted"
+    )}))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--apk-validation", type=Path, required=True, help="Existing validated and published APK identity JSON")
+    parser.add_argument("--apk-validation", type=Path, required=True, help="Existing validated release APK identity JSON")
     parser.add_argument("--apk", type=Path, help="Defaults to Builds/<validated version>/<validated APK filename>")
-    parser.add_argument("--il2cpp-build-root", type=Path, default=ROOT / "Library/Bee/artifacts/Android/il2cppOutput/build")
+    parser.add_argument("--il2cpp-build-root", type=Path, default=ROOT / IL2CPP_BUILD)
     parser.add_argument("--engine-symbols-root", type=Path, help="Unity AndroidPlayer/Variations/il2cpp directory; defaults to this project's installed Unity version")
     parser.add_argument("--output", type=Path, help="Defaults beside APK, with the same stem and .symbols.zip")
     parser.add_argument("--report", type=Path, help="Defaults beside the validated APK report as symbols-validation.json")
     parser.add_argument("--compression-level", type=int, choices=range(1, 10), default=1)
+    parser.add_argument("--keep-unity-cache", action="store_true", help="Keep a temporary release clone's Library for troubleshooting")
     args = parser.parse_args()
     validation = json.loads(args.apk_validation.read_text(encoding="utf-8-sig"))
     if not (validation.get("build_result") == "Succeeded" and validation.get("signature_verified") is True
@@ -164,6 +305,16 @@ def main():
     report = (args.report or args.apk_validation.resolve().with_name("symbols-validation.json")).resolve()
     if not output.is_relative_to(ROOT / "Builds") or output.is_symlink() or not report.is_relative_to(ROOT):
         raise ValueError("Archive must be under Builds and report under this project")
+    if len({apk, output, report, args.apk_validation.resolve()}) != 4:
+        raise ValueError("APK, archive and validation reports must have distinct paths")
+    clone = release_clone(args.il2cpp_build_root, validation["version"], apk, output, args.apk_validation, report)
+    if clone is not None and output.is_file() and report.is_file() and not all(
+        (args.il2cpp_build_root / abi / filename).is_file()
+        for abi in ABI_MACHINE for filename in ("libil2cpp.so", "libil2cpp.sym.so", "libil2cpp.dbg.so")
+    ):
+        result = existing_result(report, output, apk, validation)
+        finish(result, report, clone, apk, args.keep_unity_cache)
+        return
     engine_root = args.engine_symbols_root
     if engine_root is None:
         version = re.search(r"m_EditorVersion: (\S+)", (ROOT / "ProjectSettings/ProjectVersion.txt").read_text()).group(1)
@@ -263,9 +414,8 @@ def main():
               "allGnuBuildIdsMatchApk": True, "allSymbolSha256AndZipCrcVerified": True,
               "fullIl2cppDebugIncluded": True, "sourceInputsDeleted": False, "apkRebuilt": False,
               "checkedUtc": datetime.now(timezone.utc).isoformat(), "symbols": manifest["symbols"]}
-    report.parent.mkdir(parents=True, exist_ok=True)
-    report.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({key: result[key] for key in ("passed", "archive", "archiveBytes", "archiveSha256", "allGnuBuildIdsMatchApk")}))
+    write_report(report, result)
+    finish(result, report, clone, apk, args.keep_unity_cache)
 
 
 if __name__ == "__main__":

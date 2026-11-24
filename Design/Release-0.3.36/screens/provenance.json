@@ -1,0 +1,10 @@
+{
+  "releaseVersion": "0.3.36",
+  "screensReusedFrom": "0.3.35",
+  "files": [
+    "hub.png",
+    "character.png",
+    "mine.png"
+  ],
+  "notes": "Existing illustrations of the Shelter, shop, and workbench. No new Android screenshots were used."
+}

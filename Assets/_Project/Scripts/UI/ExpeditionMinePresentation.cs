@@ -1,4 +1,5 @@
 using System;
+using Project.Character;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -212,6 +213,8 @@ namespace Project.UI
             }
         }
 
+        private Button _starterShortcut;
+
         private void BuildSelection()
         {
             var panel = Plate(_safeContent, "SelectedFloor", .018f, .112f, .982f, .307f);
@@ -233,7 +236,14 @@ namespace Project.UI
             _summonLabel = _summonButton.GetComponentInChildren<Text>();
             _summonButton.onClick.AddListener(() => _summon?.Invoke(_selectedFloor));
             _summonButton.gameObject.SetActive(false);
+            _starterShortcut = ExpeditionUi.Button(panel.transform, "MineStarterShortcut", "", .031f, .074f, .355f, .33f,
+                PlayerGuidanceCoordinator.OpenStarterStep, true, 19);
+            PlayerGuidanceService.Changed += RefreshStarterShortcut;
+            RefreshStarterShortcut();
         }
+
+        private void RefreshStarterShortcut() => PlayerGuidanceCoordinator.RefreshStarterButton(_starterShortcut, false);
+        private void OnDestroy() => PlayerGuidanceService.Changed -= RefreshStarterShortcut;
 
         public void SetFloor(FloorState state)
         {

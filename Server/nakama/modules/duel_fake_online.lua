@@ -5,8 +5,15 @@
 --- и не на кулдауне (не более 1 турнира в час на ник из ONLINE_POOL_NAMES).
 
 local nk = require("nakama")
+local settings_ok, Settings = pcall(require, "modules.duel_server_settings")
+if not settings_ok then Settings = require("duel_server_settings") end
 
 local M = {}
+
+function M.enabled(settings)
+  settings = settings or Settings.read()
+  return Settings.value(settings, "bots.enabled") and Settings.value(settings, "bots.fake_online.enabled")
+end
 
 M.HALF_HOUR_SEC = 30 * 60
 M.MSK_OFFSET_SEC = 3 * 3600
@@ -222,7 +229,8 @@ function M.is_quiet(ts)
   return sod >= start_today or sod < end_from_yesterday
 end
 
-function M.effective_pad(ts)
+function M.effective_pad(ts, settings)
+  if not M.enabled(settings) then return 0 end
   local t = tonumber(ts) or now_unix()
   if M.is_quiet(t) then
     return 0
@@ -254,7 +262,8 @@ end
 
 --- Игроки фиктивного онлайна (как в duel_online_list).
 --- exclude_lower: set lower(username) реальных онлайн, чтобы не дублировать ник.
-function M.build_players(slot, pad, exclude_lower)
+function M.build_players(slot, pad, exclude_lower, settings)
+  if not M.enabled(settings) then return {} end
   exclude_lower = exclude_lower or {}
   local names = shuffled_pool(slot)
   local out = {}
@@ -278,13 +287,14 @@ function M.build_players(slot, pad, exclude_lower)
 end
 
 --- Ники из пула, которые сейчас считаются «онлайн» (без exclude реальных).
-function M.visible_pool_names(ts)
+function M.visible_pool_names(ts, settings)
+  settings = settings or Settings.read()
   local t = tonumber(ts) or now_unix()
-  local pad = M.effective_pad(t)
+  local pad = M.effective_pad(t, settings)
   if pad <= 0 then
     return {}
   end
-  local players = M.build_players(M.slot(t), pad, {})
+  local players = M.build_players(M.slot(t), pad, {}, settings)
   local out = {}
   for i = 1, #players do
     out[#out + 1] = players[i].username
@@ -293,7 +303,8 @@ function M.visible_pool_names(ts)
 end
 
 --- Каталог имён, из которых можно набрать ботов арены прямо сейчас.
-function M.arena_eligible_bot_names(ts)
+function M.arena_eligible_bot_names(ts, settings)
+  settings = settings or Settings.read()
   local t = tonumber(ts) or now_unix()
   local out = {}
   local seen = {}
@@ -304,7 +315,7 @@ function M.arena_eligible_bot_names(ts)
       out[#out + 1] = n
     end
   end
-  local visible = M.visible_pool_names(t)
+  local visible = M.visible_pool_names(t, settings)
   for i = 1, #visible do
     local n = visible[i]
     if seen[n] ~= true and not M.is_pool_on_tournament_cooldown(n, t) then

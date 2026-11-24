@@ -16,6 +16,7 @@ inputs.update({
  'multiclient_review.py':ROOT/'Server/nakama/tests/multiclient/run.py',
  'isolated_runner.py':ROOT/'Server/nakama/tests/multiclient/isolated_runner.py',
  'recovery_probe.py':ROOT/'Server/nakama/tests/multiclient/recovery_probe.py',
+ 'escape_admin_probe.py':ROOT/'Server/nakama/tests/multiclient/escape_admin_probe.py',
  'recovery-item-catalog.json':ROOT/'Server/nakama/data/duel_match3_item_defs.json',
  'migration/merge_consumable_catalog.py':ROOT/'Server/nakama/tools/merge_consumable_catalog.py',
  'migration/storage_admin.py':ROOT/'Server/nakama/tools/storage_admin.py',
@@ -23,6 +24,7 @@ inputs.update({
  'migration/merge_equipment_ingots.py':ROOT/'Server/nakama/tools/merge_equipment_ingots.py',
  'security_smoke.py':ROOT/'Server/nakama/deploy/security_smoke.py',
  'deploy_runtime.py':ROOT/'Server/nakama/deploy/deploy_runtime.py',
+ 'maintenance_mode.py':ROOT/'Server/nakama/deploy/maintenance_mode.py',
 })
 context={'stage':stage,'version':args.version,'manifest':{n:hashlib.sha256(p.read_bytes()).hexdigest() for n,p in inputs.items()}}
 with tarfile.open(OUT/'candidate.tar.gz','x:gz') as tf:

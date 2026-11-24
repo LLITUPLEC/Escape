@@ -106,6 +106,15 @@ test("finished online result counts both participants including disconnected los
   assert(writes[1][1].version == "7" and writes[2][1].version == "*")
 end)
 
+test("friendly duel and friendly race do not record result statistics or daily progress", function()
+  for _, race in ipairs({false, true}) do
+    local friendly = state({friendly_match = true, pvp_race = race, _daily_player_actions = {alice = 8, bob = 8}})
+    assert(next(api.build_match_finish_effects(friendly, "alice", false)) == nil)
+    assert(api.record_match_finish(friendly, "alice", false))
+  end
+  assert(#writes == 0 and next(db) == nil)
+end)
+
 test("repeated finish calls and reconstructed state cannot double count", function()
   local s = state()
   assert(api.record_match_finish(s, "alice", false))

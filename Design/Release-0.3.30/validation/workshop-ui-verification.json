@@ -1,0 +1,47 @@
+{
+  "passed": true,
+  "checkedUtc": "2026-11-15T21:05:39.890410+00:00",
+  "mode": "Unity Editor native WorkshopScene QA",
+  "result": "PASS real WorkshopScene bindings and catalog at 1080×1920 and 1080×2400. Newly learned recipes sort ahead of previously viewed recipes across slots, no extra drawer. Large stats, materials, current progress and time render. Active/stored ready jobs both visible and accessible. One running job blocks create in a different slot; ready jobs do not block a different free slot. Same-slot ready must be claimed first. No transport, account writes or actual crafts.",
+  "resultsSha256": "d5cadd326aef62826c74675984abdad6b57d02c579a50c44b80907e697c87fb5",
+  "releaseSourceManifestSha256": "ee3faa4f6368f51cbc85be725a91c58e9fb8f0cedce80da7d4a8a8ea39696ef5",
+  "sourceHashesMatched": {
+    "Assets/_Project/Scripts/Character/UI/ExpeditionWorkshopLayout.cs": "a1523b38b195bd32eabcd542873fb3ef4671563bbfab21403b16244f87025a86",
+    "Assets/_Project/Scripts/Character/UI/WorkshopRecipePanelSetup.cs": "8ae9deabdf081585e68a9ecadd090ef27a5e35ef401d50f916b76ea0ffc06ecd",
+    "Assets/_Project/Scripts/Character/UI/WorkshopSceneController.cs": "44d59d338052560f97c8e3e63d1e81f04ab17fb0cfdec6d410965bbb241102ab"
+  },
+  "screens": [
+    {
+      "name": "blueprints-1920.png",
+      "sha256": "1e6d4aa91d3458c86af9694f24b5734619b9d44811734520371858da7995f0c2"
+    },
+    {
+      "name": "blueprints-2400.png",
+      "sha256": "41960b894bb974e63e89cadcfd6fcfb3462c6024e710f17fa6d6902790e73ee0"
+    },
+    {
+      "name": "legendary-material-shortage-1920.png",
+      "sha256": "758eef1b3247d6df23205ec18142df6fd62235ca71954178f2feb4143693f27b"
+    },
+    {
+      "name": "legendary-material-shortage-2400.png",
+      "sha256": "80c79a4bce9f7a17fd52e6c0528aeee4319d90a295906d9eb57857921c708ae9"
+    },
+    {
+      "name": "ready-to-craft-1920.png",
+      "sha256": "56733bd14f7942fab40a8b7f96235982869aa096900b2ce8846eaa3f0633dc2d"
+    },
+    {
+      "name": "ready-to-craft-2400.png",
+      "sha256": "d3e1f2c3f047cd44855df2221c448417a8db388ac7e8a7ad485d228b03d81e3f"
+    },
+    {
+      "name": "running-and-ready-1920.png",
+      "sha256": "abbff51329f4f5889f31bb644d58592ccca8c451ba8a6a6913da71f0f3c8c83f"
+    },
+    {
+      "name": "running-and-ready-2400.png",
+      "sha256": "cc5b0c03e702cd2217fac6d3cbe170a7574b1a485224fc32a499017f7f9420f7"
+    }
+  ]
+}

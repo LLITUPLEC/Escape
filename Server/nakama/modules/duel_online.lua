@@ -9,41 +9,12 @@ local function runtime_lua_require(name_nested, name_root)
 end
 
 local FakeOnline = runtime_lua_require("modules.duel_fake_online", "duel_fake_online")
-
--- In-memory online map for this Nakama node.
--- Key: user_id, Value: unix timestamp when presence expires.
-local online_expire_at = {}
-local PRESENCE_TTL_SEC = 20
-
-local SESSION_EPOCH_META_KEY = "session_epoch"
-
-local function read_session_epoch(user_id)
-  if user_id == nil or user_id == "" then
-    return 0
-  end
-  local ok, account = pcall(function()
-    return nk.account_get_id(user_id)
-  end)
-  if not ok or account == nil or account.user == nil or account.user.metadata == nil then
-    return 0
-  end
-  local v = account.user.metadata[SESSION_EPOCH_META_KEY]
-  if v == nil then
-    return 0
-  end
-  return tonumber(v) or 0
-end
+local Settings = runtime_lua_require("modules.duel_server_settings", "duel_server_settings")
+local Admin = runtime_lua_require("modules.duel_escape_admin", "duel_escape_admin")
+local Presence = runtime_lua_require("modules.duel_presence", "duel_presence")
 
 local function now_unix()
   return os.time()
-end
-
-local function cleanup_expired(now_ts)
-  for user_id, expire_at in pairs(online_expire_at) do
-    if expire_at == nil or expire_at <= now_ts then
-      online_expire_at[user_id] = nil
-    end
-  end
 end
 
 local function duel_online_ping_and_count(ctx, payload)
@@ -54,25 +25,20 @@ local function duel_online_ping_and_count(ctx, payload)
     end
 
     local ts = now_unix()
-    online_expire_at[user_id] = ts + PRESENCE_TTL_SEC
-    cleanup_expired(ts)
+    local real_count = math.max(1, Presence.count())
 
-    local real_count = 0
-    for _, _ in pairs(online_expire_at) do
-      real_count = real_count + 1
-    end
-
-    local pad = FakeOnline.effective_pad(ts)
+    local settings = Settings.read()
+    local pad = FakeOnline.effective_pad(ts, settings)
     local count = real_count + pad
 
-    local epoch = read_session_epoch(user_id)
     return nk.json_encode({
       ok = true,
       count = count,
       real_count = real_count,
       fake_pad = pad,
       fake_quiet = FakeOnline.is_quiet(ts),
-      session_epoch = epoch,
+      session_epoch = ctx.escape_session_epoch,
+      entry_id = Admin.game_entry(ctx, payload),
     })
   end)
 
@@ -89,7 +55,7 @@ local function duel_online_leave(ctx, payload)
     if user_id == nil or user_id == "" then
       return nk.json_encode({ ok = false, err = "unauthorized" })
     end
-    online_expire_at[user_id] = nil
+    Presence.leave(user_id)
     return nk.json_encode({ ok = true })
   end)
 
@@ -100,56 +66,43 @@ local function duel_online_leave(ctx, payload)
   return result
 end
 
+local function connection_heartbeat(ctx, payload)
+  return nk.json_encode({ok=true, session_epoch=ctx.escape_session_epoch,
+                         entry_id=Admin.game_entry(ctx, payload)})
+end
+
 local PVE_PROGRESS_COLLECTION = "duel_match3_progress"
 local PVE_PROGRESS_KEY = "profile"
 local PVE_MAX_LEVEL = 12
 
-local function read_username(user_id)
-  if user_id == nil or user_id == "" then
-    return "Survivor"
+-- Friends displays at most 50 people. Fetch each source in a batch, retaining
+-- the ID order used by the client and the defaults for a new player.
+local function listed_players(ids)
+  local players, exclude_lower = {}, {}
+  if #ids == 0 then return players, exclude_lower end
+  local keys, names, levels = {}, {}, {}
+  for i, uid in ipairs(ids) do
+    keys[i] = {user_id=uid, collection=PVE_PROGRESS_COLLECTION, key=PVE_PROGRESS_KEY}
   end
-  local ok, acc = pcall(function()
-    return nk.account_get_id(user_id)
-  end)
-  if ok and acc ~= nil and acc.user ~= nil and acc.user.username ~= nil and acc.user.username ~= "" then
-    return tostring(acc.user.username)
+  for _, user in ipairs(nk.users_get_id(ids)) do
+    if user.username and user.username ~= "" then names[user.user_id or user.id] = user.username end
   end
-  return "Survivor"
-end
-
-local function read_player_level(user_id)
-  if user_id == nil or user_id == "" then
-    return 1
-  end
-  local ok, rows = pcall(function()
-    return nk.storage_read({
-      {
-        collection = PVE_PROGRESS_COLLECTION,
-        key = PVE_PROGRESS_KEY,
-        user_id = user_id,
-      },
-    })
-  end)
-  if not ok or rows == nil or #rows == 0 then
-    return 1
-  end
-  local row = rows[1]
-  local val = row.value
-  if type(val) == "string" then
-    local dec_ok, decoded = pcall(nk.json_decode, val)
-    if dec_ok then
-      val = decoded
-    else
-      val = nil
+  for _, row in ipairs(nk.storage_read(keys)) do
+    local v = row.value
+    if type(v) == "string" then
+      local valid, decoded = pcall(nk.json_decode, v)
+      if valid then v = decoded end
+    end
+    if type(v) == "table" then
+      levels[row.user_id] = math.max(1, math.min(PVE_MAX_LEVEL, math.floor(tonumber(v.level) or 1)))
     end
   end
-  if type(val) ~= "table" then
-    return 1
+  for _, uid in ipairs(ids) do
+    local name = names[uid] or "Survivor"
+    players[#players+1] = {user_id=uid, username=name, level=levels[uid] or 1}
+    exclude_lower[string.lower(name)] = true
   end
-  local level = math.floor(tonumber(val.level) or 1)
-  if level < 1 then level = 1 end
-  if level > PVE_MAX_LEVEL then level = PVE_MAX_LEVEL end
-  return level
+  return players, exclude_lower
 end
 
 -- Список онлайн: total (+fake) + до 50 реальных + фиктивные ники + все online_ids (только реальные).
@@ -172,13 +125,7 @@ local function duel_online_list(ctx, payload)
     end
 
     local ts = now_unix()
-    cleanup_expired(ts)
-
-    local ids = {}
-    for user_id, _ in pairs(online_expire_at) do
-      ids[#ids + 1] = user_id
-    end
-    table.sort(ids)
+    local ids = Presence.ids()
 
     local real_total = #ids
     local batch = {}
@@ -192,21 +139,12 @@ local function duel_online_list(ctx, payload)
       end
     end
 
-    local players = {}
-    local exclude_lower = {}
-    for _, uid in ipairs(batch) do
-      local uname = read_username(uid)
-      players[#players + 1] = {
-        user_id = uid,
-        username = uname,
-        level = read_player_level(uid),
-      }
-      exclude_lower[string.lower(tostring(uname))] = true
-    end
+    local players, exclude_lower = listed_players(batch)
 
-    local pad = FakeOnline.effective_pad(ts)
+    local settings = Settings.read()
+    local pad = FakeOnline.effective_pad(ts, settings)
     local fakes = pad > 0
-      and FakeOnline.build_players(FakeOnline.slot(ts), pad, exclude_lower)
+      and FakeOnline.build_players(FakeOnline.slot(ts), pad, exclude_lower, settings)
       or {}
     for _, f in ipairs(fakes) do
       players[#players + 1] = f
@@ -234,3 +172,4 @@ end
 RateLimit.register_rpc(duel_online_ping_and_count, "duel_online_ping_and_count")
 RateLimit.register_rpc(duel_online_leave, "duel_online_leave")
 RateLimit.register_rpc(duel_online_list, "duel_online_list")
+RateLimit.register_heartbeat(connection_heartbeat)

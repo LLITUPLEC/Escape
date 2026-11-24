@@ -1,0 +1,52 @@
+{
+  "version": "0.3.30",
+  "versionCode": 32,
+  "state": "published_and_verified",
+  "verifiedUtc": "2026-11-15T21:35:11.0000000+00:00",
+  "url": "https://prokrust-play.ru/escape/",
+  "apkUrl": "https://prokrust-play.ru/escape/downloads/Escape-0.3.30-d14205bc3567.apk",
+  "apkSha256": "d14205bc35675db7101f81f4b35322c9167cd45bc3c8c86e1f35bbd70a2c0f3d",
+  "apkBytes": 134131987,
+  "previousSignerPreserved": true,
+  "physicalDeviceTested": false,
+  "connectedAndroidDevices": 0,
+  "sourceFiles": 2285,
+  "sourceManifestSha256": "ee3faa4f6368f51cbc85be725a91c58e9fb8f0cedce80da7d4a8a8ea39696ef5",
+  "wholeProjectParityFiles": 2282,
+  "deploymentScope": [
+    "Escape Nakama runtime",
+    "Mead shop description",
+    "Android APK",
+    "Escape download page"
+  ],
+  "runtimeSha256": "10ba083049ff03cc81dcd9fdb15be735d371dbee92594c3e8597348bb5cc6cbd",
+  "singleCraftVerified": true,
+  "meadBonusPercent": 60,
+  "checks": {
+    "retainedAudioClipsCompared": 32,
+    "workshopTabsVerified": true,
+    "workshopNativeUiVerified": true,
+    "workshopNativeScreens": 8,
+    "nativeSymbolsPassed": true,
+    "cloneLibraryRemoved": true,
+    "publicFiles": 32,
+    "previousPublicApkFull": true
+  },
+  "retainedVersions": [
+    "0.3.30",
+    "0.3.29"
+  ],
+  "verifiedDailyVpsBackups": 2,
+  "retiredDuplicateArtifacts": [
+    {
+      "path": ".cache/release-work/0.3.28/editor/Builds/0.3.28/Escape-Expedition-0.3.28-20261114-143408.apk",
+      "bytes": 134015947,
+      "sha256": "8b44af97c325fa5fbaea2010dad9863731693d9f263f59e717511607c5b4f45b"
+    },
+    {
+      "path": ".cache/release-work/publication/escape0328-eeede57ccbb943bb856c7a486ac7a99b.tar.gz",
+      "bytes": 134805828,
+      "sha256": "e621363dba60650e83cbeb8aa681d4f599a9c8bd8e939ec6b832c6aaeecf2efe"
+    }
+  ]
+}

@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory = $true)][string]$ApkPath,
     [Parameter(Mandatory = $true)][string]$ScreensRoot,
     [string]$FinalValidationJson,
-    [ValidatePattern('^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$')][string]$Version = '0.3.18',
+    [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version = '0.3.18',
     [ValidateRange(1, [int]::MaxValue)][int]$VersionCode = 20
 )
 
@@ -97,6 +97,8 @@ $apkMib = ([double]$apkBytes / 1MB).ToString('0.0', [Globalization.CultureInfo]:
 $releaseDate = [DateTimeOffset]::Now.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
 $signatureVerified = $null
 $architecture = @()
+$packageId = $null
+$signerSha256 = $null
 
 if (-not [string]::IsNullOrWhiteSpace($FinalValidationJson)) {
     $reportFile = Get-RequiredFile $FinalValidationJson 'Final validation JSON'
@@ -129,6 +131,14 @@ if (-not [string]::IsNullOrWhiteSpace($FinalValidationJson)) {
     }
     $signatureVerified = $true
     $architecture = @('arm64-v8a', 'armeabi-v7a')
+    $packageField = $report.PSObject.Properties['package_id']
+    $signerField = $report.PSObject.Properties['signer_sha256']
+    if ($null -ne $signerField -and $null -ne $signerField.Value) {
+        if ($null -eq $packageField -or $packageField.Value -cnotmatch '^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$' -or
+            $signerField.Value -cnotmatch '^[a-f0-9]{64}$') { throw 'Invalid Android signing identity in the APK validation report.' }
+        $packageId = $packageField.Value
+        $signerSha256 = $signerField.Value
+    }
     # Only these explicitly selected values may enter the public release metadata.
     # The report may contain private paths and Editor data: never copy or serialize it.
 }
@@ -159,6 +169,11 @@ $release = [ordered]@{
 if ($null -ne $signatureVerified) {
     $release['signature_verified'] = $signatureVerified
     $release['architecture'] = $architecture
+}
+if ($null -ne $signerSha256) {
+    $release['version_code'] = $releaseCode
+    $release['package_id'] = $packageId
+    $release['signer_sha256'] = $signerSha256
 }
 $releaseJson = $release | ConvertTo-Json -Depth 4
 $mark = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#102a30"/><path d="m34 8-18 27h14l-6 21 26-33H34l7-15Z" fill="#edaa53"/></svg>'

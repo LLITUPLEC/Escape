@@ -1,0 +1,39 @@
+{
+  "utc": "2026-11-18T19:20:21.8055939Z",
+  "unity_exit": 0,
+  "check_count": 108,
+  "sources": [
+    {
+      "path": "Assets/_Project/Scripts/Match3/Match3Types.cs",
+      "sha256": "7c42021a914f14ead75e77ac95705ad01cdbf01b99d987d343d7f24b7618cd69"
+    },
+    {
+      "path": "Assets/_Project/Scripts/Match3/DuelMatch3Manager.cs",
+      "sha256": "61ed0a6a133077915ea9f08a2d92be1520179e18a7322558c58c65db1961cb49"
+    },
+    {
+      "path": "Assets/_Project/Editor/ExpeditionBattleReconnectQa.cs",
+      "sha256": "008353d22054ab68ddea018ac5b5f8cae9925a6375d3368538b4d64c532a6309"
+    },
+    {
+      "path": "Server/nakama/admin/settings-page.js",
+      "sha256": "06f46abe709306f8ef6da78cd9f7cf82cdbe1c0b412b80a45a8a9680c039d11c"
+    },
+    {
+      "path": "Server/nakama/admin/admin-client.js",
+      "sha256": "7650e5b1f22deafcb5bc291ae5b72d8ba9e165d962f55b25f09915daaad89b93"
+    },
+    {
+      "path": "Server/nakama/admin/settings/index.html",
+      "sha256": "57f03b62af87e7d0d06210c4eb6eafb8fa9117b7d81577e4a9f6addcb81b7b91"
+    },
+    {
+      "path": "Server/nakama/admin/admin.css",
+      "sha256": "eb249bebec845dcd988fe6ad1afea0bfe37ce75fe2affd3731276ca434a95475"
+    },
+    {
+      "path": "Server/nakama/tests/escape_admin_browser_test.mjs",
+      "sha256": "46fc924fb969e0f2a5175308c20894fdb52092ff76ef5a2a5fee830d25baaf0f"
+    }
+  ]
+}

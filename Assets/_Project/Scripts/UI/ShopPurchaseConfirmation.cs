@@ -32,6 +32,9 @@ namespace Project.UI
                 error = "session_stale";
             else if (IsRetry ? RetryRequestId != pendingRequestId : pendingRequestId != null)
                 error = "sequence_changed";
+            else if (!IsRetry && (_offer?.recipe_owned == true ||
+                     state?.offers?.Any(offer => offer != null && offer.id == _offer?.id && offer.recipe_owned) == true))
+                error = "recipe_owned";
             else if (!IsRetry && (!ShopService.Valid(state) || CatalogVersion != state.catalog_version || Sequence != state.next_sequence ||
                      !Same(_offer, state.offers.FirstOrDefault(o => o.id == _offer?.id))))
                 error = "catalog_changed";
@@ -48,12 +51,12 @@ namespace Project.UI
         public static ShopService.Offer Copy(ShopService.Offer value) => value == null ? null : new ShopService.Offer
         {
             id = value.id, tab = value.tab, title = value.title, description = value.description, badge = value.badge,
-            currency = value.currency, featured = value.featured, enabled = value.enabled, price = value.price,
+            currency = value.currency, featured = value.featured, enabled = value.enabled, recipe_owned = value.recipe_owned, price = value.price, ore_price = value.ore_price,
             gold = value.gold, ore = value.ore, matter = value.matter, energy = value.energy,
             items = value.items?.Select(i => new ShopService.Item { def_id = i.def_id, amount = i.amount }).ToArray()
         };
         private static bool Same(ShopService.Offer a, ShopService.Offer b) => a != null && b != null &&
-            a.id == b.id && a.currency == b.currency && a.price == b.price && a.gold == b.gold && a.ore == b.ore && a.matter == b.matter && a.energy == b.energy &&
+            a.id == b.id && a.currency == b.currency && a.price == b.price && a.ore_price == b.ore_price && a.gold == b.gold && a.ore == b.ore && a.matter == b.matter && a.energy == b.energy &&
             a.title == b.title && a.description == b.description && a.enabled == b.enabled &&
             (a.items ?? Array.Empty<ShopService.Item>()).Select(i => i.def_id + ":" + i.amount).SequenceEqual((b.items ?? Array.Empty<ShopService.Item>()).Select(i => i.def_id + ":" + i.amount));
     }

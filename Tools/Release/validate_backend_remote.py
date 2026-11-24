@@ -4,7 +4,7 @@ from datetime import datetime,timezone
 import argparse,hashlib,json,shutil,tarfile,subprocess,time,sys,re,os
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('stage',help='Exact uploaded releaseNNN-validation-<12 hex> directory basename')
-parser.add_argument('scenarios',nargs='*',choices=('all','recovery','friends','cosmetics','global-boss','global-boss-practice','equipment-sets','quote-preflight','reconnect-0317'))
+parser.add_argument('scenarios',nargs='*',choices=('all','recovery','friends','cosmetics','global-boss','global-boss-practice','equipment-sets','practice-equipment','quote-preflight','reconnect-0317','escape-admin'))
 args=parser.parse_args()
 ROOT=Path('/opt/escape').resolve()
 assert Path.cwd().resolve()==ROOT and re.fullmatch(r'release[0-9]{3,12}-validation-[a-f0-9]{12}',args.stage)
@@ -38,7 +38,7 @@ for name in ('multiclient-runtime-overlay','multiclient-catalog-migration'):
   assert p.is_dir() and not p.is_symlink();p.rename(previous/name)
 shutil.copytree(dest/'runtime',ROOT/'multiclient-runtime-overlay')
 shutil.copytree(dest/'migration',ROOT/'multiclient-catalog-migration')
-for name in ('multiclient_review.py','isolated_runner.py','recovery_probe.py','recovery-item-catalog.json'):
+for name in ('multiclient_review.py','isolated_runner.py','recovery_probe.py','escape_admin_probe.py','recovery-item-catalog.json'):
  if(ROOT/name).exists():shutil.copy2(ROOT/name,previous/name)
  shutil.copy2(dest/name,ROOT/name)
 summary={'utc':datetime.now(timezone.utc).isoformat(),'runtime_sha256':expected['sha256'],'runtime_files':len(expected_files),

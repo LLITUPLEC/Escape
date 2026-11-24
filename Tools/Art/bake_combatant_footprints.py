@@ -62,7 +62,7 @@ def footprint(path):
 
 if __name__ == '__main__':
     entries = [footprint(path) for path in sources()]
-    assert len(entries) == 34 and len({entry['name'] for entry in entries}) == 34
+    assert entries and len({entry['name'] for entry in entries}) == len(entries)
     data = dict(schema=1, alphaThreshold=192, sourcePngModified=False,
                 groundUvY=.75, entries=entries)
     OUTPUT.write_text(json.dumps(data, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')

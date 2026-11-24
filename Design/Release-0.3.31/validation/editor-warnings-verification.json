@@ -1,0 +1,15 @@
+{
+  "passed": true,
+  "version": "0.3.31",
+  "checkUtc": "2026-11-16T21:06:24.182525+00:00",
+  "warningCode": "CS0414",
+  "fieldMatches": {
+    "showSeconds": 0,
+    "slidePixels": 0,
+    "keepOnlineHeartbeat": 0
+  },
+  "totalCs0414Lines": 0,
+  "unityBuildWarningCount": 1,
+  "releaseSourceManifestSha256": "6cfded3e27b465cb33787c27961641905ead3df94d483e96c805bc89a6c5a158",
+  "logSha256": "592594ef056a66e86ee1692f3ace8c3515cba7016d3491e23fff8bb94cff73d8"
+}

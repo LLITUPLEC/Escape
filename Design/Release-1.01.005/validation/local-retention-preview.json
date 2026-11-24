@@ -1,0 +1,71 @@
+{
+  "passed": true,
+  "applied": false,
+  "verifiedRetained": [
+    "1.01.005",
+    "1.01.004"
+  ],
+  "oldArtifacts": [
+    {
+      "path": "Builds/1.01.001/Escape-Expedition-1.01.001-20261121-154211.apk",
+      "bytes": 135186695
+    },
+    {
+      "path": "Builds/1.01.001/Escape-Expedition-1.01.001-20261121-154211.apk.sha256",
+      "bytes": 114
+    },
+    {
+      "path": "Builds/1.01.001/Escape-Expedition-1.01.001-20261121-154211.symbols.zip",
+      "bytes": 455433409
+    },
+    {
+      "path": "Builds/1.01.002/Escape-Expedition-1.01.002-20261121-164935.apk",
+      "bytes": 135326576
+    },
+    {
+      "path": "Builds/1.01.002/Escape-Expedition-1.01.002-20261121-164935.apk.sha256",
+      "bytes": 114
+    },
+    {
+      "path": "Builds/1.01.002/Escape-Expedition-1.01.002-20261121-164935.symbols.zip",
+      "bytes": 455464605
+    },
+    {
+      "path": "Builds/1.01.003/Escape-Expedition-1.01.003-20261121-173112.apk",
+      "bytes": 134904688
+    },
+    {
+      "path": "Builds/1.01.003/Escape-Expedition-1.01.003-20261121-173112.apk.sha256",
+      "bytes": 114
+    },
+    {
+      "path": "Builds/1.01.003/Escape-Expedition-1.01.003-20261121-173112.symbols.zip",
+      "bytes": 455095180
+    },
+    {
+      "path": ".cache/release-work/1.01.003/site-publication/escape101003-980608ff75c7482f82a4851b5411f177.tar.gz",
+      "bytes": 136056950
+    },
+    {
+      "path": ".cache/release-work/publication/retained-1.01.003-a5353820c4b4.tar",
+      "bytes": 143458304
+    }
+  ],
+  "verifiedVpsBackups": [
+    {
+      "name": "escape-20261124T010000Z.dump.age",
+      "createdUtc": "2026-11-24T04:00:00+03:00",
+      "bytes": 207453,
+      "sha256": "e73ff9d578c5b7ce4a229d8ed254c9df4de0c2dceff282abefa31adb0019ad09",
+      "sha256Verified": true
+    },
+    {
+      "name": "escape-20261124T212954Z.dump.age",
+      "createdUtc": "2026-11-25T00:29:54+03:00",
+      "bytes": 229167,
+      "sha256": "0f546684a3aae992814a6fb1b73e9519af4afab394318c4c0b0926fb840e1ee1",
+      "sha256Verified": true
+    }
+  ],
+  "historicalReportsPreserved": true
+}

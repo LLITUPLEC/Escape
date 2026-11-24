@@ -1,0 +1,13 @@
+{
+  "state": "succeeded",
+  "output": "Escape-Expedition-0.3.38-20261121-142527.apk",
+  "result": "Succeeded",
+  "message": "",
+  "startedUtc": "2026-11-21T14:25:27.3718204Z",
+  "finishedUtc": "2026-11-21T14:37:30.662244Z",
+  "bytes": 1382351942,
+  "seconds": 719.1182213999999,
+  "errors": 0,
+  "warnings": 1,
+  "development": false
+}

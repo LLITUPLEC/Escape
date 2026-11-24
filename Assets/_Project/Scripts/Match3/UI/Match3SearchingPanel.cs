@@ -78,11 +78,13 @@ namespace Project.Match3
         private bool _expeditionStyle;
         private Button _boundCancel;
         private TMP_Text _modeText, _elapsedText, _headingText;
-        private TMP_Text _opponentCaption;
+        private TMP_Text _localCaption, _opponentCaption;
         private Image _opponentPortrait;
+        private ExpeditionMatchIntro _intro;
         private bool _matchReady;
         private string _modeLabel;
         private float _searchStartedAt;
+        private float _introStartedAt;
         private int _lastElapsedSecond = -1;
 #if UNITY_EDITOR
         private bool _pendingValidateApply;
@@ -151,7 +153,13 @@ namespace Project.Match3
 
             if (_expeditionStyle)
             {
-                spinnerRect.Rotate(0, 0, -95 * Time.unscaledDeltaTime);
+                if (_matchReady)
+                {
+                    _intro.Present(Time.unscaledTime - _introStartedAt, ExpeditionMotionPreferences.Reduced);
+                    return;
+                }
+                if (!ExpeditionMotionPreferences.Reduced)
+                    spinnerRect.Rotate(0, 0, -95 * Time.unscaledDeltaTime);
                 var seconds = Mathf.Max(0, Mathf.FloorToInt(Time.unscaledTime - _searchStartedAt));
                 if (seconds != _lastElapsedSecond && _elapsedText != null)
                 {
@@ -186,9 +194,28 @@ namespace Project.Match3
                 spinnerRect.localScale = _spinnerBaseScale;
         }
 
+        private void StopIntro()
+        {
+            if (!_matchReady) return;
+            _matchReady = false;
+            _intro.End();
+            _opponentPortrait.enabled = false;
+            _opponentPortrait.transform.parent.Find("UnknownOpponent").gameObject.SetActive(true);
+            _localCaption.text = "ВЫ";
+            _opponentCaption.text = "СОПЕРНИК";
+        }
+
+        private void OnDisable() => StopIntro();
+
         public void Show(string message)
         {
             if (!_expeditionStyle) UseExpeditionStyle();
+            StopIntro();
+            ShowMessage(message);
+        }
+
+        private void ShowMessage(string message)
+        {
             BindCancelCallback();
             gameObject.SetActive(true);
             if (statusText != null) statusText.text = message;
@@ -201,7 +228,20 @@ namespace Project.Match3
             }
         }
 
-        public void Hide() => gameObject.SetActive(false);
+        public void Hide()
+        {
+            StopIntro();
+            gameObject.SetActive(false);
+        }
+
+        public void ShowConnecting(string message) => ShowStatus(message, "ПОДКЛЮЧЕНИЕ К БОЮ");
+        public void ShowFinished(string message) => ShowStatus(message, "БОЙ ЗАВЕРШЁН");
+
+        private void ShowStatus(string message, string heading)
+        {
+            Show(message);
+            if (_headingText != null) _headingText.text = heading;
+        }
 
         public void SetCancelState(string label, bool interactable)
         {
@@ -214,10 +254,17 @@ namespace Project.Match3
         }
 
         /// <summary>Replace the unknown slot only after a server match has been joined.</summary>
-        public void ShowReady(Sprite portrait, string opponentName, bool upperBody, string message)
+        public void ShowReady(Sprite portrait, string opponentName, bool upperBody, string message, bool mineBackdrop = false,
+            string localName = null)
         {
             if (!_expeditionStyle) UseExpeditionStyle();
-            _matchReady = true;
+            if (!_matchReady)
+            {
+                _matchReady = true;
+                _introStartedAt = Time.unscaledTime;
+                _intro.Begin(mineBackdrop);
+                _intro.Present(0, ExpeditionMotionPreferences.Reduced);
+            }
             if (_opponentPortrait != null)
             {
                 _opponentPortrait.sprite = portrait;
@@ -235,7 +282,8 @@ namespace Project.Match3
             }
             if (_opponentCaption != null)
                 _opponentCaption.text = string.IsNullOrWhiteSpace(opponentName) ? "СОПЕРНИК" : opponentName;
-            Show(message);
+            _localCaption.text = string.IsNullOrWhiteSpace(localName) ? "ВЫ" : localName;
+            ShowMessage(message);
         }
 
         public void SetModeLabel(string modeLabel)
@@ -264,19 +312,21 @@ namespace Project.Match3
                 .06f, .12f, .94f, .39f, TextAlignmentOptions.Center);
             _modeText.color = ExpeditionTheme.Muted;
             SetModeLabel(_modeLabel);
-            ExpeditionMatchStates.Portrait(safe, "LocalExplorerPortrait", .075f, .455f, .39f, .73f, false, true);
+            var localPortrait = ExpeditionMatchStates.Portrait(safe, "LocalExplorerPortrait", .075f, .455f, .39f, .73f, false, true);
             _opponentPortrait = ExpeditionMatchStates.Portrait(safe, "UnknownOpponentPortrait", .61f, .455f, .925f, .73f, true, true);
-            var you = ExpeditionUi.Text(safe, "LocalParticipantCaption", "ВЫ", 24, .08f, .425f, .385f, .452f, TextAlignmentOptions.Center);
-            you.color = ExpeditionTheme.Amber;
-            _opponentCaption = ExpeditionUi.Text(safe, "UnknownParticipantCaption", "СОПЕРНИК", 24, .615f, .425f, .92f, .452f, TextAlignmentOptions.Center);
-            _opponentCaption.enableAutoSizing = true;
-            _opponentCaption.fontSizeMin = 16; _opponentCaption.fontSizeMax = 24;
+            _localCaption = CreateParticipantCaption(safe, "LocalParticipantCaption", "ВЫ", .08f, .385f);
+            _localCaption.color = new Color32(255, 220, 156, 255);
+            _opponentCaption = CreateParticipantCaption(safe, "UnknownParticipantCaption", "СОПЕРНИК", .615f, .92f);
             spinnerRect = ExpeditionUi.Rect(safe, "MechanicalSearchRotor", .5f, .59f, .5f, .59f);
             spinnerRect.sizeDelta = new Vector2(190, 190);
             spinnerRect.gameObject.AddComponent<ExpeditionMatchSpinner>().raycastTarget = false;
             _spinnerImage = null; _spinnerBaseScale = Vector3.one;
             _elapsedText = ExpeditionUi.Text(safe, "ElapsedSearchTime", "Прошло 00:00", 25,
                 .345f, .435f, .655f, .48f, TextAlignmentOptions.Center);
+            _intro = new ExpeditionMatchIntro(safe,
+                localPortrait.transform.parent.parent as RectTransform, _opponentPortrait.transform.parent.parent as RectTransform,
+                (RectTransform)_localCaption.transform.parent, (RectTransform)_opponentCaption.transform.parent,
+                spinnerRect, _elapsedText.rectTransform);
             if (statusText == null)
                 statusText = ExpeditionUi.Text(safe, "ActualSearchStatus", "", 30, .10f, .30f, .90f, .365f);
             ExpeditionMatchStates.Place(statusText, safe, .10f, .30f, .90f, .365f, 30);
@@ -290,6 +340,21 @@ namespace Project.Match3
             if (oldSpinner != null) oldSpinner.gameObject.SetActive(false);
             if (modalWindowRect != null) modalWindowRect.gameObject.SetActive(false);
             BindCancelCallback();
+        }
+
+        private static TMP_Text CreateParticipantCaption(RectTransform safe, string name, string caption, float left, float right)
+        {
+            var bar = ExpeditionUi.Panel(safe, name + "Frame", left, .425f, right, .452f);
+            bar.sprite = Resources.Load<Sprite>("Expedition/Shop/Frames/shelf-tab");
+            bar.pixelsPerUnitMultiplier = 4.5f;
+            var label = ExpeditionUi.Text(bar.transform, name, caption, 38, .043f, .09f, .957f, .91f, TextAlignmentOptions.Center);
+            label.margin = Vector4.zero;
+            label.fontStyle = FontStyles.Bold;
+            label.richText = false;
+            label.enableAutoSizing = true;
+            label.fontSizeMin = 24;
+            label.fontSizeMax = 38;
+            return label;
         }
 
         private void BindCancelCallback()

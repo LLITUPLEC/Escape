@@ -1,0 +1,21 @@
+{
+  "passed": true,
+  "version": "0.3.37",
+  "releases": [
+    "0.3.36-9431923ca9b9-20261119T232057160061Z",
+    "0.3.37-1a31076228ae-20261120T195041553369Z"
+  ],
+  "downloads": [
+    "Escape-0.3.36-9431923ca9b9.apk",
+    "Escape-0.3.37-1a31076228ae.apk"
+  ],
+  "current": "/var/www/escape/releases/0.3.37-1a31076228ae-20261120T195041553369Z",
+  "runtimeServicesStartedAt": {
+    "escape-nakama-1": "2026-11-20T19:48:14.951291676Z",
+    "escape-api-gateway-1": "2026-11-17T05:06:05.356877517Z",
+    "escape-admin-bridge-1": "2026-11-19T21:41:56.612561695Z",
+    "escape-postgres-1": "2026-11-13T06:55:57.7588214Z"
+  },
+  "caddyConfigStillMatches": true,
+  "runtimeServicesUnchanged": false
+}

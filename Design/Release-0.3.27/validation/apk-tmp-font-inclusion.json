@@ -1,0 +1,14 @@
+{
+  "passed": true,
+  "version": "0.3.27",
+  "apkSha256": "623363e5c3137477bc2ec50c804a98cbab65055eb2f1763f675e6bbba967ad8c",
+  "sourceFontSha256": "e5b0af421ea2bfbc1ac8d251d647268087ae82786234c57f757d1f0b90fa8b49",
+  "sourceFontBytes": 350200,
+  "fontContainers": [
+    "assets/bin/Data/data.unity3d"
+  ],
+  "fallbackAssetContainers": [
+    "assets/bin/Data/data.unity3d"
+  ],
+  "deviceTested": false
+}

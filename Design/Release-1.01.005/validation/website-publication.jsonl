@@ -1,0 +1,7 @@
+/opt/escape/page-staging/escape101005-3d952e3119c04640b764930414fd72c3.tar.gz: OK
+/opt/escape/page-staging/escape101005-3d952e3119c04640b764930414fd72c3-publisher.py: OK
+/opt/escape/page-staging/escape101005-3d952e3119c04640b764930414fd72c3-plan.json: OK
+/opt/escape/page-staging/escape101005-3d952e3119c04640b764930414fd72c3-installer.py: OK
+{"state": "published", "url": "https://prokrust-play.ru/escape/", "version": "1.01.005", "apk_sha256": "3ccf37d1e612dc23723dc0822a516adf4b62c85940eebb4fa4e24cc7fb62de50", "bytes": 136072048, "release_directory": "/var/www/escape/releases/1.01.005-3ccf37d1e612-20261124T212957148207Z"}
+{"state": "validated_only", "version": "1.01.005", "apk_sha256": "3ccf37d1e612dc23723dc0822a516adf4b62c85940eebb4fa4e24cc7fb62de50", "bytes": 136072048, "audition_wav_files": 19}
+{"state": "page_installer_complete", "version": "1.01.005", "publisherSha256": "9b1bad99b706b0a6afef8578cda7158096eaaeb944a3a380d2bea4d0d136b9da", "previousPublisherBackup": "/opt/escape/page-staging/escape101005-3d952e3119c04640b764930414fd72c3-previous-publisher.py", "previousApkPreserved": true, "apiOrDatabaseRestarted": false}

@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
 using Project.Character;
 using Project.Character.UI;
 using Project.UI;
@@ -20,7 +22,13 @@ namespace Project.Editor
     public static class ExpeditionWorkshopRecipeQa
     {
         private const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
-        private const string Output = ".cache/qa/mine-refresh/workshop";
+        private const string Output = ".cache/qa/workshop-blueprints";
+        [Serializable]
+        private sealed class RushRequest
+        {
+            public int slot_index, expected_workshop_ends_at;
+            public string boost_def_id, expected_output_def_id, request_id;
+        }
         [Serializable] private sealed class Report
         {
             public bool passed, networkActions, accountWrites;
@@ -42,7 +50,9 @@ namespace Project.Editor
             var originalScene = SceneManager.GetActiveScene(); var previousTexture = RenderTexture.active;
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive); SceneManager.SetActiveScene(scene);
             Camera camera = null; RenderTexture target = null; GameObject controllerRoot = null;
-            ItemCatalog tieCatalog = null; ItemDefinition tieA = null, tieZ = null;
+            var transport = typeof(CharacterProfileService).GetField("EditorCraftRushTransportOverride",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            var originalTransport = transport.GetValue(null);
             try
             {
                 camera = new GameObject("WorkshopRecipeQaCamera", typeof(Camera)).GetComponent<Camera>();
@@ -57,7 +67,7 @@ namespace Project.Editor
                 var background = ExpeditionUi.Fill(canvas.transform, "WorkshopBackground", 0, 0, 1, 1, Color.white);
                 background.sprite = Resources.Load<Sprite>("Expedition/Art/workshop-backdrop");
                 var slots = ExpeditionUi.Rect(background.transform, "CraftSlots", 0, 0, 1, 1);
-                for (var i = 0; i < 8; i++)
+                for (var i = 0; i < EquipmentSlots.Count; i++)
                 {
                     var slot = ExpeditionUi.Panel(slots, "Slot_" + i, 0, 0, 1, 1);
                     slot.gameObject.AddComponent<Button>();
@@ -72,113 +82,190 @@ namespace Project.Editor
                 Set(controller, "itemCatalog", catalog); Set(controller, "workshopBackground", background.rectTransform);
                 Set(controller, "craftSlotsRoot", slots); Set(controller, "applyDefaultWorkshopAnchors", false); Set(controller, "applyEquipmentStyleCraftLayout", false);
                 Call(controller, "BuildExtraUiIfNeeded"); Call(controller, "WireCraftSlots");
-                var layout = ExpeditionWorkshopLayout.Install(background.rectTransform, slots);
-                Set(controller, "_expeditionLayout", layout);
+                Call(controller, "InstallExpeditionLayout");
+                var layout = Get<ExpeditionWorkshopLayout>(controller, "_expeditionLayout");
                 var profile = Profile(catalog);
+                var basic = catalog.Get("eq_t1_normal_helmet");
+                var legendary = catalog.Get("eq_t1_legendary_helmet");
+                profile.equipment_def_ids[0] = basic.ItemId;
+                profile.learned_recipe_ids = profile.learned_recipe_ids.Where(id => id != legendary.CraftRecipeId &&
+                    id != "recipe_relic_capacitor_green").ToArray();
                 Set(controller, "_profile", profile); Call(controller, "ApplyProfile", profile);
+                layout.SetTab(true);
+                var safe = background.transform.Find("WorkbenchSafeArea");
+                var content = safe.Find("BlueprintShelf/BlueprintViewport/BlueprintCatalog");
+                Check(Rows(content).Length == 44, "The full catalog must include 32 equipment and 12 relic blueprints.");
+                var expected = new[] { ItemQualityTier.Normal, ItemQualityTier.Rare, ItemQualityTier.Epic, ItemQualityTier.Legendary };
                 for (var slot = 0; slot < 8; slot++)
                 {
-                    Call(controller, "OnSlotClicked", slot);
-                    var rows = Rows(controller);
-                    Check(rows.Length == 4, "Each slot should expose its four learned recipes: " + slot);
-                    var expected = new[] { ItemQualityTier.Legendary, ItemQualityTier.Epic, ItemQualityTier.Rare, ItemQualityTier.Normal };
+                    safe.Find("BlueprintShelf/BlueprintFilter_" + slot).GetComponent<Button>().onClick.Invoke();
+                    var rows = Rows(content);
+                    Check(rows.Length == 4, "Each equipment slot should expose its four recipes: " + slot);
                     for (var i = 0; i < rows.Length; i++)
                     {
-                        var definition = catalog.Get(rows[i].name.Substring("Recipe_".Length));
+                        var row = rows[i];
+                        Check(row.childCount == 1, "A recipe row must contain one full-width recipe.");
+                        var button = row.GetChild(0).GetComponent<Button>();
+                        var rect = (RectTransform)button.transform;
+                        Check(rect.anchorMin.x == 0 && rect.anchorMax.x == 1 && button.interactable, "The blueprint must occupy the full width and remain clickable.");
+                        var definition = catalog.Get(button.name.Substring("Blueprint_".Length));
                         Check(definition != null && definition.Quality == expected[i], "Rarity order is wrong for slot " + slot);
-                        Check(rows[i].transform.Find("RecipeIconFrame/RecipeResultIcon").GetComponent<Image>().sprite == catalog.GetDisplayIcon(definition), "Row result icon differs from the crafted item.");
-                        Check(rows[i].transform.Find("RarityBorder").GetComponent<Image>().color == EquipmentSlotView.QualitySlotColor(definition.Quality), "Row border lost its rarity color.");
+                        Check(rect.Find("RecipeResultIcon").GetComponent<Image>().sprite == catalog.GetDisplayIcon(definition), "Row icon differs from the crafted item.");
+                        if (definition != legendary)
+                            Check(rect.Find("RarityBorder").GetComponent<Image>().color == EquipmentSlotView.QualitySlotColor(definition.Quality), "A learned blueprint lost its rarity border.");
                     }
-                    Check(Get<string>(controller, "_selectedOutputDefId") == rows[0].name.Substring("Recipe_".Length), "A new queue did not select its highest quality learned recipe.");
                     report.checkedSlots++;
                 }
-                report.checks.Add("All8 queues order learned results Legendary/Epic/Rare/Common, show actual result sprites, and preserve rarity borders during selection.");
+                report.checks.Add("Eight equipment slot filters use one row per blueprint and sort normal, rare, epic, legendary.");
 
-                tieA = UnityEngine.Object.Instantiate(catalog.Get("eq_t1_legendary_helmet"));
-                tieZ = UnityEngine.Object.Instantiate(tieA);
-                Set(tieA, "itemId", "qa_legendary_helmet_a"); Set(tieA, "craftRecipeId", "qa_recipe_a");
-                Set(tieZ, "itemId", "qa_legendary_helmet_z"); Set(tieZ, "craftRecipeId", "qa_recipe_z");
-                tieCatalog = UnityEngine.Object.Instantiate(catalog);
-                var entries = catalog.EnumerateDefinitions().Reverse().Concat(new[] { tieZ, tieA }).ToList();
-                Set(tieCatalog, "items", entries); Call(tieCatalog, "RebuildMap");
-                var originalLearned = profile.learned_recipe_ids;
-                profile.learned_recipe_ids = originalLearned.Concat(new[] { "qa_recipe_z", "qa_recipe_a" }).ToArray();
-                Set(controller, "itemCatalog", tieCatalog); Call(controller, "OnSlotClicked", 0);
-                var firstOrder = Rows(controller).Select(row => row.name).ToArray();
-                Check(Array.IndexOf(firstOrder, "Recipe_qa_legendary_helmet_a") < Array.IndexOf(firstOrder, "Recipe_qa_legendary_helmet_z"), "Equal rarity/tier must use ordinal item IDs.");
-                entries.Reverse(); Set(tieCatalog, "items", entries); Call(tieCatalog, "RebuildMap"); Call(controller, "RebuildRecipeList");
-                Check(firstOrder.SequenceEqual(Rows(controller).Select(row => row.name)), "Recipe order depends on source catalog ordering.");
-                report.deterministicTieCases = 2;
-                profile.learned_recipe_ids = originalLearned; Set(controller, "itemCatalog", catalog);
-                Call(controller, "OnSlotClicked", 0); layout.OpenRecipes();
-                Save(canvas, camera, target, "learned-recipes-sorted", report);
+                safe.Find("BlueprintShelf/BlueprintFilter_8").GetComponent<Button>().onClick.Invoke();
+                var relics = Rows(content).Select(row => catalog.Get(row.GetChild(0).name.Substring("Blueprint_".Length))).ToArray();
+                Check(relics.Length == 12 && relics.SequenceEqual(relics.OrderBy(item => item.Quality).ThenBy(item => item.ItemId, StringComparer.Ordinal)),
+                    "Relic families are not consistently sorted by rarity and ID.");
+                report.deterministicTieCases = relics.Length;
+                var shopRelic = BlueprintButton(content, "relic_capacitor_green");
+                shopRelic.onClick.Invoke();
+                var notice = layout.RecipePanel.Find("WorkbenchNotice").GetComponent<TMP_Text>();
+                Check(notice.text.Contains("Магазин → Запасы"), "A first-tier relic must show the shop source.");
+                layout.CloseBlueprintDetails();
+                safe.Find("BlueprintShelf/BlueprintFilter_0").GetComponent<Button>().onClick.Invoke();
+                var equipped = BlueprintButton(content, basic.ItemId);
+                Check(equipped.transform.Find("RecipeOwnership").GetComponent<TMP_Text>().text.Contains("На герое") &&
+                    equipped.transform.Find("RecipeOwnership").GetComponent<TMP_Text>().text.Contains("в сундуке"),
+                    "The learned row must show both equipped and spare copies.");
+                var locked = BlueprintButton(content, legendary.ItemId);
+                Check(locked.transform.Find("RecipeOwnership").GetComponent<TMP_Text>().text == "Не получен" &&
+                    locked.transform.Find("RarityBorder").GetComponent<Image>().color != EquipmentSlotView.QualitySlotColor(legendary.Quality),
+                    "The unknown blueprint must have a gray frame and an explicit status.");
+                Save(canvas, camera, target, "blueprint-catalog", report);
+                locked.onClick.Invoke();
+                var create = Get<Button>(controller, "_createButton");
+                Check(!create.gameObject.activeSelf && !create.interactable && notice.text.Contains("Сердце Разлома") &&
+                    !string.IsNullOrWhiteSpace(layout.RecipePanel.Find("WorkbenchStats").GetComponent<TMP_Text>().text) &&
+                    layout.RecipePanel.Find("Material_0").gameObject.activeSelf &&
+                    layout.RecipePanel.Find("PrerequisiteItem").gameObject.activeSelf,
+                    "An unknown recipe must show the source, stats, cost and prerequisite without enabling craft.");
+                var prerequisite = (RectTransform)layout.RecipePanel.Find("PrerequisiteItem");
+                var requirement = prerequisite.Find("FodderRequirement").GetComponent<TMP_Text>();
+                var icon = (RectTransform)prerequisite.Find("PrerequisiteIcon");
+                var material = (RectTransform)layout.RecipePanel.Find("Material_0");
+                Canvas.ForceUpdateCanvases();
+                notice.ForceMeshUpdate();
+                requirement.ForceMeshUpdate();
+                Check(notice.enableAutoSizing && notice.fontSizeMax == 30 && !notice.isTextOverflowing &&
+                    requirement.enableAutoSizing && requirement.fontSizeMax == 44 && !requirement.isTextOverflowing &&
+                    icon.rect.width >= 112 && icon.rect.height >= 112 &&
+                    prerequisite.anchorMin.y > notice.rectTransform.anchorMax.y && prerequisite.anchorMax.y < material.anchorMin.y,
+                    "The larger prerequisite and notice must render within their rows without intersecting the materials or footer.");
+                var fodder = (ItemDefinition)Call(controller, "FindFodderDefinition", legendary);
+                Check(requirement.textInfo.characterInfo[0].color.Equals(RarityNameColor(fodder.Quality)) &&
+                    requirement.textInfo.characterInfo[requirement.textInfo.characterCount - 1].color.Equals((Color32)requirement.color),
+                    "Only the prerequisite item name should use the prerequisite rarity color.");
+                report.checks.Add("The prerequisite uses a double-size icon and text, and the source notice fits with autosizing up to 30.");
+                Save(canvas, camera, target, "unlearned-blueprint-details", report);
+                layout.CloseBlueprintDetails();
+                equipped.onClick.Invoke();
+                Check(create.gameObject.activeSelf && create.interactable && !layout.RecipePanel.Find("PrerequisiteItem").gameObject.activeSelf,
+                    "Switching to a learned basic recipe must allow crafting and clear the old prerequisite.");
+                report.checks.Add("Ownership, locked detail requirements, source and normal crafting action are verified through actual catalog buttons.");
 
-                var legendary = catalog.Get("eq_t1_legendary_helmet");
-                Rows(controller).Single(row => row.name == "Recipe_" + legendary.ItemId).GetComponent<Button>().onClick.Invoke();
-                var required = catalog.Get(legendary.CraftItemId);
-                VerifyPrerequisite(layout, required, true);
-                Check(Get<Button>(controller, "_createButton").interactable, "All supplied materials and the prerequisite should permit creating.");
-                Save(canvas, camera, target, "legendary-requirements-owned", report);
-                var requiredIndex = Array.IndexOf(profile.inventory_def_ids, required.ItemId);
-                Check(requiredIndex >= 0, "Owned prerequisite fixture is missing."); profile.inventory_counts[requiredIndex] = 0;
-                Call(controller, "UpdateDetailPanel"); VerifyPrerequisite(layout, required, false);
-                Check(!Get<Button>(controller, "_createButton").interactable, "Missing prerequisite must still block crafting.");
-                Save(canvas, camera, target, "legendary-requirements-missing", report);
-                profile.inventory_counts[requiredIndex] = 1;
-                Rows(controller).Single(row => row.name == "Recipe_eq_t1_normal_helmet").GetComponent<Button>().onClick.Invoke();
-                Check(!layout.RecipePanel.Find("PrerequisiteItem").gameObject.activeSelf, "Basic recipe left the previous prerequisite visible.");
-                Save(canvas, camera, target, "basic-requirements-no-prerequisite", report);
-                Set(controller, "_selectedOutputDefId", legendary.ItemId);
-                profile.workshop_output_def_ids[0] = legendary.ItemId; profile.workshop_ends_at[0] = (int)DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 300;
-                Call(controller, "UpdateDetailPanel");
-                Check(!layout.RecipePanel.Find("PrerequisiteItem").gameObject.activeSelf, "Running craft left a stale prerequisite visible.");
-                profile.workshop_ends_at[0] = 1; Call(controller, "UpdateDetailPanel");
-                Check(!layout.RecipePanel.Find("PrerequisiteItem").gameObject.activeSelf, "Ready craft left a stale prerequisite visible.");
-                profile.workshop_output_def_ids[0] = string.Empty;
-                profile.learned_recipe_ids = profile.learned_recipe_ids.Where(id => id != legendary.CraftRecipeId).ToArray();
-                Call(controller, "RebuildRecipeList");
-                Check(!Rows(controller).Any(row => row.name == "Recipe_" + legendary.ItemId), "An unlearned recipe appeared in the chooser.");
-                report.checks.Add("Exact prerequisite item icon/name/rarity and owned/missing state match live craft gating; basic/busy/ready states clear old gear; unlearned recipes remain excluded.");
+                var requests = new List<RushRequest>();
+                transport.SetValue(null, new Func<string, CancellationToken, Task<CharacterGetRpcResponse>>((payload, _) =>
+                {
+                    requests.Add(JsonUtility.FromJson<RushRequest>(payload));
+                    return Task.FromResult(new CharacterGetRpcResponse { ok = false, err = "not_enough_boost" });
+                }));
+                layout.CloseBlueprintDetails();
+                profile.progression.gold = 10;
+                profile.workshop_output_def_ids[0] = basic.ItemId;
+                var pendingClaim = catalog.Get("eq_t1_epic_shoulders");
+                profile.workshop_output_def_ids[(int)pendingClaim.Slot] = pendingClaim.ItemId;
+                var end = (int)DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 25 * 60;
+                profile.workshop_ends_at[0] = end;
+                Call(controller, "ApplyProfile", profile);
+                Call(controller, "InspectWorkshopJob", 0);
+                var workbench = safe.Find("WorkbenchView");
+                var ribbon = workbench.Find("WorkbenchStatus/OpenRunningCraft/JobTitle").GetComponent<TMP_Text>();
+                var title = workbench.Find("WorkbenchJobDetail/ActiveItemTitle").GetComponent<TMP_Text>();
+                var stats = workbench.Find("WorkbenchJobDetail/ActiveStats");
+                Canvas.ForceUpdateCanvases();
+                ribbon.ForceMeshUpdate();
+                Check(((Color32)title.color).Equals(RarityNameColor(basic.Quality)) &&
+                    ribbon.textInfo.characterInfo[0].color.Equals((Color32)ribbon.color) &&
+                    ribbon.textInfo.characterInfo[ribbon.textInfo.characterCount - 1].color.Equals(RarityNameColor(basic.Quality)),
+                    "The active workbench title and the item's part of the ribbon should use item rarity.");
+                var readyTitle = workbench.Find("WorkbenchJobs/JobsViewport/JobsContent/Job_1/JobName").GetComponent<TMP_Text>();
+                Check(((Color32)readyTitle.color).Equals(RarityNameColor(pendingClaim.Quality)), "The ready job must use its own rarity color.");
+                var activeStats = stats.Cast<Transform>().Where(cell => cell.gameObject.activeSelf).ToArray();
+                Check(activeStats.Length > 0 && activeStats.All(cell =>
+                    cell.Find("Icon").GetComponent<Image>().sprite != null &&
+                    !string.IsNullOrEmpty(cell.Find("Value").GetComponent<TMP_Text>().text)),
+                    "Every active workbench stat should have its own sprite and numerical value.");
+                report.checks.Add("The active and ready item names and the workbench ribbon use item rarity. Each listed stat has a sprite and a numerical value.");
+                Save(canvas, camera, target, "workbench-active-craft", report);
+                layout.JobRushButton.onClick.Invoke();
+                var rush = safe.Find("RushConfirmation/RushCard");
+                Check(((Color32)rush.Find("RushItem").GetComponent<TMP_Text>().color).Equals(RarityNameColor(basic.Quality)),
+                    "The rush chooser title must use the crafted item's rarity.");
+                Check(!rush.Find("RushOption_0").GetComponent<Button>().interactable &&
+                    rush.Find("RushOption_1").GetComponent<Button>().interactable &&
+                    rush.Find("RushOption_2").GetComponent<Button>().interactable &&
+                    !rush.Find("RushOption_3").GetComponent<Button>().interactable,
+                    "Rush options did not reflect the actual gold and item stock.");
+                var select30 = rush.Find("RushOption_2").GetComponent<Button>();
+                var confirm = rush.Find("RushConfirm").GetComponent<Button>();
+                select30.onClick.Invoke();
+                Check(rush.Find("RushPreview").GetComponent<TMP_Text>().text.Contains("сразу") && requests.Count == 0,
+                    "Choosing a boost must forecast completion and require confirmation.");
+                Save(canvas, camera, target, "rush-payment-chooser", report);
+                confirm.onClick.Invoke();
+                Check(requests.Count == 1 && requests[0].slot_index == 0 && requests[0].boost_def_id == "craft_boost_30" &&
+                    requests[0].expected_output_def_id == basic.ItemId && requests[0].expected_workshop_ends_at == end &&
+                    Guid.TryParse(requests[0].request_id, out _),
+                    "The selected time booster and displayed craft snapshot must reach the service.");
+                layout.JobRushButton.onClick.Invoke(); select30.onClick.Invoke(); confirm.onClick.Invoke();
+                Check(requests.Count == 2 && requests[0].request_id == requests[1].request_id, "Retry of the same craft action lost its receipt ID.");
+                layout.JobRushButton.onClick.Invoke(); profile.workshop_ends_at[0] = end - 600; confirm.onClick.Invoke();
+                Check(requests.Count == 2, "An outdated choice sent a payment request for a changed craft.");
+                report.checks.Add("Rush chooser disables missing resources, forecasts completion and sends an idempotent guarded mutation after explicit confirmation.");
                 Check(!controllerRoot.activeInHierarchy && !controller.enabled, "The offline controller was activated.");
                 report.passed = true;
             }
             finally
             {
+                transport.SetValue(null, originalTransport);
                 RenderTexture.active = previousTexture;
                 if (camera != null) camera.targetTexture = null;
                 if (target != null) { target.Release(); UnityEngine.Object.DestroyImmediate(target); }
                 if (controllerRoot != null) UnityEngine.Object.DestroyImmediate(controllerRoot);
-                foreach (var temporary in new UnityEngine.Object[] { tieCatalog, tieA, tieZ }) if (temporary != null) UnityEngine.Object.DestroyImmediate(temporary);
                 EditorSceneManager.CloseScene(scene, true);
                 if (originalScene.IsValid() && originalScene.isLoaded) SceneManager.SetActiveScene(originalScene);
                 File.WriteAllText(Output + "/workshop-recipes-report.json", JsonUtility.ToJson(report, true));
             }
-            return "PASS workshop recipes:8 queue sorts, deterministic ties, real result/rarity art and prerequisite owned/missing/basic/busy/ready states; native screenshots. No network/account actions.";
+            return "PASS workshop catalog and rush chooser. Native screenshots saved.";
         }
 
         private static CharacterGetRpcResponse Profile(ItemCatalog catalog)
         {
             var ids = catalog.EnumerateDefinitions().Where(item => item.Kind == ItemKind.Equipment).Select(item => item.ItemId)
-                .Concat(new[] { "ingot_green", "ingot_blue", "ingot_purple", "tesseract" }).ToArray();
+                .Concat(new[] { "ingot_green", "ingot_blue", "ingot_purple", "tesseract", "craft_boost_15", "craft_boost_30" }).ToArray();
             return new CharacterGetRpcResponse
-            { ok = true, progression = new Progression { level = 12, ore = 1000000, gold = 1000000 }, equipment_def_ids = new string[8],
+            { ok = true, progression = new Progression { level = 12, ore = 1000000, gold = 1000000 }, equipment_def_ids = new string[EquipmentSlots.Count],
                 inventory_def_ids = ids, inventory_counts = ids.Select(id => id.StartsWith("eq_", StringComparison.Ordinal) ? 1 : 500).ToArray(),
                 learned_recipe_ids = catalog.EnumerateDefinitions().Where(item => item.Kind == ItemKind.Recipe).Select(item => item.ItemId).ToArray(),
-                workshop_output_def_ids = new string[8], workshop_ends_at = new int[8] };
+                workshop_output_def_ids = new string[EquipmentSlots.Count], workshop_ends_at = new int[EquipmentSlots.Count] };
         }
 
-        private static void VerifyPrerequisite(ExpeditionWorkshopLayout layout, ItemDefinition item, bool owned)
+        private static Button BlueprintButton(Transform content, string id)
         {
-            var root = layout.RecipePanel.Find("PrerequisiteItem");
-            Check(root != null && root.gameObject.activeSelf, "Prerequisite gear row is hidden.");
-            Check(root.Find("PrerequisiteFrame/PrerequisiteIcon").GetComponent<Image>().sprite == item.Icon, "Wrong prerequisite gear sprite.");
-            Check(root.Find("PrerequisiteFrame/RarityBorder").GetComponent<Image>().color == EquipmentSlotView.QualitySlotColor(item.Quality), "Prerequisite rarity frame differs from the required gear.");
-            Check(root.Find("FodderRequirement").GetComponent<Text>().text == item.DisplayName, "Prerequisite gear name differs from the item catalog.");
-            var status = root.Find("PrerequisiteStatus").GetComponent<Text>().text;
-            Check(owned ? status.Contains("Есть") && status.Contains("поглощён") : status.Contains("Нет в наличии"), "Prerequisite availability status is stale.");
-            Canvas.ForceUpdateCanvases();
-            var label = root.Find("PrerequisiteStatus").GetComponent<Text>();
-            Check(label.canvasRenderer.GetMesh() != null && label.canvasRenderer.GetMesh().vertexCount > 0, "Prerequisite availability is clipped instead of rendered.");
+            return Rows(content).Select(row => row.GetChild(0)).Single(row => row.name == "Blueprint_" + id).GetComponent<Button>();
+        }
+
+        private static Color32 RarityNameColor(ItemQualityTier quality)
+        {
+            var frame = EquipmentSlotView.QualitySlotColor(quality);
+            frame.a = 1f;
+            return Color.Lerp(frame, Color.white, .28f);
         }
 
         private static void Save(Canvas canvas, Camera camera, RenderTexture target, string name, Report report)
@@ -198,7 +285,7 @@ namespace Project.Editor
             var text = ExpeditionUi.Rect(parent, name, 0, 0, 1, 1).gameObject.AddComponent<Text>();
             text.font = ExpeditionTheme.LegacyFont; text.text = value; text.fontSize = size; text.raycastTarget = false; return text;
         }
-        private static GameObject[] Rows(WorkshopSceneController controller) => Get<List<GameObject>>(controller, "_recipeRows").Where(row => row != null && row.activeSelf && row.GetComponent<Button>() != null).ToArray();
+        private static Transform[] Rows(Transform content) => content.Cast<Transform>().Where(row => row.name == "RecipeRow" && row.gameObject.activeSelf).ToArray();
         private static T Get<T>(object target, string field) => (T)target.GetType().GetField(field, Hidden).GetValue(target);
         private static void Set(object target, string field, object value) => target.GetType().GetField(field, Hidden).SetValue(target, value);
         private static object Call(object target, string method, params object[] arguments) => target.GetType().GetMethod(method, Hidden).Invoke(target, arguments);

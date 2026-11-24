@@ -1,0 +1,174 @@
+{
+  "passed": true,
+  "version": "0.3.31",
+  "checkedUtc": "2026-11-16T21:00:01.780735+00:00",
+  "mode": "Native Unity Editor QA",
+  "releaseSourceManifestSha256": "6cfded3e27b465cb33787c27961641905ead3df94d483e96c805bc89a6c5a158",
+  "sourceHashesMatched": [
+    {
+      "path": "Assets/_Project/Scripts/Character/UI/CharacterExpeditionLayout.cs",
+      "sha256": "3ff0272075f1091137eade7967fa4829f0d121fb9c52c073de5cfbb51d6eca74"
+    },
+    {
+      "path": "Assets/_Project/Scripts/Character/UI/ExpeditionWorkshopLayout.cs",
+      "sha256": "82a1aa91529733100adebfa1caa9d23a09edc40eaf0472befec555c1e1ba7024"
+    },
+    {
+      "path": "Assets/_Project/Scripts/Character/UI/WorkshopSceneController.cs",
+      "sha256": "477fdc315c6a545cf29966a8c01c846088fc2ef62ed8d0ba8f65e9011eae205f"
+    },
+    {
+      "path": "Assets/_Project/Scripts/UI/ExpeditionPresentation.cs",
+      "sha256": "99af9aef6e3bbfe617563c316dc8af16591dc3720386de359334fb28a3446b3b"
+    },
+    {
+      "path": "Assets/_Project/Scripts/UI/WorkshopNavigationBadge.cs",
+      "sha256": "aea73c38f9bf72e99a32eca9f46e1893e1f0cd82e39b40afcce6868b26097fc3"
+    },
+    {
+      "path": "Assets/_Project/Scripts/UI/WorkshopNavigationBadge.cs.meta",
+      "sha256": "fdf1b0ab9bfdb7e1441a255278f2df1e0183f73d3c7586ff756eb254105c6b5f"
+    },
+    {
+      "path": "Assets/_Project/Editor/ExpeditionEquipmentSetQa.cs",
+      "sha256": "88d58bffe03d2a49cebfe642cce48824c7e2220509fed4eaab728e9787064758"
+    }
+  ],
+  "nativeResults": [
+    {
+      "path": ".cache/qa/workshop-live-20261116/evidence/workshop-live/results.txt",
+      "sha256": "69befb0a32051bac37f13c4781c92d70533e9a21fa2d2f1f3ac1b7ff860aa9f6",
+      "checks": 1
+    },
+    {
+      "path": ".cache/qa/workshop-live-20261116/evidence/workshop-live/forge-play-mode.txt",
+      "sha256": "e64f10f5122bfaffb4c3e9425912f5dd1bcc5a2d61ae80a9f4cce528acbbd379",
+      "checks": 1
+    },
+    {
+      "path": ".cache/qa/workshop-live-20261116/evidence/workbench-native/results.txt",
+      "sha256": "f9d1700a4b0ab6d536a513f1fd20a3a650d57367ea3224145c4e6f5c4ddcd9ba",
+      "checks": 1
+    }
+  ],
+  "screens": [
+    {
+      "path": ".cache/qa/workshop-live-20261116/evidence/workbench-native/blueprints-all-1920.png",
+      "dimensions": [
+        1080,
+        1920
+      ],
+      "sha256": "66ed1d514a0b8e834d13857d3f614d85a6b628575fbb01e69cba330ed0beae1e"
+    },
+    {
+      "path": ".cache/qa/workshop-live-20261116/evidence/workbench-native/blueprints-all-2400.png",
+      "dimensions": [
+        1080,
+        2400
+      ],
+      "sha256": "6af6a41d4b9a74a0a77c396ad5819a3cd234f413399d28f7a9536e12dbfcfac3"
+    },
+    {
+      "path": ".cache/qa/workshop-live-20261116/evidence/workbench-native/blueprints-filtered-1920.png",
+      "dimensions": [
+        1080,
+        1920
+      ],
+      "sha256": "75741720e14b22b6b9155d052186a2957000cecee386c676c3bfabfae659772e"
+    },
+    {
+      "path": ".cache/qa/workshop-live-20261116/evidence/workbench-native/blueprints-filtered-2400.png",
+      "dimensions": [
+        1080,
+        2400
+      ],
+      "sha256": "cebe14098b4d08aa5e2c78dddb7e93ad8e2fe33e37f4bad56d15981b32a9ef4d"
+    },
+    {
+      "path": ".cache/qa/workshop-live-20261116/evidence/workbench-native/recipe-older-1920.png",
+      "dimensions": [
+        1080,
+        1920
+      ],
+      "sha256": "bea15c2d4cbfa6eeb4596c76523f047cb58f7c2d9cd78b752be39dee6dfa6105"
+    },
+    {
+      "path": ".cache/qa/workshop-live-20261116/evidence/workbench-native/recipe-older-2400.png",
+      "dimensions": [
+        1080,
+        2400
+      ],
+      "sha256": "6c87da0b10f0c6f59e0a5a268ee058db62e627ddcbdeabeacf6f9a5a0b9c706f"
+    },
+    {
+      "path": ".cache/qa/workshop-live-20261116/evidence/workbench-native/rush-confirmation-1920.png",
+      "dimensions": [
+        1080,
+        1920
+      ],
+      "sha256": "fef71d2e17b3394da50b94dcb29b0cc8a41d02d6b193deea02d4ea45f3fec00c"
+    },
+    {
+      "path": ".cache/qa/workshop-live-20261116/evidence/workbench-native/rush-confirmation-2400.png",
+      "dimensions": [
+        1080,
+        2400
+      ],
+      "sha256": "13bab87e799ae3e0cac1a140e062991c850545d60d7857a1fbb50deca37fa03f"
+    },
+    {
+      "path": ".cache/qa/workshop-live-20261116/evidence/workbench-native/workbench-running-1920.png",
+      "dimensions": [
+        1080,
+        1920
+      ],
+      "sha256": "a2c2f167834acaa70078e77fa622ddd893fd753e432f4c155d612b2f1e95fd0a"
+    },
+    {
+      "path": ".cache/qa/workshop-live-20261116/evidence/workbench-native/workbench-running-2400.png",
+      "dimensions": [
+        1080,
+        2400
+      ],
+      "sha256": "50d498f923ed0917dccd162fa82a87ba622397aca272570ab9c74faa06ec9eb6"
+    },
+    {
+      "path": ".cache/qa/workshop-live-20261116/evidence/workshop-live/hero-three-slots-1620.png",
+      "dimensions": [
+        1080,
+        1620
+      ],
+      "sha256": "84d2cf1b8e73a955cd00709d59c7fae95adcd77e1309ca31e716e3a3167135b9"
+    },
+    {
+      "path": ".cache/qa/workshop-live-20261116/evidence/workshop-live/hero-three-slots-1920.png",
+      "dimensions": [
+        1080,
+        1920
+      ],
+      "sha256": "d01bcadda12c43c3d372959e6e03cd8b4a1e28c17210e970a665a976952b8b7f"
+    },
+    {
+      "path": ".cache/qa/workshop-live-20261116/evidence/workshop-live/hero-three-slots-2400.png",
+      "dimensions": [
+        1080,
+        2400
+      ],
+      "sha256": "2d585a5f3cbed8fa884935d34bf630daa39ce2042ba0652129fea1efbae99530"
+    },
+    {
+      "path": ".cache/qa/workshop-live-20261116/evidence/workshop-live/workshop-ready-navigation-1920.png",
+      "dimensions": [
+        1080,
+        1920
+      ],
+      "sha256": "24e28223c7240db6b393f97cb66e1c7d657d15795fb4af22a0f47fdeab2da488"
+    }
+  ],
+  "unityLogSha256": "42f011eca5f80978d4e7fa752c7710ac0c68f95c9a1394e9c4a598bf41bfff45",
+  "geometry": {
+    "path": ".cache/qa/workshop-live-20261116/geometry-proof.json",
+    "profiles": 35,
+    "sha256": "89dd67f2988f2d5cf01ddbbc07828148ce12cbe94f9c6862f99c1fa6e0f278ef"
+  }
+}

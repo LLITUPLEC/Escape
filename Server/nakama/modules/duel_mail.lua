@@ -3,7 +3,10 @@ local nk=require('nakama')
 local function load(n)local ok,m=pcall(require,'modules.'..n);if ok then return m end;return require(n)end
 local Inventory=load('duel_match3_inventory')
 local ResourceMedals=load('duel_resource_medals')
+local CFG=load('duel_match3_config')
+local Gameplay=load('duel_server_settings_gameplay')
 local M={COLLECTION='duel_mail',INDEX_KEY='inbox',HISTORY=4}
+local ADMIN_RECEIPTS='duel_admin_mail_receipt'
 local deps={}
 local function copy(v)if type(v)~='table'then return v end;local o={};for k,x in pairs(v)do o[k]=copy(x)end;return o end
 local function read(uid,key)
@@ -36,10 +39,16 @@ end
 function M.append_level_up_writes(writes, uid, previous_level, new_level)
   if previous_level == nil or new_level <= previous_level then return end
   local levels_gained = new_level - previous_level
-  local matter = levels_gained * (previous_level + new_level - 1) / 2
+  local matter = levels_gained * (previous_level + new_level - 1) / 2 *
+    Gameplay.number(Gameplay.snapshot(),"progression.level_up_matter_multiplier",1)
   local body = "Заберите материю за повышение уровня."
   if levels_gained > 1 then
-    body = string.format("Вы повысили уровень с %d до %d. Награды за все новые уровни в этом письме.", previous_level, new_level)
+    body = string.format("Заберите материю за уровни с %d по %d.",previous_level+1,new_level)
+  end
+  local old_cap=math.min(CFG.PVE_ENERGY_MAX_BASE,CFG.pve_energy_regen_cap(previous_level))
+  local new_cap=math.min(CFG.PVE_ENERGY_MAX_BASE,CFG.pve_energy_regen_cap(new_level))
+  if new_cap>old_cap then
+    body=body..string.format("\nЭнергия восстанавливается до %d (+%d).",new_cap,new_cap-old_cap)
   end
   local mail_writes = M.plan_delivery_writes(uid, {{
     id = "level-up:" .. new_level,
@@ -62,6 +71,34 @@ function M.deliver(uid,message,proof_write)
   if proof_write then writes[#writes+1]=proof_write end
   local ok=pcall(nk.storage_write,writes)
   if ok or read(uid,message.id)then return true end
+ end
+ return false,'mail_delivery_deferred'
+end
+
+function M.deliver_admin(uid, request_id, attachments)
+ local attachment_signature={}
+ for i,attachment in ipairs(attachments)do
+  attachment_signature[i]=table.concat({attachment.resource or '',attachment.def_id or '',attachment.amount},':')
+ end
+ local fingerprint=nk.sha256_hash(table.concat(attachment_signature,'|'))
+ for _=1,6 do
+  local rows=nk.storage_read({{collection=ADMIN_RECEIPTS,key=request_id,user_id=uid}})
+  local stored=rows[1] and rows[1].value
+  if type(stored)=='string'then stored=nk.json_decode(stored)end
+  if stored then
+   if stored.fingerprint==fingerprint then return true end
+   return false,'request_id_reused'
+  end
+
+  local writes=M.plan_delivery_writes(uid,{{
+   id='admin-prize:'..request_id,kind='admin_prize',title='Приз от команды Escape',
+   body='Заберите свой приз во вложениях.',created_at=os.time(),attachments=attachments,
+  }})
+  if #writes>0 then
+   writes[#writes+1]={collection=ADMIN_RECEIPTS,key=request_id,user_id=uid,
+    value={fingerprint=fingerprint},version='*',permission_read=0,permission_write=0}
+   if pcall(nk.storage_write,writes)then return true end
+  end
  end
  return false,'mail_delivery_deferred'
 end

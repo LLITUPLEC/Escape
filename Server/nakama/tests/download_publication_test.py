@@ -71,11 +71,11 @@ class PublicationContract(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, 'explicitly pinned'): PAGE.validate_bundle(self.bundle, expected_version='0.3.17')
 
     def test_previous_release_remains_valid_when_explicitly_pinned(self):
-        previous = self.root / 'previous'; fixture(previous, version='0.3.17')
-        self.assertEqual(PAGE.validate_bundle(previous, expected_version='0.3.17')[0]['version'], '0.3.17')
+        previous = self.root / 'previous'; fixture(previous, version='1.01.004')
+        self.assertEqual(PAGE.validate_bundle(previous, expected_version='1.01.004')[0]['version'], '1.01.004')
 
     def test_invalid_versions_and_path_injection_are_rejected(self):
-        for version in [None, 18, '../0.3.18', '0.3.18/next', '0.03.18', '0.3.18-beta', '0.3.18\n']:
+        for version in [None, 18, '../0.3.18', '0.3.18/next', '0.3.18-beta', '0.3.18\n']:
             with self.subTest(version=version):
                 self.manifest(version=version)
                 with self.assertRaisesRegex(SystemExit, 'Invalid release identity'): PAGE.validate_bundle(self.bundle)
@@ -85,6 +85,21 @@ class PublicationContract(unittest.TestCase):
             with self.subTest(patch=list(patch)):
                 self.manifest(**patch)
                 with self.assertRaises(SystemExit): PAGE.validate_bundle(self.bundle, expected_version='0.3.18')
+
+    def test_android_update_identity_requires_all_fields_and_verified_signature(self):
+        identity = dict(version_code=20, package_id='com.prokrust.escape', signer_sha256='a' * 64)
+        self.manifest(**identity)
+        release, _, _, _ = PAGE.validate_bundle(self.bundle)
+        self.assertEqual({key: release[key] for key in identity}, identity)
+        for patch in [dict(version_code=True), dict(version_code=0), dict(version_code=2**31),
+                      dict(package_id='../wrong'), dict(signer_sha256='wrong'), dict(signer_sha256=None)]:
+            with self.subTest(patch=patch):
+                self.manifest(**(identity | patch))
+                with self.assertRaisesRegex(SystemExit, 'Invalid Android signing identity'):
+                    PAGE.validate_bundle(self.bundle)
+        self.manifest(version_code=20)
+        with self.assertRaisesRegex(SystemExit, 'Invalid Android signing identity'):
+            PAGE.validate_bundle(self.bundle)
 
     def test_renderer_uses_new_version_and_preserves_historical_changelog(self):
         shell = shutil.which('pwsh') or shutil.which('powershell')
@@ -100,7 +115,7 @@ class PublicationContract(unittest.TestCase):
         png += chunk(b'IDAT',zlib.compress((b'\0'+b'\0'*720)*400)) + chunk(b'IEND',b'')
         for name in ['hub','character','mine']: (screens / (name+'.png')).write_bytes(png)
         validation = dict(self.release, version_code=20, development_build=False, debuggable=False, build_result='Succeeded',
-                          native_abis=['arm64-v8a','armeabi-v7a'])
+                          native_abis=['arm64-v8a','armeabi-v7a'], package_id='com.prokrust.escape', signer_sha256='a' * 64)
         validation_file = self.root / 'offline-apk-validation.json'; validation_file.write_text(json.dumps(validation))
         argv = [shell,'-NoProfile','-File',str(site/'render-release.ps1'),'-Version','0.3.18','-VersionCode','20',
                 '-ApkPath',str(self.bundle/'downloads'/self.release['filename']),'-ScreensRoot',str(screens),'-FinalValidationJson',str(validation_file)]
@@ -111,7 +126,10 @@ class PublicationContract(unittest.TestCase):
         self.assertIn('ПРЕДЫДУЩАЯ ВЕРСИЯ · 0.3.17',rendered)
         self.assertIn('Возвращение в бой после потери сети',rendered)
         self.assertIn('ПРЕДЫДУЩАЯ ВЕРСИЯ · 0.3.16',rendered)
-        self.assertEqual(PAGE.validate_bundle(site/'dist',expected_version='0.3.18')[0]['sha256'],self.release['sha256'])
+        public_release, _, _, _ = PAGE.validate_bundle(site/'dist', expected_version='0.3.18')
+        self.assertEqual(public_release['sha256'], self.release['sha256'])
+        for key in ('version_code', 'package_id', 'signer_sha256'):
+            self.assertEqual(public_release[key], validation[key])
 
 
 if __name__ == '__main__': unittest.main()

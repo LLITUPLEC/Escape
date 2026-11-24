@@ -46,9 +46,10 @@ namespace Project.UI
             return root != null ? ExpeditionUi.Ensure<ExpeditionArenaOverlays>(root.gameObject) : null;
         }
 
-        public static void ApplyStakeChooser(Transform root, TMP_Text title, Transform close, string kind = "smith", int rulesVersion = 2)
+        public static void ApplyStakeChooser(Transform root, TMP_Text title, Transform close, string kind = "smith", int rulesVersion = 2,
+            IReadOnlyList<ExpeditionTournamentOffer> offers = null)
         {
-            ExpeditionTournamentStakeChooser.Apply(root, title, close, kind, rulesVersion);
+            ExpeditionTournamentStakeChooser.Apply(root, title, close, kind, rulesVersion, offers);
         }
         public static void ApplyBracket(Transform root)
         {

@@ -4,6 +4,7 @@ using System.Threading;
 using Project.Utils;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace Project.Audio
@@ -42,12 +43,12 @@ namespace Project.Audio
             var go = new GameObject("ExpeditionAudio");
             DontDestroyOnLoad(go);
             _instance = go.AddComponent<ExpeditionAudio>();
-            _instance._source = go.AddComponent<AudioSource>();
-            _instance._source.playOnAwake = false;
-            _instance._source.loop = false;
-            _instance._source.spatialBlend = 0;
-            _instance._source.ignoreListenerPause = true;
-            ExpeditionAudioRouting.RegisterSource(_instance._source, ExpeditionAudioBus.Sound);
+            var source = _instance._source = go.AddComponent<AudioSource>();
+            source.playOnAwake = false;
+            source.loop = false;
+            source.spatialBlend = 0;
+            source.ignoreListenerPause = true;
+            ExpeditionAudioRouting.RegisterSource(source, ExpeditionAudioBus.Sound);
             _instance._fallbackListener = go.AddComponent<AudioListener>();
             _instance._fallbackListener.enabled = false;
             return _instance;
@@ -82,13 +83,6 @@ namespace Project.Audio
         {
             if (_bank == null) _bank = Resources.Load<ExpeditionAudioBank>(BankPath);
             return _bank != null ? _bank.Find(cue) : null;
-        }
-
-        /// <summary>Current profiles alias the same clips; optional bank variants can be assigned later.</summary>
-        public static AudioClip ResolveVoiceClip(AudioClip regular)
-        {
-            if (_bank == null) _bank = Resources.Load<ExpeditionAudioBank>(BankPath);
-            return _bank != null ? _bank.ResolveVoiceClip(regular) : regular;
         }
 
         public static void Play(ExpeditionCue cue)
@@ -135,7 +129,7 @@ namespace Project.Audio
     }
 
     [DisallowMultipleComponent]
-    public sealed class ExpeditionButtonSfx : MonoBehaviour
+    public sealed class ExpeditionButtonSfx : MonoBehaviour, IPointerUpHandler, ISubmitHandler
     {
         private Button _button;
         private ExpeditionCue _cue;
@@ -152,14 +146,31 @@ namespace Project.Audio
         // Button itself filters disabled/dragged/rejected pointer events. Do not recheck
         // interactable here: the real action may already have set its button busy/hidden.
         private void OnClicked() => ExpeditionAudio.Play(_cue);
+
+        public void OnPointerUp(PointerEventData data)
+        {
+            if (data.button != PointerEventData.InputButton.Left || !data.eligibleForClick ||
+                _button == null || !_button.IsInteractable() || data.pointerPress != gameObject) return;
+            var hit = ExecuteEvents.GetEventHandler<IPointerClickHandler>(data.pointerCurrentRaycast.gameObject);
+            if (hit == gameObject) Project.UI.ExpeditionTouchSparks.Play(data.position);
+        }
+
+        public void OnSubmit(BaseEventData data)
+        {
+            if (_button == null || !_button.IsInteractable()) return;
+            var rect = (RectTransform)transform;
+            var canvas = GetComponentInParent<Canvas>()?.rootCanvas;
+            var camera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+            Project.UI.ExpeditionTouchSparks.Play(RectTransformUtility.WorldToScreenPoint(camera, rect.TransformPoint(rect.rect.center)));
+        }
         private void OnDestroy() { if (_button != null) _button.onClick.RemoveListener(OnClicked); }
     }
 
     /// <summary>Remembers each queue's last observed state, without sounding on first load.</summary>
     public sealed class ExpeditionCraftReadyTracker
     {
-        private readonly bool[] _known = new bool[8];
-        private readonly bool[] _busy = new bool[8];
+        private readonly bool[] _known = new bool[Project.Character.EquipmentSlots.Count];
+        private readonly bool[] _busy = new bool[Project.Character.EquipmentSlots.Count];
         public bool Observe(int slot, bool occupied, bool ready)
         {
             if (slot < 0 || slot >= _known.Length) return false;

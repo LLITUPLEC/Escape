@@ -181,7 +181,9 @@ namespace Project.Character.UI
                 Area(wash.rectTransform, .065f, .065f, .935f, .935f);
                 wash.transform.SetAsFirstSibling();
                 var ghost = MakeImage("ExpeditionEmptySlot", rt);
-                ghost.sprite = ExpeditionTheme.Icon(SlotIcons[(int)slot.SlotId]);
+                ghost.sprite = slot.SlotId == EquipmentSlotId.Relic
+                    ? Resources.Load<Sprite>("Expedition/ItemIcons/relic_capacitor")
+                    : ExpeditionTheme.Icon(SlotIcons[(int)slot.SlotId]);
                 ghost.enabled = ghost.sprite != null;
                 ghost.preserveAspect = true;
                 ghost.material = ghostMaterial;
@@ -477,9 +479,10 @@ namespace Project.Character.UI
             if (progress >= 1) _setPulseRunning = false;
             var pulse = EquipmentSetActive ? Mathf.Sin(progress * Mathf.PI * 3) * (1 - progress) : 0;
             var alpha = EquipmentSetActive && progress < 1 ? .30f + Mathf.Abs(pulse) * .62f : 0;
-            foreach (var rim in _setRims)
+            for (var index = 0; index < _setRims.Count; index++)
             {
-                rim.enabled = alpha > .001f;
+                var rim = _setRims[index];
+                rim.enabled = _slotIds[index] != (int)EquipmentSlotId.Relic && alpha > .001f;
                 rim.color = new Color(1, .83f, .40f, alpha);
             }
             if (_setBadge != null) _setBadge.localScale = Vector3.one * (1 + Mathf.Max(0, pulse) * .045f);
@@ -576,26 +579,38 @@ namespace Project.Character.UI
             Area(_statsBar, .025f, statsBottom / panelHeight, .975f, statsTop / panelHeight);
             Area(_equipment, 0, (statsTop + 7) / panelHeight, 1, .936f);
             _equipment.ForceUpdateRectTransforms(); _bag.ForceUpdateRectTransforms();
-            var width = _equipment.rect.width; var height = _equipment.rect.height;
+            var width = Mathf.Max(1f, _equipment.rect.width);
+            var height = Mathf.Max(1f, _equipment.rect.height);
+            const float sideCenter = .139f;
+            var frameGap = Mathf.Min(9f, width * .009f);
             var side = Mathf.Min(width * .225f, height * .265f);
+            var badgeWidth = Mathf.Min(width * .13f, 108);
+            // Reserve space for the set badge between the side column and the bottom row.
+            // On tall panels, stack the side slots above the bottom row and use its left margin.
+            var stackAboveWeapons = width * (.5f - sideCenter) < 2 * side + 3 * frameGap + badgeWidth;
+            if (stackAboveWeapons)
+                side = Mathf.Min(side, Mathf.Max(1f, (height - 5 * frameGap) / 4f));
+            var bottomY = (side * .5f + frameGap) / height;
+            var spacingX = (side + frameGap) / width;
             for (var i = 0; i < _slots.Count; i++)
             {
-                var id = _slotIds[i]; var weapon = id >= 6;
-                var size = weapon ? Mathf.Min(width * .175f, height * .19f) : side;
-                var position = weapon ? new Vector2(id == 6 ? .365f : .635f, .102f)
-                    : new Vector2(id < 3 ? .139f : .861f, .80f - (id < 3 ? id : id - 3) * .284f);
+                var id = _slotIds[i];
+                var bottomSlot = id >= (int)EquipmentSlotId.WeaponLeft;
+                var position = bottomSlot
+                    ? new Vector2(.5f + (id - (int)EquipmentSlotId.WeaponRight) * spacingX, bottomY)
+                    : new Vector2(id < 3 ? sideCenter : 1f - sideCenter, stackAboveWeapons
+                        ? Mathf.Lerp(1f - bottomY, bottomY + (side + frameGap) / height, (id % 3) * .5f)
+                        : .80f - (id % 3) * .284f);
                 _slots[i].anchorMin = _slots[i].anchorMax = position; _slots[i].pivot = new Vector2(.5f, .5f);
-                _slots[i].anchoredPosition = Vector2.zero; _slots[i].sizeDelta = new Vector2(size, size);
+                _slots[i].anchoredPosition = Vector2.zero; _slots[i].sizeDelta = new Vector2(side, side);
             }
             if (_setBadge != null)
             {
-                // A small buff sits between the hand slots, below the figure's feet.
-                // Size it from the real gap so it cannot cover gear or the character.
-                var handSize = Mathf.Min(width * .175f, height * .19f);
-                _setBadge.anchorMin = _setBadge.anchorMax = new Vector2(.5f, .102f);
+                var badgeX = stackAboveWeapons ? .080f : (sideCenter + .5f - spacingX) * .5f;
+                _setBadge.anchorMin = _setBadge.anchorMax = new Vector2(badgeX, bottomY);
                 _setBadge.pivot = new Vector2(.5f, .5f);
                 _setBadge.anchoredPosition = Vector2.zero;
-                _setBadge.sizeDelta = new Vector2(Mathf.Clamp(width * .27f - handSize - 16, 24, 108), Mathf.Min(84, handSize * .72f));
+                _setBadge.sizeDelta = new Vector2(badgeWidth, Mathf.Min(84, side * .72f));
             }
             // Align the illustrated platform with the hero's feet while retaining its original aspect.
             var backdrop = _stageBackdrop.GetComponent<Image>().sprite;

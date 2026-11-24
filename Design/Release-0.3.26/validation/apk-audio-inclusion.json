@@ -1,0 +1,340 @@
+{
+  "passed": true,
+  "version": "0.3.26",
+  "checkedUtc": "2026-11-13T21:22:03.666502+00:00",
+  "currentApk": {
+    "filename": "Escape-Expedition-0.3.26-20261113-212051.apk",
+    "bytes": 133314259,
+    "sha256": "b101fd2699dbf3bb75cf39e1213a1d587e4d9ea5557279fcdb0d59281edd834a"
+  },
+  "previousApk": {
+    "filename": "Escape-Expedition-0.3.25-20261113-175523.apk",
+    "bytes": 132734755,
+    "sha256": "fc744e76ffec189e162a0dc5200a9a9f3dd8d52fdc95b732eaa421e4e36801a5"
+  },
+  "newAudio": [
+    {
+      "source": {
+        "path": "Assets/_Project/Audio/SFX/Match3/start_battle.wav",
+        "sha256": "5e8b60b15a39e2989d503b083f7abd67f66479d763fea8263b362fec446b9090",
+        "bytes": 606314,
+        "frames": 151552,
+        "frequencyHz": 44100,
+        "channels": 2
+      },
+      "current": {
+        "channels": 2,
+        "frequencyHz": 44100,
+        "bitsPerSample": 16,
+        "frames": 151552,
+        "seconds": 3.436553,
+        "unityCompressionFormat": 1,
+        "fsbCodec": 15,
+        "fsbBytes": 152832,
+        "fsbSha256": "cbbca80f2ba84fad444a6be800b2f602e107d6999aee0af1639cc8b779b447cc",
+        "resource": "resources.resource",
+        "resourceOffset": 278688
+      },
+      "bankGuid": "7339eadc7e82ab043a568df29abb6289"
+    },
+    {
+      "source": {
+        "path": "Assets/_Project/Audio/SFX/Match3/5++.wav",
+        "sha256": "b8295a5198c19c685b77bfaf59ed8cdd066fb10715713e68f2d3d25c8eb4dd2c",
+        "bytes": 307322,
+        "frames": 76800,
+        "frequencyHz": 44100,
+        "channels": 2
+      },
+      "current": {
+        "channels": 2,
+        "frequencyHz": 44100,
+        "bitsPerSample": 16,
+        "frames": 76800,
+        "seconds": 1.741497,
+        "unityCompressionFormat": 1,
+        "fsbCodec": 15,
+        "fsbBytes": 85312,
+        "fsbSha256": "4fbb36e56fe581c5bccccd8a69bfc923dbcca0edd977900ef87ab21b880cc783",
+        "resource": "resources.resource",
+        "resourceOffset": 764064
+      },
+      "bankGuid": "fb6ecea894b32a24399b17df05fd42b7"
+    },
+    {
+      "source": {
+        "path": "Assets/_Project/Audio/SFX/Match3/18+/winner_1.mp3",
+        "sha256": "f309eab5cc61ef3eea76d1a41f11675c8eb9d21a79906b0d5decede300f0f579",
+        "bytes": 140038
+      },
+      "current": {
+        "channels": 2,
+        "frequencyHz": 48000,
+        "bitsPerSample": 16,
+        "frames": 247680,
+        "seconds": 5.16,
+        "unityCompressionFormat": 1,
+        "fsbCodec": 15,
+        "fsbBytes": 80288,
+        "fsbSha256": "4f3c18cc8375c3c2f9af58b7e8ed75bfeef24c96bddf4e4d6a9cb1b54ecc2a80",
+        "resource": "resources.resource",
+        "resourceOffset": 185312
+      },
+      "bankGuid": "5f5bf21e8992cee45825a8953b02b324"
+    },
+    {
+      "source": {
+        "path": "Assets/_Project/Audio/SFX/Match3/18+/winner_2.mp3",
+        "sha256": "5f05cd5c1e877ad6b3e273b2fb173b71b6ed1f9daf2cbfcd4a2648a12646cfc6",
+        "bytes": 78592
+      },
+      "current": {
+        "channels": 2,
+        "frequencyHz": 48000,
+        "bitsPerSample": 16,
+        "frames": 131328,
+        "seconds": 2.736,
+        "unityCompressionFormat": 1,
+        "fsbCodec": 15,
+        "fsbBytes": 43424,
+        "fsbSha256": "40da01d2d423b4f3531f41bd8071bfb9bfc4a190aa1300e14283594b85146405",
+        "resource": "resources.resource",
+        "resourceOffset": 601504
+      },
+      "bankGuid": "c3da0ae60ba93734c8f0a9dc47420f73"
+    },
+    {
+      "source": {
+        "path": "Assets/_Project/Audio/SFX/Match3/18+/winner_3.mp3",
+        "sha256": "acbed6c5c8270919384cd6112fbb30944ee9936c3e343c8278ef314c6a8be932",
+        "bytes": 97019
+      },
+      "current": {
+        "channels": 2,
+        "frequencyHz": 48000,
+        "bitsPerSample": 16,
+        "frames": 168192,
+        "seconds": 3.504,
+        "unityCompressionFormat": 1,
+        "fsbCodec": 15,
+        "fsbBytes": 52544,
+        "fsbSha256": "a8cf3ee327b099d953af1cd5d5e6c0e5ec8df806e97d37e60058b36aa409d51a",
+        "resource": "resources.resource",
+        "resourceOffset": 476224
+      },
+      "bankGuid": "841b84c071035b74f85c5f006c7c86fd"
+    },
+    {
+      "source": {
+        "path": "Assets/_Project/Audio/SFX/Match3/18+/deal_damage_50+_1.mp3",
+        "sha256": "518e7be0605da1c304598ad7b77962372fb2c486b3de8e25d4d09ee9590bf5d2",
+        "bytes": 167443
+      },
+      "current": {
+        "channels": 2,
+        "frequencyHz": 48000,
+        "bitsPerSample": 16,
+        "frames": 185472,
+        "seconds": 3.864,
+        "unityCompressionFormat": 1,
+        "fsbCodec": 15,
+        "fsbBytes": 111744,
+        "fsbSha256": "dea447cb781b87ad99dda96441a7f53cd6a5d0a30aecbfd42e5fadf357c64c54",
+        "resource": "resources.resource",
+        "resourceOffset": 644928
+      },
+      "bankGuid": "e02dc673a5d820d4991119cd2180ac2c"
+    },
+    {
+      "source": {
+        "path": "Assets/_Project/Audio/SFX/Match3/18+/deal_damage_50+_2.mp3",
+        "sha256": "c3ca6fa3e2613a8c0439899ce0394facfdaddc1f480d8c5d817bfec6ec93073c",
+        "bytes": 46437
+      },
+      "current": {
+        "channels": 1,
+        "frequencyHz": 22050,
+        "bitsPerSample": 16,
+        "frames": 63936,
+        "seconds": 2.899592,
+        "unityCompressionFormat": 1,
+        "fsbCodec": 15,
+        "fsbBytes": 14880,
+        "fsbSha256": "ce6d3aa1f24e974c54cbd21a8361381d702934b4d042dbb4c3ef475997c28f49",
+        "resource": "resources.resource",
+        "resourceOffset": 170432
+      },
+      "bankGuid": "4b55b667fcf0c5b4a87d5de50a0fe3d1"
+    },
+    {
+      "source": {
+        "path": "Assets/_Project/Audio/SFX/Match3/18+/deal_damage_0.mp3",
+        "sha256": "470daa2f8933359d62c6d7dafc3ecf39124fea41c24b5679a361664a602bc47b",
+        "bytes": 29002
+      },
+      "current": {
+        "channels": 2,
+        "frequencyHz": 44100,
+        "bitsPerSample": 16,
+        "frames": 59904,
+        "seconds": 1.358367,
+        "unityCompressionFormat": 1,
+        "fsbCodec": 15,
+        "fsbBytes": 17312,
+        "fsbSha256": "77f18c9a53060f608e8265b8b55619a94a0c940da91f6f74b08a5cfd8ceda3d4",
+        "resource": "resources.resource",
+        "resourceOffset": 447456
+      },
+      "bankGuid": "7e4347882ca567f4fad88e758034935d"
+    },
+    {
+      "source": {
+        "path": "Assets/_Project/Audio/SFX/Match3/18+/mana_50+_1.mp3",
+        "sha256": "f2a3c7d96b66fe20219449c04d722391a3427ae023ecf2956eb7e81f9a4c8aba",
+        "bytes": 27303
+      },
+      "current": {
+        "channels": 2,
+        "frequencyHz": 44100,
+        "bitsPerSample": 16,
+        "frames": 72576,
+        "seconds": 1.645714,
+        "unityCompressionFormat": 1,
+        "fsbCodec": 15,
+        "fsbBytes": 16896,
+        "fsbSha256": "5bda6e1b9451ec142b1fa3b57a4dd4f540432abb972bb0a9e5357ebc2a76b274",
+        "resource": "resources.resource",
+        "resourceOffset": 42304
+      },
+      "bankGuid": "29d86d90b6af1c8488b2ba35c0f8e95c"
+    },
+    {
+      "source": {
+        "path": "Assets/_Project/Audio/SFX/Match3/18+/mana_50+_2.mp3",
+        "sha256": "ae8b9b4223e7dba8094b5960ddddefae14647f91998b5a069928777ef69d1694",
+        "bytes": 37006
+      },
+      "current": {
+        "channels": 2,
+        "frequencyHz": 44100,
+        "bitsPerSample": 16,
+        "frames": 101376,
+        "seconds": 2.298775,
+        "unityCompressionFormat": 1,
+        "fsbCodec": 15,
+        "fsbBytes": 24544,
+        "fsbSha256": "b0a615773d46e6cccbc6b7aab2d164dc214f314c726acec8b4e9f4bcebe73dc9",
+        "resource": "resources.resource",
+        "resourceOffset": 94336
+      },
+      "bankGuid": "37e6a04287c90d0429ccab706989aa20"
+    },
+    {
+      "source": {
+        "path": "Assets/_Project/Audio/SFX/Match3/18+/get_heal_13+.mp3",
+        "sha256": "9ed56be5e82dbe5b381342cc1db6703903ce6e0d488336fca04493cea7e33f51",
+        "bytes": 44778
+      },
+      "current": {
+        "channels": 2,
+        "frequencyHz": 48000,
+        "bitsPerSample": 16,
+        "frames": 66816,
+        "seconds": 1.392,
+        "unityCompressionFormat": 1,
+        "fsbCodec": 15,
+        "fsbBytes": 26656,
+        "fsbSha256": "a68eaa84812c49c8abeb9f866cf7aa3fa43fb852d9526af2cf0796cc82cb4a25",
+        "resource": "resources.resource",
+        "resourceOffset": 143776
+      },
+      "bankGuid": "3daf21ad30b51ca45ab38f8de4f175a9"
+    }
+  ],
+  "protectedAudio": [
+    {
+      "clip": "Bloodlust_cast",
+      "fsbSha256": "b9cbae457099b175df8d1af2a9300f1931201f5e2ac9f7ba1bdb4980ad55cdbf"
+    },
+    {
+      "clip": "Heroism_Cast",
+      "fsbSha256": "8d3d796f959262da87768cc2d14d0b1adecebdcf8f8c37da6770b80d7249466b"
+    },
+    {
+      "clip": "barrier_unlock",
+      "fsbSha256": "3754b6f8b4285fc98c1b3566ddf5114ac24b01a1818a75c9dd6bd27fb7d1a54d"
+    },
+    {
+      "clip": "craft_ready",
+      "fsbSha256": "b6661e1932a600af2ac52fbe4e4c991d596f22317be67a8e0a4ec7b3aa9b33ff"
+    },
+    {
+      "clip": "craft_start",
+      "fsbSha256": "1de94e218d5732847a03aad4a5a9d1ab98cc52966f218940e7506d59480c9b30"
+    },
+    {
+      "clip": "fall",
+      "fsbSha256": "613218bd03fbfe1d89b920ee1c2171315e6e53d3a0a7b88abb7ce70091b5832e"
+    },
+    {
+      "clip": "m3_ability_cross",
+      "fsbSha256": "b0ec90ed08f45368ca499a6ae4f6bb232bbc24ea8bc73c8b28b311e41cc957fe"
+    },
+    {
+      "clip": "m3_ability_petard",
+      "fsbSha256": "77d4dca1aadb797725258d22aaf473d257adf394dec9ecb2e95e5c59e06d71b2"
+    },
+    {
+      "clip": "m3_ability_square",
+      "fsbSha256": "f0c0d0cf3f82d8cbdd6efada3caafddd26af1c0da519f6c2c3f801d765f5151b"
+    },
+    {
+      "clip": "m3_damage_crit",
+      "fsbSha256": "af7a74bc817a4821cfe484ebc0741e900dbe59398467171bd57a280ca811f5bf"
+    },
+    {
+      "clip": "m3_damage_hit",
+      "fsbSha256": "cd5c6282ed07dc72d9951cc4b866d89b41b428a6d833b38068f8675ec8954e29"
+    },
+    {
+      "clip": "m3_defeat",
+      "fsbSha256": "58ee23092518287a75d2039cb79ad9d12d40f27d1ef6ae2bce1a2323abc34803"
+    },
+    {
+      "clip": "m3_line_clear",
+      "fsbSha256": "772fa9116d0a3a7192daa216875a4c561d740e037d83312c8971c8d874d11095"
+    },
+    {
+      "clip": "m3_timer_end",
+      "fsbSha256": "ad60c270fcb9e68da533d53c83b03522f532ac0d12cc45bfacb9b75cb7e14628"
+    },
+    {
+      "clip": "m3_victory",
+      "fsbSha256": "011049631223d2fbce23cf45779e6e55e62755daf3036237349e9eec75897091"
+    },
+    {
+      "clip": "queue_enter",
+      "fsbSha256": "0e794c6fc2d76bde398ae0fad86e5b72076194ab2cd2670492cfa430ad9a71da"
+    },
+    {
+      "clip": "reward_claim",
+      "fsbSha256": "d4135498f225c1fd8a2f44cd29d3e45eb7050556ab65b82a9896c6e2ed9d6877"
+    },
+    {
+      "clip": "tik_timer",
+      "fsbSha256": "3c4c937015dd5bdf4271cf10e2c4bdd949a35b6702d8afc120aa07288b71233f"
+    },
+    {
+      "clip": "ui_back",
+      "fsbSha256": "d537278bf7ba6d68c7164195498c9d8ff391fb6559cc0a1b09512c9a92015251"
+    },
+    {
+      "clip": "ui_blocked",
+      "fsbSha256": "213f3be3ef020515820402a16d98f9c0edca39bb83279e8de8c02395c62bcd2d"
+    },
+    {
+      "clip": "ui_click",
+      "fsbSha256": "39abff730a40cb9406b624b6608de7fea7893d7011cc76e44d37619223d6f2d5"
+    }
+  ]
+}

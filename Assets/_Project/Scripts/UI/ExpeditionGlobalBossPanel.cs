@@ -17,6 +17,11 @@ namespace Project.UI
         private GlobalBossService.State _fixture;
         private GlobalBossLeaderboardService.Page _fixtureRanking;
         private TMP_Text _name,_time,_hp,_attempts,_contribution,_status,_enterLabel,_damage,_armor,_crit,_rules,_rankingStatus,_self,_pageLabel;
+        private TMP_Text _noRewards;
+        private TMP_Text _cryDescription, _adaptationDescription;
+        private const string CryDescription = "20% начального здоровья сквозь броню. Без маны, не завершает ход. Перезарядка — 2 хода босса.";
+        private const string AdaptationDescription = "В начале своего хода босс повышает текущий урон и шанс крита. В первый ход — на 1% и 1 процентный пункт, во второй — на 2% и 2 пункта, и так далее.";
+        private (GameObject Icon, TMP_Text Label) _recipeReward, _tesseractReward, _supplyReward;
         private Image _hpFill;
         private Button _enter,_practice,_bossTab,_rankingTab,_prev,_next;
         private RectTransform _bossPage,_rankingPage,_rows;
@@ -57,14 +62,16 @@ namespace Project.UI
             _hpFill.rectTransform.offsetMin=new Vector2(4,4);_hpFill.rectTransform.offsetMax=new Vector2(-4,-4);
             _hp=Label(track.transform,"HealthValue","…",27,.025f,.08f,.975f,.92f,TextAlignmentOptions.Center);_hp.fontStyle=FontStyles.Bold;
             BuildStats();
-            Ability("Cry","УЖАСАЮЩИЙ КРИК","20% начального здоровья сквозь броню. Без маны, не завершает ход. Перезарядка — 2 хода босса.","horrifying-scream",.045f,.492f);
-            Ability("Adaptation","АДАПТАЦИЯ","В начале своего хода босс повышает текущий урон и шанс крита. В первый ход — на 1% и 1 процентный пункт, во второй — на 2% и 2 пункта, и так далее.","adaptation",.508f,.955f);
+            _cryDescription=Ability("Cry","УЖАСАЮЩИЙ КРИК",CryDescription,"horrifying-scream",.045f,.492f);
+            _adaptationDescription=Ability("Adaptation","АДАПТАЦИЯ",AdaptationDescription,"adaptation",.508f,.955f);
             var loot=Card(_bossPage,"VictoryLoot",.045f,.157f,.955f,.263f);
             Label(loot,"RewardsKicker","ТРОФЕИ ЗА ОБЩУЮ ПОБЕДУ",20,.04f,.68f,.72f,.95f).color=ExpeditionTheme.Amber;
             ExpeditionUi.Button(loot,"RewardDetails","СОСТАВ ›",.75f,.68f,.97f,.97f,ShowRewardDetails,false,19);
-            Reward(loot,"LegendaryRecipe","recipe_drop_t1_gold_Helmet","1 из 8\nлегендарных рецептов",.035f,.385f);
-            Reward(loot,"Tesseract","tesseract","Тессеракт",.39f,.65f);
-            Reward(loot,"Supplies",ConsumablePresentation.Bounty,"Ресурсы\nи припасы",.66f,.965f);
+            _recipeReward=Reward(loot,"LegendaryRecipe","recipe_drop_t1_gold_Helmet",.035f,.385f);
+            _tesseractReward=Reward(loot,"Tesseract","tesseract",.39f,.65f);
+            _supplyReward=Reward(loot,"Supplies",ConsumablePresentation.Bounty,.66f,.965f);
+            _noRewards=Label(loot,"NoRewards","",22,.04f,.10f,.94f,.62f);
+            _noRewards.color=ExpeditionTheme.Muted;
             _rankingPage=ExpeditionUi.Rect(panel,"BossParticipantsPage",0,.151f,1,.813f);BuildRanking();
             _attempts=Label(panel,"Attempts","…",23,.06f,.123f,.94f,.150f);
             _contribution=Label(panel,"Contribution","",20,.06f,.096f,.94f,.123f);
@@ -105,14 +112,16 @@ namespace Project.UI
             value.fontStyle=FontStyles.Bold;
             return value;
         }
-        private void Ability(string name,string title,string detail,string icon,float x0,float x1)
+        private TMP_Text Ability(string name,string title,string detail,string icon,float x0,float x1)
         {
             var card=Card(_bossPage,name,x0,.272f,x1,.412f);
             Picture(card,"AbilityIcon-"+name,Resources.Load<Sprite>("Expedition/Boss/0314/"+icon),.047f,.62f,.26f,.94f);
             var heading=Label(card,"Title",title,24,.28f,.61f,.955f,.95f);
             heading.fontStyle=FontStyles.Bold;
             heading.color=new Color32(230,192,254,255);
-            Label(card,"Description",detail,22,.055f,.05f,.945f,.605f).color=ExpeditionTheme.Muted;
+            var description=Label(card,"Description",detail,22,.055f,.05f,.945f,.605f);
+            description.color=ExpeditionTheme.Muted;
+            return description;
         }
         private void BuildRanking()
         {
@@ -169,7 +178,8 @@ namespace Project.UI
                 return;
             }
             _rankingStatus.text=(_fixture==null?GlobalBossLeaderboardService.Error:null)??(page.updating?"Вклад сохраняется. Таблица обновляется…":"Суммарный урон всех попыток за это событие.");
-            var fingerprint=JsonUtility.ToJson(page);
+            var attemptsTotal=state?.attempts_total>0?state.attempts_total:3;
+            var fingerprint=JsonUtility.ToJson(page)+"/"+attemptsTotal;
             if(fingerprint!=_fingerprint)
             {
                 var scroll=_resetRankingScroll?1:_scroll.verticalNormalizedPosition;ClearRows();_fingerprint=fingerprint;var entries=page.entries??Array.Empty<GlobalBossLeaderboardService.Entry>();
@@ -177,7 +187,7 @@ namespace Project.UI
                 else
                 {
                     _rows.sizeDelta=new Vector2(0,entries.Length*132);
-                    for(var i=0;i<entries.Length;i++)Participant(entries[i],i,state?.hp_max??0);
+                    for(var i=0;i<entries.Length;i++)Participant(entries[i],i,state?.hp_max??0,attemptsTotal);
                 }
                 Canvas.ForceUpdateCanvases();_scroll.verticalNormalizedPosition=scroll;_resetRankingScroll=false;
             }
@@ -186,7 +196,7 @@ namespace Project.UI
             var me=page.self_entry;_self.text=me==null||me.rank==0&&me.damage==0?"Нанесите урон, чтобы попасть в рейтинг.":me.rank==0?"ВАШ ВКЛАД: "+Number(me.damage)+" · место уточняется…":$"ВАШЕ МЕСТО: {me.rank}   ·   УРОН: {Number(me.damage)}   ·   ПОПЫТОК: {me.attempts_used}/3";
         }
         private void ClearRows(){foreach(Transform child in _rows){child.gameObject.SetActive(false);Destroy(child.gameObject);}}
-        private void Participant(GlobalBossLeaderboardService.Entry entry,int index,long maxHp)
+        private void Participant(GlobalBossLeaderboardService.Entry entry,int index,long maxHp,int attemptsTotal)
         {
             var root=Card(_rows,"Participant-"+entry.rank,.005f,0,.995f,1);root.anchorMin=new Vector2(.005f,1);root.anchorMax=new Vector2(.995f,1);root.pivot=new Vector2(.5f,1);root.sizeDelta=new Vector2(0,122);root.anchoredPosition=new Vector2(0,-index*132);
             var medal=ExpeditionUi.Rect(root,"RankMedal",.01f,.18f,.105f,.82f).gameObject.AddComponent<ExpeditionCircleGraphic>();
@@ -197,15 +207,15 @@ namespace Project.UI
             rank.fontStyle=FontStyles.Bold;
             Picture(root,"ParticipantAvatar",CharacterAppearance.Load(entry.avatar_id,true)??ExpeditionTheme.Icon("hero"),.105f,.10f,.235f,.90f);
             var name=Label(root,"ParticipantName",string.IsNullOrWhiteSpace(entry.display_name)?"Игрок":entry.display_name,27,.26f,.48f,.71f,.88f);name.richText=false;name.color=entry.is_self?ExpeditionTheme.Amber:ExpeditionTheme.Ivory;
-            Label(root,"ParticipantAttempts","Попыток: "+entry.attempts_used+" / 3",20,.26f,.13f,.70f,.46f).color=ExpeditionTheme.Muted;
+            Label(root,"ParticipantAttempts",$"Попыток: {entry.attempts_used} / {attemptsTotal}",20,.26f,.13f,.70f,.46f).color=ExpeditionTheme.Muted;
             Label(root,"ParticipantDamage",Number(entry.damage),29,.70f,.49f,.97f,.88f,TextAlignmentOptions.Right).fontStyle=FontStyles.Bold;
             Label(root,"ParticipantPercent",maxHp>0?(100.0*entry.damage/maxHp).ToString("0.00",CultureInfo.GetCultureInfo("ru-RU"))+"% здоровья босса":"",18,.72f,.13f,.97f,.46f,TextAlignmentOptions.Right).color=ExpeditionTheme.Muted;
         }
-        private static void Reward(Transform parent,string name,string id,string text,float x0,float x1)
+        private static (GameObject Icon,TMP_Text Label) Reward(Transform parent,string name,string id,float x0,float x1)
         {
             var catalog=Resources.FindObjectsOfTypeAll<ItemCatalog>().FirstOrDefault(c=>c.Get(id)!=null);var definition=catalog!=null?catalog.Get(id):null;
             Picture(parent,name+"Icon",ConsumablePresentation.IsKnown(id)?ConsumablePresentation.Icon(id):definition!=null?catalog.GetDisplayIcon(definition):null,x0,.15f,x0+(x1-x0)*.34f,.65f);
-            Label(parent,name+"Label",text,19,x0+(x1-x0)*.34f,.09f,x1,.68f);
+            return (parent.Find(name+"Icon").gameObject,Label(parent,name+"Label","",19,x0+(x1-x0)*.34f,.09f,x1,.68f));
         }
         private static void Picture(Transform host,string name,Sprite sprite,float x0,float y0,float x1,float y1){var image=ExpeditionUi.Rect(host,name,x0,y0,x1,y1).gameObject.AddComponent<Image>();image.sprite=sprite;image.preserveAspect=true;image.raycastTarget=false;}
         private static RectTransform Card(Transform host,string name,float x0,float y0,float x1,float y1)
@@ -222,12 +232,47 @@ namespace Project.UI
             var modal=ExpeditionUi.Rect(transform,"BossRewardsDetailsModal",0,0,1,1);ExpeditionUi.Fill(modal,"Shade",0,0,1,1,new Color(0,0,0,.91f)).raycastTarget=true;
             var panel=ExpeditionUi.Panel(modal,"RewardDetailsCard",.075f,.23f,.925f,.77f);
             Label(panel.transform,"Title","ДОБЫЧА РАЗЛОМА",34,.055f,.85f,.945f,.96f).fontStyle=FontStyles.Bold;
-            var text="Случайный легендарный рецепт — 1 из 8\nТессеракт ×1\nСлучайный боевой эликсир ×1\nСвиток щедрой добычи ×1";
-            foreach(var reward in (_fixture??GlobalBossService.Current)?.rewards_preview??Array.Empty<GlobalBossService.Reward>())
-                if(reward.resource=="gold"||reward.resource=="ore"||reward.resource=="matter")text+="\n"+(reward.resource=="gold"?"Золото":reward.resource=="ore"?"Руда":"Материя")+" +"+Number(reward.amount);
+            var state=_fixture??GlobalBossService.Current;
+            var text=string.Join("\n",(state?.rewards_preview??Array.Empty<GlobalBossService.Reward>()).Where(r=>r!=null&&r.amount>0).Select(RewardLine));
+            if(string.IsNullOrEmpty(text))text=state==null?"Награды пока не загружены.":"Для этого события трофеи не назначены.";
             Label(panel.transform,"Composition",text,28,.075f,.36f,.925f,.83f);
-            Label(panel.transform,"Terms","Нанесите боссу урон. Награда будет отправлена в почту, только если общее здоровье босса снизится до нуля до конца события. Получить её можно и после выхода из игры.",24,.075f,.17f,.925f,.35f).color=ExpeditionTheme.Muted;
+            var threshold=Math.Max(1,state?.eligibility_required??1);
+            Label(panel.transform,"Terms",$"Нанесите не менее {Number(threshold)} урона. Если босс будет повержен до конца события, награда придёт в почту.",24,.075f,.17f,.925f,.35f).color=ExpeditionTheme.Muted;
             ExpeditionUi.Button(panel.transform,"Close","ПОНЯТНО",.18f,.04f,.82f,.15f,()=>Destroy(modal.gameObject),true,29);
+        }
+        private static string RewardLine(GlobalBossService.Reward reward)
+        {
+            var label=reward.resource switch
+            {
+                "gold"=>"Золото","ore"=>"Руда","matter"=>"Материя",
+                _=>reward.def_id switch
+                {
+                    "legendary_recipe_random"=>"Случайный легендарный чертёж",
+                    "elixir_random"=>"Случайный боевой эликсир",
+                    "tesseract"=>"Тессеракт",
+                    ConsumablePresentation.Bounty=>"Свиток щедрой добычи",
+                    _=>"Предмет"
+                }
+            };
+            return $"{label} {(string.IsNullOrEmpty(reward.resource)?"×":"+")}{Number(reward.amount)}";
+        }
+        private void RefreshRewards(GlobalBossService.State state)
+        {
+            var rewards=state?.rewards_preview??Array.Empty<GlobalBossService.Reward>();
+            var recipes=rewards.FirstOrDefault(r=>r?.def_id=="legendary_recipe_random")?.amount??0;
+            var tesseracts=rewards.FirstOrDefault(r=>r?.def_id=="tesseract")?.amount??0;
+            var supplies=rewards.Any(r=>r!=null&&r.amount>0&&r.def_id!="legendary_recipe_random"&&r.def_id!="tesseract");
+            static void Display((GameObject Icon,TMP_Text Label) row,bool shown,string label)
+            {
+                row.Icon.SetActive(shown);
+                row.Label.gameObject.SetActive(shown);
+                row.Label.text=label;
+            }
+            Display(_recipeReward,recipes>0,$"Случайный легендарный\nчертёж ×{recipes}");
+            Display(_tesseractReward,tesseracts>0,$"Тессеракт ×{tesseracts}");
+            Display(_supplyReward,supplies,"Ресурсы\nи припасы");
+            _noRewards.gameObject.SetActive(recipes<=0&&tesseracts<=0&&!supplies);
+            _noRewards.text=state==null?"Награды пока не загружены.":"Для этого события трофеи не назначены.";
         }
         private static TMP_Text Label(Transform host,string name,string text,float size,float x0,float y0,float x1,float y1,TextAlignmentOptions alignment=TextAlignmentOptions.MidlineLeft)
         {
@@ -236,8 +281,10 @@ namespace Project.UI
         private void Refresh()
         {
             if(_status==null)return;ObserveScope();var state=_fixture??GlobalBossService.Current;var busy=_fixture==null&&GlobalBossService.Busy;
+            RefreshRewards(state);
+            RefreshAbilities(state);
             var error=_fixture==null?GlobalBossService.Error:null;
-            _status.text=_fixture==null?error??(busy?"Связываемся с измерением…":"До 3 попыток за событие. Награды доставляются в почту."):"Просмотр события";
+            _status.text=_fixture==null?error??(busy?"Связываемся с измерением…":"Награды за победу придут в игровую почту."):"Просмотр события";
             _enter.interactable=state!=null&&!busy&&state.hp>0&&state.status=="active"&&(state.active_attempt?.resumable==true||state.attempts_left>0&&state.token_count>0);
             _practice.interactable=!busy;
             if(state==null)
@@ -257,6 +304,18 @@ namespace Project.UI
             _enterLabel.text=busy?"ПОДТВЕРЖДЕНИЕ…":state.hp<=0?"БОСС ПОВЕРЖЕН":state.status!="active"?"СОБЫТИЕ ЗАВЕРШЕНО":state.active_attempt?.resumable==true?"ПРОДОЛЖИТЬ БОЙ":state.attempts_left<=0?"ПОПЫТКИ ИСПОЛЬЗОВАНЫ":"ВОЙТИ · 1 ЖЕТОН";
             Clock();RefreshRanking();if(_participants&&_fixture==null&&_loadedEvent!=state.event_id){_cursor=null;LoadRanking(null);}
         }
+        private void RefreshAbilities(GlobalBossService.State state)
+        {
+            _cryDescription.text = CryDescription;
+            _adaptationDescription.text = AdaptationDescription;
+            if (state?.abilities == null) return;
+            foreach (var ability in state.abilities)
+            {
+                if (ability == null || string.IsNullOrWhiteSpace(ability.description)) continue;
+                if (ability.id == "horrifying_scream") _cryDescription.text = ability.description;
+                if (ability.id == "adaptation") _adaptationDescription.text = ability.description;
+            }
+        }
         private void ObserveScope()
         {
             if(_fixture!=null)return;var scope=LocalAccountCacheScope.Current;if(scope==_ownerScope)return;
@@ -264,8 +323,25 @@ namespace Project.UI
         }
         private void Clock()
         {
-            var state=_fixture??GlobalBossService.Current;if(state==null)return;var seconds=Math.Max(0,state.ends_at-(_fixture==null?GlobalBossService.ServerTime:state.server_now));var span=TimeSpan.FromSeconds(seconds);
-            _time.text=state.hp<=0?"Общая победа! Заберите письмо с наградой.":seconds==0?"Событие завершено. Награды доступны при победе.":$"До конца события: {span.Days} д. {span.Hours:00}:{span.Minutes:00}:{span.Seconds:00}";
+            var state = _fixture ?? GlobalBossService.Current;
+            if (state == null) return;
+            var seconds = Math.Max(0, state.ends_at - (_fixture == null ? GlobalBossService.ServerTime : state.server_now));
+            var span = TimeSpan.FromSeconds(seconds);
+            var remaining = span.Days > 0
+                ? $"{span.Days} д. {span.Hours:00}:{span.Minutes:00}:{span.Seconds:00}"
+                : $"{span.Hours:00}:{span.Minutes:00}:{span.Seconds:00}";
+            if (state.hp <= 0 || state.status != "active" || seconds <= 0)
+            {
+                if (state.ends_at <= 0 || seconds <= 0)
+                {
+                    _time.text = "Ожидаем данные о новом боссе…";
+                    return;
+                }
+                var moscow = DateTimeOffset.FromUnixTimeSeconds(state.ends_at).ToOffset(TimeSpan.FromHours(3));
+                var date = moscow.ToString("d MMMM, HH:mm", CultureInfo.GetCultureInfo("ru-RU"));
+                _time.text = $"Новый босс: {date} МСК · через {remaining}";
+            }
+            else _time.text = "До конца события: " + remaining;
         }
         private void Update()
         {

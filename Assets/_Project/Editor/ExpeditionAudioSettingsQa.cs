@@ -16,7 +16,7 @@ namespace Project.Editor
     {
         private const BindingFlags PrivateStatic = BindingFlags.Static | BindingFlags.NonPublic;
         private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
-        private static readonly string[] Keys = { AudioPreferences.SoundKey, AudioPreferences.MusicKey, AudioPreferences.AdultVoiceKey };
+        private static readonly string[] Keys = { AudioPreferences.SoundKey, AudioPreferences.MusicKey };
         private sealed class PreferencesSnapshot
         {
             private readonly bool[] _exists = new bool[3];
@@ -44,7 +44,9 @@ namespace Project.Editor
         private static float _listenerVolume;
         private static int _phase, _frame;
         private static double _deadline;
-        private const string Output = ".cache/qa/legacy-0.3.8/sound-settings-validation.json";
+        private const string Output = ".cache/qa/audio-settings/sound-settings-validation.json";
+
+        public static void RunPreferencesBatch() => Debug.Log(Preferences());
 
         public static string Run(string target)
         {
@@ -64,18 +66,20 @@ namespace Project.Editor
             try
             {
                 foreach (var key in Keys) PlayerPrefs.DeleteKey(key); PlayerPrefs.Save(); ReloadCache();
-                Require(AudioPreferences.SoundEnabled && AudioPreferences.MusicEnabled && !AudioPreferences.AdultVoiceEnabled, "Wrong first-run defaults.");
+                Require(AudioPreferences.SoundEnabled && !AudioPreferences.MusicEnabled, "Wrong first-run defaults.");
                 AudioPreferences.Changed += changed;
                 var originalClip = ExpeditionAudio.Clip(ExpeditionCue.UiClick);
                 Require(originalClip != null, "Current audio bank is unavailable.");
                 AudioPreferences.SetSoundEnabled(false); AudioPreferences.SetSoundEnabled(false);
-                Require(events == 1 && !AudioPreferences.SoundEnabled && AudioPreferences.MusicEnabled, "Sound switch is duplicated or changes Music.");
-                AudioPreferences.SetMusicEnabled(false); AudioPreferences.SetAdultVoiceEnabled(true);
-                Require(events == 3 && AudioPreferences.AdultVoiceEnabled && !AudioPreferences.SoundEnabled, "18+ switch changes Sound or raises duplicate events.");
+                Require(events == 1 && !AudioPreferences.SoundEnabled, "Sound switch is duplicated or does not disable Sound.");
+                AudioPreferences.SetMusicEnabled(true);
+                Require(events == 1 && !PlayerPrefs.HasKey(AudioPreferences.MusicKey), "Unavailable music accepted a new preference.");
+                PlayerPrefs.SetInt(AudioPreferences.MusicKey, 1);
                 ReloadCache();
-                Require(!AudioPreferences.SoundEnabled && !AudioPreferences.MusicEnabled && AudioPreferences.AdultVoiceEnabled, "Device preferences did not survive a cache reload.");
-                Require(ExpeditionAudio.Clip(ExpeditionCue.UiClick) == originalClip, "18+ switch silently replaced the current sound bank.");
-                return "PASS: default Sound/Music On,18+ Off; independent flags; device persistence round-trip; one event per actual change;18+ currently uses the exact same bank. Original preferences restored.";
+                Require(!AudioPreferences.SoundEnabled && !AudioPreferences.MusicEnabled,
+                    "The Sound value did not persist or a stored preference enabled unavailable music.");
+                Require(ExpeditionAudio.Clip(ExpeditionCue.UiClick) == originalClip, "A preference changed the Sound bank.");
+                return "PASS: Sound persists and emits one event. Music stays disabled for new and existing installations.";
             }
             finally { AudioPreferences.Changed -= changed; saved.Restore(); }
         }
@@ -90,16 +94,16 @@ namespace Project.Editor
             try
             {
                 _report.checks.Add(Preferences());
-                AudioPreferences.SetSoundEnabled(true); AudioPreferences.SetMusicEnabled(true); AudioPreferences.SetAdultVoiceEnabled(false);
+                AudioPreferences.SetSoundEnabled(true);
                 _listenerPause = AudioListener.pause; _listenerVolume = AudioListener.volume;
                 _sources = new GameObject("AudioSettingsQaSilentSources");
                 _clip = AudioClip.Create("AudioSettingsQaSilent", 44100 * 10, 1, 44100, false);
                 _sound = Source("Sound", .37f); _music = Source("Music", .62f); _legacy = Source("UnregisteredLegacy", .43f);
                 _authoredMuted = Source("AuthoredMuted", .5f); _authoredMuted.mute = true;
                 ExpeditionAudioRouting.RegisterSource(_sound, ExpeditionAudioBus.Sound);
-                ExpeditionAudioRouting.RegisterSource(_music, ExpeditionAudioBus.Music);
                 ExpeditionAudioRouting.RegisterSource(_authoredMuted, ExpeditionAudioBus.Sound);
                 _sound.loop = false; _sound.PlayOneShot(_clip); _music.Play(); _legacy.Play();
+                ExpeditionAudioRouting.RegisterSource(_music, ExpeditionAudioBus.Music);
                 _phase = 0; _frame = Time.frameCount; _deadline = EditorApplication.timeSinceStartup + 10;
                 EditorApplication.update -= Tick; EditorApplication.update += Tick;
                 EditorApplication.playModeStateChanged -= PlayState; EditorApplication.playModeStateChanged += PlayState;
@@ -124,31 +128,29 @@ namespace Project.Editor
             {
                 if (_phase == 0)
                 {
-                    Require(_sound.isPlaying && _music.isPlaying && _legacy.isPlaying, "Silent real sources did not start.");
+                    Require(_sound.isPlaying && !_music.isPlaying && _music.mute && _legacy.isPlaying,
+                        "Music is not paused or the silent Sound sources did not start.");
                     ExpeditionAudioRouting.UnregisterSource(_legacy); // Prove the Off transition scans an actually unregistered live source.
                     AudioPreferences.SetSoundEnabled(false);
                     Require(!_sound.isPlaying && _sound.mute && !_legacy.isPlaying && _legacy.mute, "Sound Off does not immediately stop/mute registered and legacy audio.");
-                    Require(_music.isPlaying && !_music.mute, "Sound Off muted or stopped Music.");
-                    ListenerUnchanged(); _report.checks.Add("Sound Off immediately stops/mutes active registered and unregistered Sound sources while Music keeps playing; AudioListener untouched.");
+                    Require(!_music.isPlaying && _music.mute, "Sound Off enabled the paused Music channel.");
+                    ListenerUnchanged(); _report.checks.Add("Sound Off immediately stops active registered and unregistered effects. Music stays paused.");
                 }
                 else if (_phase == 1)
                 {
-                    AudioPreferences.SetAdultVoiceEnabled(true);
-                    Require(!_sound.isPlaying && _sound.mute && _music.isPlaying, "18+ bypasses Sound mute or interrupts Music.");
                     AudioPreferences.SetSoundEnabled(true);
                     Require(!_sound.mute && !_sound.isPlaying && _authoredMuted.mute, "Sound On replays a stopped effect or loses authored mute.");
                     Require(Mathf.Approximately(_sound.volume, .37f) && Mathf.Approximately(_music.volume, .62f), "Routing changed authored volume.");
-                    _sound.PlayOneShot(_clip); AudioPreferences.SetMusicEnabled(false);
-                    Require(_music.mute && !_music.isPlaying && _sound.isPlaying && !_sound.mute, "Music Off does not pause only Music.");
-                    _report.checks.Add("18+ retains the same bank and respects Sound Off; Sound On does not replay past effects; authored mute/volume preserved; Music Off leaves Sound playing.");
+                    _sound.PlayOneShot(_clip); AudioPreferences.SetMusicEnabled(true);
+                    Require(_music.mute && !_music.isPlaying && _sound.isPlaying && !_sound.mute, "Unavailable Music resumed or blocked Sound.");
+                    _report.checks.Add("Sound On preserves authored mute and volume. Unavailable settings stay disabled during playback.");
                 }
                 else
                 {
-                    AudioPreferences.SetMusicEnabled(true); Require(_music.isPlaying && !_music.mute, "Music On did not resume the paused channel.");
                     AudioPreferences.SetSoundEnabled(false);
                     var fresh = Source("NewWhileOff", .25f); fresh.Play(); ExpeditionAudioRouting.RegisterSource(fresh, ExpeditionAudioBus.Sound);
-                    Require(fresh.mute && !fresh.isPlaying && _music.isPlaying, "A newly registered source leaks sound while disabled.");
-                    ListenerUnchanged(); _report.checks.Add("Music resumes independently; a new Sound source registered while Off is immediately muted/stopped; listener state unchanged.");
+                    Require(fresh.mute && !fresh.isPlaying && !_music.isPlaying, "A newly registered source leaks sound while disabled.");
+                    ListenerUnchanged(); _report.checks.Add("A new Sound source registered while Off is immediately muted and stopped. Listener state is preserved.");
                     Finish(null); return;
                 }
                 _phase++;
@@ -200,15 +202,16 @@ namespace Project.Editor
         {
             Require(_ui != null && _ui.activeInHierarchy, "Show the offline settings fixture first."); Canvas.ForceUpdateCanvases();
             var block = _ui.GetComponentInChildren<AudioSettingsBlock>(true); Require(block != null, "Audio block missing.");
-            var toggles = block.GetComponentsInChildren<Toggle>(true); Require(toggles.Length == 3, "Expected three live audio toggles.");
+            var toggles = block.GetComponentsInChildren<Toggle>(true); Require(toggles.Length == 2, "Expected sound and music controls.");
             foreach (var toggle in toggles)
             {
-                Require(toggle.interactable && ((RectTransform)toggle.transform).rect.height >= 40, "An audio control is disabled or too short.");
-                var expected = toggle.name == "SoundToggle" ? AudioPreferences.SoundEnabled : toggle.name == "MusicToggle" ? AudioPreferences.MusicEnabled : AudioPreferences.AdultVoiceEnabled;
-                Require(toggle.isOn == expected, "Toggle does not reflect device preferences: " + toggle.name);
+                var sound = toggle.name == "SoundToggle";
+                Require((sound || toggle.name == "MusicToggle") && toggle.interactable == sound &&
+                        ((RectTransform)toggle.transform).rect.height >= 40, "Unexpected audio control state or size.");
+                Require(toggle.isOn == (sound && AudioPreferences.SoundEnabled), "Toggle does not reflect effective preferences: " + toggle.name);
             }
             foreach (var label in block.GetComponentsInChildren<TMP_Text>(true)) { label.ForceMeshUpdate(); Require(!label.isTextOverflowing, "Audio label overflows: " + label.name); }
-            return "PASS actual runtime UI:3 active toggles, saved values match, touch rows>=40 reference pixels, labels fit;18+ openly uses current sounds. No account data fetched.";
+            return "PASS actual runtime UI: Sound is interactive. Music is disabled. All labels fit.";
         }
         private static void RestoreUi() { if (_ui != null) UnityEngine.Object.DestroyImmediate(_ui); _ui = null; }
         private static void Require(bool value, string message) { if (!value) throw new InvalidOperationException(message); }

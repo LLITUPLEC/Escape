@@ -28,7 +28,7 @@ MonoBehaviour:
   craftIngotN: 0
   craftTesseractN: 1
   craftItemId: eq_t1_epic_chest
-  craftMinutes: 300
+  craftMinutes: 390
   salePrice: 100
   icon: {fileID: 21300000, guid: 3034ab1bcb04119a25609c300a726044, type: 3}
   equippable: 1

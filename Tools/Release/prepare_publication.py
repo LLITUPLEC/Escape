@@ -50,6 +50,10 @@ def main():
     assert validation['signature_verified'] is True and validation['debuggable'] is False
     assert set(validation['native_abis']) == {'arm64-v8a', 'armeabi-v7a'}
     assert validation['sha256'] == release['sha256'] and validation['bytes'] == release['bytes']
+    if validation.get('signer_sha256') is not None or 'signer_sha256' in release:
+        assert release.get('version_code') == validation['version_code']
+        assert release.get('package_id') == validation['package_id']
+        assert release.get('signer_sha256') == validation['signer_sha256']
     source = json.loads((validation_dir / 'source-snapshot-check.json').read_text(encoding='utf-8-sig'))
     assert source['passed'] is True and source['version'] == args.version, 'Final client snapshot must match before packaging'
     for name in ('hub', 'character', 'mine'):

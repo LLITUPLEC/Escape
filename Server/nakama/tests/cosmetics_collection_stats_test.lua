@@ -25,26 +25,26 @@ check("every appearance applies only its named stats and leaves crit additive",f
     assert(math.abs(result.crit_chance-(.1+(reward.crit_basis_points or 0)/10000))<1e-10,id)
   end
 end)
-check("collection stacks once to HP12 armor9 damage6 healing7 plus300 crit1pp",function()
+check("full collection stacks once to HP17 armor9 damage21 healing7 plus300 crit1pp",function()
   current=Rewards.empty();for id in pairs(Rewards.catalog)do if id~="dawnwarden"then Rewards.add(current,Rewards.receipt(id,nil,1))end end
   local result=Stats.compute_character_display_stats("alice")
-  assert(result.hp==1120 and result.armor==1090 and result.damage==1060 and result.healing==1370 and math.abs(result.crit_chance-.11)<1e-10)
-  local repeated=Stats.compute_character_display_stats("alice");assert(repeated.hp==1120 and repeated.healing==1370)
+  assert(result.hp==1170 and result.armor==1090 and result.damage==1210 and result.healing==1370 and math.abs(result.crit_chance-.11)<1e-10)
+  local repeated=Stats.compute_character_display_stats("alice");assert(repeated.hp==1170 and repeated.damage==1210 and repeated.healing==1370)
   local actor={};Stats.apply_player_combat_stats_from_sheet(actor,"alice",{aura={}})
-  assert(actor.max_hp==2240 and actor.hp==2240 and actor.base_heal==2740 and actor.base_damage==1060 and actor.base_armor==1090)
+  assert(actor.max_hp==2340 and actor.hp==2340 and actor.base_heal==2740 and actor.base_damage==1210 and actor.base_armor==1090)
 end)
 check("practice observes structured bonus snapshot without invoking reconciliation",function()
   local before=mutable;local actor={};Stats.apply_player_combat_stats_from_sheet(actor,"alice",{read_only=true})
-  assert(mutable==before and readonly==1 and actor.max_hp==1120 and actor.base_heal==1370)
+  assert(mutable==before and readonly==1 and actor.max_hp==1170 and actor.base_damage==1210 and actor.base_heal==1370)
 end)
 check("crit chance clamps at one and fractional collection amounts floor identically for actors and display",function()
   config.CFG.character_stats_base_for_level=function()return{hp=101,damage=101,armor=101,healing=101,crit_chance=.999}end
   local result=Stats.compute_character_display_stats("alice");local actor={};Stats.apply_player_combat_stats_from_sheet(actor,"alice")
-  assert(result.hp==113 and result.damage==107 and result.armor==110 and result.healing==408 and result.crit_chance==1)
+  assert(result.hp==118 and result.damage==122 and result.armor==110 and result.healing==408 and result.crit_chance==1)
   assert(actor.max_hp==result.hp and actor.base_damage==result.damage and actor.base_heal==result.healing)
 end)
 check("invalid structured bonuses fail closed including NaN and over-cap flat heal",function()
-  for key,value in pairs({hp=.121,armor=.091,damage=.061,healing=.071,crit_chance=.011,healing_flat=301})do
+  for key,value in pairs({hp=.171,armor=.091,damage=.211,healing=.071,crit_chance=.011,healing_flat=301})do
     config.cosmetics_bonuses=function()local b=Rewards.fractions(current);b[key]=value;return b end
     assert(not pcall(Stats.compute_character_display_stats,"alice"),key)
   end

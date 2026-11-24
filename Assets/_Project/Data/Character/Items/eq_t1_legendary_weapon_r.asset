@@ -28,7 +28,7 @@ MonoBehaviour:
   craftIngotN: 0
   craftTesseractN: 1
   craftItemId: eq_t1_epic_weapon_r
-  craftMinutes: 300
+  craftMinutes: 480
   salePrice: 100
   icon: {fileID: 21300000, guid: d03f815a5cfe8f144306863c06959046, type: 3}
   equippable: 1

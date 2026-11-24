@@ -145,7 +145,8 @@ namespace Project.Editor
             var collection = ExpeditionUi.Find(view.transform, "AppearanceCollectionBonus")?.GetComponent<TMP_Text>();
             Require(reward != null && reward.isActiveAndEnabled && reward.text.Contains("5 материи") && reward.text.Contains("0,5%"), "Per-skin5 matter/+0.5% reward is absent.");
             var percent = state.passive_hp_bonus_percent.ToString("0.#", CultureInfo.GetCultureInfo("ru-RU"));
-            Require(collection != null && collection.isActiveAndEnabled && collection.text.Contains("+" + percent + "%") && collection.text.Contains(state.rewarded_matter_total + " материи"), "Collection reward totals are absent.");
+            Require(collection != null && collection.isActiveAndEnabled && collection.transform.parent.name == "ExpeditionAppearancePage"
+                && collection.text.Contains("+" + percent + "%") && collection.text.Contains(state.rewarded_matter_total + " материи"), "Collection reward totals are absent from the catalog.");
             var apply = ExpeditionUi.Find(view.transform, "ApplyAppearance")?.GetComponent<Button>();
             Require(apply != null && (unlocked ? apply.GetComponentInChildren<TMP_Text>().text == "ВЫБРАНО" : !apply.interactable), "Locked/selected UI state is incorrect.");
             Require(CharacterAppearance.AvatarId == CharacterAppearance.BodyId && panel.PreviewId.EndsWith(female ? "-female" : "-male", StringComparison.Ordinal), "Gender or paired avatar drifted.");

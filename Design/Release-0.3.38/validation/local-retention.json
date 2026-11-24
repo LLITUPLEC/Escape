@@ -1,0 +1,27 @@
+{
+  "passed": true,
+  "verifiedRetained": [
+    "0.3.38",
+    "0.3.37"
+  ],
+  "removedOldLocalArtifacts": [
+    "Builds/0.3.36/Escape-Expedition-0.3.36-20261119-230141.apk",
+    "Builds/0.3.36/Escape-Expedition-0.3.36-20261119-230141.apk.sha256",
+    "Builds/0.3.36/Escape-Expedition-0.3.36-20261119-230141.symbols.zip",
+    ".cache/release-work/0.3.36/editor/Builds/0.3.36/Escape-Expedition-0.3.36-20261119-230141.apk",
+    ".cache/release-work/publication/escape0336-ffafc7912eb6407398076d05569bd11c.tar.gz"
+  ],
+  "verifiedVpsBackups": [
+    {
+      "name": "escape-20261121T085842Z.dump.age",
+      "bytes": 184832,
+      "sha256Verified": true
+    },
+    {
+      "name": "escape-20261121T070752Z.dump.age",
+      "bytes": 185052,
+      "sha256Verified": true
+    }
+  ],
+  "historicalReportsPreserved": true
+}

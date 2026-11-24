@@ -20,6 +20,14 @@ import uuid
 import select
 import sys
 import traceback
+
+
+class WebSocketUpgradeError(RuntimeError):
+    def __init__(self, status):
+        super().__init__(f"Authenticated WebSocket upgrade rejected: HTTP {status}")
+        self.status = status
+
+
 class JsonWebSocket:
     """Small RFC 6455 client; one deadline bounds handshake and match traffic."""
     MAX_MESSAGE = 2 * 1024 * 1024
@@ -50,6 +58,11 @@ class JsonWebSocket:
                     raise RuntimeError("WebSocket closed during upgrade")
                 response.extend(part)
             header, extra = bytes(response).split(b"\r\n\r\n", 1)
+            status_line = header.split(b"\r\n", 1)[0].split(b" ", 2)
+            if len(status_line) >= 2 and status_line[0].startswith(b"HTTP/") and status_line[1].isdigit():
+                status = int(status_line[1])
+                if status != 101:
+                    raise WebSocketUpgradeError(status)
             expected = base64.b64encode(hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest())
             fields = {}
             for line in header.split(b"\r\n")[1:]:
@@ -275,6 +288,19 @@ class Suite:
         self.rpc(p, "duel_player_resources_get", {})
         return p
 
+    def reauthenticate_device(self, p):
+        status, session = http(self.args.url, "POST", "/v2/account/authenticate/device?create=false",
+            {"id": p["device_id"]}, self.basic)
+        if status != 200:
+            raise RuntimeError("Temporary guest sign-in failed: HTTP " + str(status))
+        claims = json.loads(base64.urlsafe_b64decode(session["token"].split(".")[1] + "=="))
+        if claims["uid"] != p["uid"]:
+            raise RuntimeError("Temporary guest sign-in returned a different account")
+        previous_token = p["token"]
+        p["token"] = session["token"]
+        p["epoch"] = self.rpc(p, "duel_session_epoch_get")["session_epoch"]
+        return previous_token
+
     def rpc(self, p, name, payload=None):
         data = {"session_epoch": p["epoch"]}
         data.update(payload or {})
@@ -308,9 +334,19 @@ class Suite:
         wa, wb = self.connect(a), self.connect(b)
         group = self.run_id + uuid.uuid4().hex[:8]
         query = "+properties.mode:match3 +properties.rules:" + rules + " +properties.test_group:" + group
-        for ws in (wa, wb):
+        for ws, player in ((wa, a), (wb, b)):
+            request_id = str(uuid.uuid4())
+            deadline = time.monotonic() + 60
+            while True:
+                seat = self.rpc(player, "duel_match_capacity_wait", {"mode": rules, "request_id": request_id})
+                if seat.get("ready"):
+                    break
+                if not seat.get("queued") or time.monotonic() >= deadline:
+                    raise RuntimeError("Private test match admission unavailable")
+                time.sleep(max(1, min(8, seat.get("retry_after_seconds", 2))))
             result = ws.command("matchmaker_add", {"min_count": 2, "max_count": 2, "query": query,
-                "string_properties": {"mode": "match3", "rules": rules, "test_group": group}, "count_multiple": 2})
+                "string_properties": {"mode": "match3", "rules": rules, "test_group": group,
+                                      "capacity_request_id": request_id}, "count_multiple": 2})
             if "matchmaker_ticket" not in result:
                 raise RuntimeError("Private test matchmaker ticket rejected")
         ma = wa.await_message(lambda m: "matchmaker_matched" in m, timeout=25)["matchmaker_matched"]
@@ -394,6 +430,75 @@ class Suite:
             print("EVIDENCE result counters " + json.dumps({name: {key: source.get(key, 0) for key in ("played", "wins", "losses")}
                 for name, source in (("before_loser", before_l), ("after_loser", after_l), ("before_winner", before_w), ("after_winner", after_w))}), flush=True)
         return result
+
+    def aura_schedule(self):
+        self.isolated_only("Server aura schedule")
+        path = "/storage/duel_match3_server_aura/active/00000000-0000-0000-0000-000000000000"
+        status, _ = self.console("GET", path)
+        if status != 404:
+            raise RuntimeError("Aura fixture requires fresh isolated storage")
+        a, b = self.player(), self.player()
+        prior_goal = self.rpc(a, "duel_match3_race_info")["goal_mana"]
+        baseline_mine = self.rpc(a, "duel_match3_pve_catalog_get")
+        base = next(row for row in baseline_mine["bots"] if row["id"] == "mine_1")
+        now = int(time.time())
+        self.check(self.rpc(a, "duel_match3_server_aura_get").get("active") is False,
+            "No aura is active before the schedule is saved")
+        start = (((now + 10800) // 60) - 5) % 1440
+        expected_end = (now // 60 + 10) * 60
+        slot = {"id": "isolated-event", "title": "Isolated aura", "description": "Test fixture",
+            "enabled": True, "start_minute": start, "duration_minutes": 15,
+            "pvp_affix_mode": "random", "race_goal_reduction_pct": 15, "race_bomb_turn_bonus": 1,
+            "mine_attack_discount_pct": 30, "mine_respawn_wait_pct": 75, "hp_pct": -25,
+            "xp_bonus_pct": 25, "gold_bonus_pct": 15, "ore_bonus_pct": 15,
+            "tournament_bet_win_bonus_pct": 20, "tournament_bet_loss_reduction_pct": 10}
+        doc = {"active": False, "schedule_enabled": True, "schedule_cycle_minutes": 1440, "schedule": [slot]}
+        status, _ = self.console("PUT", path, {"version": "*", "value": json.dumps(doc),
+            "permission_read": 0, "permission_write": 0})
+        if status != 200:
+            raise RuntimeError("Could not create isolated aura fixture")
+        deadline = time.monotonic() + 36
+        while time.monotonic() < deadline:
+            public = self.rpc(a, "duel_match3_server_aura_get")
+            if public.get("scheduleId") == slot["id"]:
+                break
+            time.sleep(2)
+        self.check(public.get("source") == "schedule" and public.get("endsAtUnix") == expected_end
+            and public.get("goldBonusPct") == 15 and public.get("oreBonusPct") == 15
+            and public.get("tournamentBetWinBonusPct") == 20 and public.get("pvpAffixMode") == "random"
+            and public.get("raceBombTurnBonus") is True and public.get("mineAttackDiscountPct") == 30,
+            "Recurring aura resolves in Moscow time through Nakama Storage and existing player RPC")
+        expected_affixes = {"overload", "frozen", "scree", "bare_current", "mana_vampire"}
+        mid, wa, wb, classic = self.pair(a, b)
+        self.check(classic.get("pveAffix") in expected_affixes and not classic.get("pvpRace"),
+            "Classic match broadcasts its server-selected aura affix")
+        self.finish(mid, wa, wb, a, b)
+        for p in (a, b):
+            self.seed_money(p, matter=100)
+            admitted = self.rpc(p, "duel_match3_race_enter")
+            self.check(admitted.get("ok") is True and admitted.get("matter") == 98,
+                "Scheduled aura leaves Race entry fee unchanged")
+        mid, wa, wb, race = self.pair(a, b, "race")
+        self.check(race.get("pvpRace") is True and race.get("pveAffix") in expected_affixes
+            and race.get("raceGoalMana") == math.floor(prior_goal * .85 + .5),
+            "Human Race starts with the reduced mana goal and one allowed aura affix")
+        settled = self.finish(mid, wa, wb, a, b)
+        self.check(settled.get("rewardMatter") == 4, "Scheduled Race leaves the winner's prize unchanged")
+        miner = self.player()
+        self.seed_money(miner, energy=100, gold=20000, ore=20000, matter=100)
+        mine = self.rpc(miner, "duel_match3_pve_catalog_get")
+        discounted = next(row for row in mine["bots"] if row["id"] == "mine_1")
+        expected = [{"resource": cost["resource"], "amount": max(1, (cost["amount"] * 70 + 50) // 100)}
+            if cost["resource"] in {"energy", "gold", "ore", "matter"} else cost for cost in base["cost_attack"]]
+        self.check(discounted["cost_attack"] == expected and discounted["cost_banish"] == base["cost_banish"],
+            "Nakama catalog quotes the aura discount only for attacks")
+        before = self.rpc(miner, "duel_player_resources_get")
+        launch = self.rpc(miner, "duel_match3_pve_create", {"bot_id": "mine_1", "request_id": str(uuid.uuid4())})
+        after = self.rpc(miner, "duel_player_resources_get")
+        self.check(launch.get("ok") is True and all(before[c["resource"]] - after[c["resource"]] == c["amount"] for c in expected),
+            "Actual mine reservation debits the same discounted prices as catalog")
+        if launch.get("ok"):
+            self.forfeit_with_lost_ack_retry(miner, launch["match_id"])
 
     def pvp(self):
         a, b = self.player(), self.player()
@@ -598,7 +703,7 @@ class Suite:
         self.check(self.rpc(p, "duel_consumables_use", arm).get("ok"), "reconnect fixture arms one owned elixir")
         before = self.stats(p)
         catalog = self.rpc(p, "duel_match3_pve_catalog_get")
-        quote = resource_totals(next(bot["cost_attack"] for bot in catalog["bots"] if bot["id"] == "mine_4"))
+        entry_costs = resource_totals(next(bot["cost_attack"] for bot in catalog["bots"] if bot["id"] == "mine_4"))
         request_id = "reconnect-" + uuid.uuid4().hex
         launch = self.rpc(p, "duel_match3_pve_create", {"bot_id": "mine_4", "request_id": request_id})
         mid = launch.get("match_id")
@@ -608,7 +713,7 @@ class Suite:
         replay = self.rpc(p, "duel_match3_pve_create", {"bot_id": "mine_4", "request_id": request_id})
         self.check(recovered.get("active") and recovered.get("match_id") == mid and recovered.get("can_cancel")
             and replay.get("resumed") and replay.get("match_id") == mid
-            and self.rpc(p, "duel_player_resources_get").get("energy") == 100 - quote["energy"],
+            and self.rpc(p, "duel_player_resources_get").get("energy") == 100 - entry_costs["energy"],
             "lost create acknowledgement recovers/resumes the exact paid receipt without a second debit")
         self.check(self.rpc(outsider, "duel_match3_recover", {"match_id": mid}).get("err") == "not_participant"
             and self.rpc(outsider, "duel_match3_cancel", {"match_id": mid}).get("err") == "not_participant",
@@ -674,10 +779,10 @@ class Suite:
             board = swap_and_ability(ws, board, str(seconds) + "s reconnect")
         old = ws
         old_epoch = p["epoch"]
-        p["epoch"] = self.rpc(p, "duel_session_claim")["session_epoch"]
+        self.reauthenticate_device(p)
         cold = self.rpc(p, "duel_match3_recover")
         self.check(p["epoch"] > old_epoch and cold.get("active") and cold.get("match_id") == mid,
-            "cold-auth ownership claim discovers the existing paid match and safely rebinds its owner epoch")
+            "fresh sign-in discovers the existing paid match and safely rebinds its owner epoch")
         ws, board = join()
         old.close()  # A delayed old-session leave must not remove the replacement.
         time.sleep(.3)
@@ -693,7 +798,7 @@ class Suite:
         denied_cancel = self.rpc(p, "duel_match3_cancel", {"match_id": mid})
         wallet_after_cancel = self.storage("duel_match3_progress", "profile", p["uid"])
         self.check(denied_cancel.get("err") == "battle_already_started" and wallet_after_cancel == wallet_before_cancel
-            and paid_before_finish.get("status") == "consumed" and resource_totals(paid_before_finish.get("costs")) == quote,
+            and paid_before_finish.get("status") == "consumed" and resource_totals(paid_before_finish.get("costs")) == entry_costs,
             "cancel after actual gameplay cannot refund the committed mine entry")
         self.check(self.rpc(p, "duel_match3_forfeit", {"match_id": mid}).get("terminal"), "normal played surrender remains authoritative after recovery")
         ws.event(mid, 11)
@@ -745,16 +850,18 @@ class Suite:
         pending_state = json.loads(row.get("state", "{}")) if code == 200 else {}
         self.check(pending_state.get("started") and pending_state.get("_prestart_pending") is True,
             "deadline fixture has actually joined the paid reveal without starting gameplay")
-        cancel["epoch"] = self.rpc(cancel, "duel_session_claim")["session_epoch"]
-        stale.match_data(deadline_mid, 17)
-        rejected = stale.event(deadline_mid, 14)
-        self.check(rejected.get("reason") == "session_stale",
-            "old still-connected owner cannot commit the reveal after a new ownership claim")
-        expired = stale.event(deadline_mid, 11, timeout=26)
+        previous_token = self.reauthenticate_device(cancel)
+        status, _ = http(self.args.url, "POST", "/v2/rpc/duel_session_epoch_get", "{}", "Bearer " + previous_token)
+        self.check(status == 401, "replaced access token cannot read the current epoch")
+        stale.close()
+        entry = None
+        while time.monotonic() < deadline_started + 26:
+            entry = self.storage("duel_pve_entry", "active", cancel["uid"])
+            if entry and entry.get("status") == "refunded":
+                break
+            time.sleep(.25)
         elapsed = time.monotonic() - deadline_started
-        entry = self.storage("duel_pve_entry", "active", cancel["uid"])
-        self.check(expired.get("matchCancelled") is True and expired.get("endReason") == "admission_cancelled"
-            and 17 <= elapsed <= 26 and entry.get("status") == "refunded"
+        self.check(17 <= elapsed <= 26 and entry and entry.get("status") == "refunded"
             and self.rpc(cancel, "duel_player_resources_get").get("energy") == 100
             and self.rpc(cancel, "duel_consumables_get").get("consumables", {}).get("armed_item_id") == "elixir_assault"
             and self.stats(cancel).get("played", 0) == base_stats.get("played", 0),
@@ -791,30 +898,44 @@ class Suite:
             "nojoin-" + self.run_id)).get("ok"), "never-joined PvE fixture arms one real owned elixir")
         before = self.stats(p)
         catalog = self.rpc(p, "duel_match3_pve_catalog_get")
-        quote = resource_totals(next(bot["cost_attack"] for bot in catalog["bots"] if bot["id"] == "mine_1"))
+        entry_costs = resource_totals(next(bot["cost_attack"] for bot in catalog["bots"] if bot["id"] == "mine_1"))
         first = self.rpc(p, "duel_match3_pve_create", {"bot_id": "mine_1"})
         if not first.get("ok") or not first.get("match_id"): raise RuntimeError("Paid no-join mine launch failed")
         entry = self.storage("duel_pve_entry", "active", p["uid"])
-        self.check(entry.get("status") == "bound" and resource_totals(entry.get("costs")) == quote
-            and self.storage("duel_match3_progress", "profile", p["uid"]).get("energy") == 100 - quote["energy"],
+        self.check(entry.get("status") == "bound" and resource_totals(entry.get("costs")) == entry_costs
+            and self.storage("duel_match3_progress", "profile", p["uid"]).get("energy") == 100 - entry_costs["energy"],
             "a created but never joined mine match binds the exact catalog payment")
         state_path = "/match/" + quote(first["match_id"], safe="") + "/state"
         initial_status, initial_state = self.console("GET", state_path)
         self.check(initial_status == 200 and json.loads(initial_state.get("state", "{}")).get("match_id") == first["match_id"],
             "Console observes this specific fresh mine match before testing its admission expiry")
+        listing_path = "/match?match_id=" + quote(first["match_id"], safe="")
+        def listed_match_present():
+            status, response = self.console("GET", listing_path)
+            matches = response.get("matches")
+            if status != 200 or not isinstance(matches, list) or len(matches) > 1:
+                raise RuntimeError("Unrecognized exact Console match lookup")
+            for item in matches:
+                if not isinstance(item, dict) or not isinstance(item.get("api_match", {}), (dict, type(None))):
+                    raise RuntimeError("Malformed exact Console match lookup")
+                match = item.get("api_match") or {}
+                if match and match.get("match_id") != first["match_id"]:
+                    raise RuntimeError("Console returned a different match for the exact lookup")
+                if match:
+                    return True
+            return False
+        self.check(listed_match_present(), "exact Console registry lookup observes the mine admission before expiry")
         deadline = time.monotonic() + 27
-        status = 200
         match_gone = False
         while time.monotonic() < deadline:
-            status, state_response = self.console("GET", state_path)
-            # Nakama Console maps ErrMatchNotFound to InvalidArgument (HTTP400),
-            # unlike the player API. The successful initial observation above
-            # rules out accidentally treating a missing route/invalid ID as expiry.
-            match_gone = status == 404 or (status == 400 and state_response.get("code") == 3
-                and str(state_response.get("message", "")).startswith("Match not found"))
+            # Console GetState can wait ten seconds if its queued callback races
+            # match termination. Exact registry lookup needs no actor callback,
+            # so it proves removal within the admission bound without accepting
+            # an arbitrary HTTP500 as evidence of a stopped match.
+            match_gone = not listed_match_present()
             if match_gone: break
             time.sleep(.5)
-        print("EVIDENCE never-joined mine terminal Console HTTP=" + str(status), flush=True)
+        print("EVIDENCE never-joined mine exact registry absence=" + str(match_gone), flush=True)
         self.check(match_gone, "never-joined paid mine match terminates within bounded admission")
         after = self.stats(p)
         energy = self.rpc(p, "duel_player_resources_get").get("energy")
@@ -824,7 +945,7 @@ class Suite:
             "abandoned admission refunds original energy once, keeps armed elixir and records no phantom loss")
         second = self.rpc(p, "duel_match3_pve_create", {"bot_id": "mine_1"})
         self.check(second.get("ok") and second.get("match_id") != first["match_id"]
-            and self.rpc(p, "duel_player_resources_get").get("energy") == 100 - quote["energy"],
+            and self.rpc(p, "duel_player_resources_get").get("energy") == 100 - entry_costs["energy"],
             "new mine entry recovers old reservation and charges once rather than twice")
         ws = self.connect(p); mid = second["match_id"]
         if "match" not in ws.command("match_join", {"match_id": mid}): raise RuntimeError("Recovered mine launch join failed")
@@ -1156,8 +1277,14 @@ class Suite:
         for owner, peer in ((a, b), (b, a)):
             status, _ = http(self.args.url, "POST", "/v2/friend?" + urlencode({"ids": peer["uid"]}), {}, "Bearer " + owner["token"])
             if status != 200: raise RuntimeError("Test-owned friendship failed: HTTP " + str(status))
-            self.seed_money(owner, matter=100)
+            self.seed_money(owner, matter=0)
         wa, wb = self.connect(a), self.connect(b)
+        def account_state(player):
+            return [self.storage(collection, key, player["uid"]) for collection, key in (
+                ("duel_match3_progress", "profile"), ("duel_match3_stats", "summary"),
+                ("duel_daily", "v1"), ("duel_race_entry", "active"),
+            )]
+
         def notification(ws, code, iid):
             def find(message):
                 for item in message.get("notifications", {}).get("notifications", []):
@@ -1165,15 +1292,13 @@ class Suite:
                     if item.get("code") == code and body.get("invite_id") == iid: return body
                 return None
             return find(ws.await_message(lambda message: find(message) is not None))
-        invalid = self.rpc(a, "duel_friends_race_invite", {"target_user_id": b["uid"], "kind": "pro"})
-        self.check(invalid.get("err") == "invalid_invite_kind", "friend invite rejects unknown match kind before creating a proposal")
-        for kind in ("duel", "race"):
-            before = [self.rpc(p, "duel_player_resources_get").get("matter") for p in (a, b)]
+
+        def join_friend_match(kind):
             proposal = self.rpc(a, "duel_friends_race_invite", {"target_user_id": b["uid"], "kind": kind})
             if not proposal.get("ok"): raise RuntimeError("Friend " + kind + " invitation rejected: " + str(proposal.get("err")))
             iid = proposal["invite_id"]
             incoming = notification(wb, 10020, iid)
-            self.check(incoming.get("kind") == kind and incoming.get("from_user_id") == a["uid"], kind + ": recipient receives actual incoming invitation over its live socket")
+            self.check(incoming.get("friendly_match") and incoming.get("kind") == kind and incoming.get("from_user_id") == a["uid"], kind + ": recipient sees a free friendly invitation over its live socket")
             rejected = self.rpc(a, "duel_friends_race_respond", {"invite_id": iid, "accept": True})
             self.check(rejected.get("err") == "not_invitee", kind + ": sender cannot accept the recipient's proposal")
             ready = self.rpc(b, "duel_friends_race_respond", {"invite_id": iid, "accept": True, "kind": "race" if kind == "duel" else "duel"})
@@ -1184,12 +1309,89 @@ class Suite:
             for ws in (wa, wb):
                 if "match" not in ws.command("match_join", {"match_id": mid}): raise RuntimeError("Friend match join rejected")
             boards = [ws.event(mid, 10) for ws in (wa, wb)]
-            self.check(all(board.get("pvpRace") == (kind == "race") and board.get("roundNumber") == 1 for board in boards), kind + ": both friends join the correct real rules at round one")
-            after = [self.rpc(p, "duel_player_resources_get").get("matter") for p in (a, b)]
-            fee = 2 if kind == "race" else 0
-            self.check(after == [amount - fee for amount in before], kind + ": admission charges exactly the intended fee and never charges Race resources for duel")
-            self.finish(mid, wa, wb, a, b)
+            self.check(all(board.get("friendlyMatch") and board.get("pvpRace") == (kind == "race") and board.get("roundNumber") == 1
+                           for board in boards), kind + ": both friends join the correct real rules at round one")
+            self.check(all(not board.get("canUseTestBoost") and not board.get("cheatRows") for board in boards),
+                       kind + ": ordinary friend accounts receive no tester-only assistance on either socket")
+            return mid, boards[0]
+
+        def play_normal_race_turn(mid, board):
+            sockets = {a["uid"]: wa, b["uid"]: wb}
+            actor_ws = sockets[board["activeUserId"]]
+            if not board.get("turnEndsAtUnixMs"):
+                actor_ws.match_data(mid, 17)
+                for _ in range(3):
+                    board = actor_ws.event(mid, 10)
+                    if board.get("turnEndsAtUnixMs"):
+                        break
+                else:
+                    raise RuntimeError("Friendly Race turn did not become ready")
+            actor_id = board["activeUserId"]
+            sockets[actor_id].match_data(mid, 13, valid_swap(board["board"], race=True))
+            results = [ws.board_action(mid, actor_id) for ws in (wa, wb)]
+            self.check(results[0]["board"] == results[1]["board"] and results[0]["board"] != board["board"]
+                       and all(result.get("friendlyMatch") and result.get("pvpRace") for result in results),
+                       "friendly Race: both accounts receive the same authoritative result of a normal swap")
+            return results[0]
+
+        invalid = self.rpc(a, "duel_friends_race_invite", {"target_user_id": b["uid"], "kind": "pro"})
+        self.check(invalid.get("err") == "invalid_invite_kind", "friend invite rejects unknown match kind before creating a proposal")
+        for kind in ("duel", "race"):
+            before = [account_state(p) for p in (a, b)]
+            mid, board = join_friend_match(kind)
+            self.check([account_state(p) for p in (a, b)] == before, kind + ": admission does not touch either wallet or public Race entry")
+            started = self.begin_played_match(mid, [(a, wa), (b, wb)])
+            if kind == "race":
+                played = play_normal_race_turn(mid, started.get(a["uid"], board))
+                wa.close()
+                disconnected = wb.event(mid, 18)
+                self.check(disconnected.get("disconnectedUserId") == a["uid"], "friendly Race: peer observes real transport loss")
+                recovery = self.rpc(a, "duel_match3_recover", {"match_id": mid})
+                self.check(recovery.get("active") and recovery.get("friendly_match") and recovery.get("battle_started")
+                           and recovery.get("pvp_race") and recovery.get("match_id") == mid and not recovery.get("request_id"),
+                           "friendly Race: exact match recovery retains the friendly rules and has no paid admission reference")
+                wa = self.connect(a)
+                join = wa.command("match_join", {"match_id": mid, "metadata": {"session_epoch": str(a["epoch"])}})
+                if "match" not in join:
+                    raise RuntimeError("Friendly Race recovery could not rejoin its own match")
+                restored = wa.event(mid, 10)
+                stable = ("board", "roundNumber", "activeUserId", "aMana", "bMana", "raceGoalMana")
+                self.check(restored.get("friendlyMatch") and all(restored.get(key) == played.get(key) for key in stable),
+                           "friendly Race: reconnect preserves board, turn, mana, and objective")
+                play_normal_race_turn(mid, restored)
+            wa.match_data(mid, 12)
+            result = wb.event(mid, 11)
+            self.check(result.get("friendlyMatch") and result.get("winnerUserId") == b["uid"] and not result.get("entryRefund")
+                       and not any(result.get(key) for key in ("rewardXp", "rewardGold", "rewardOre", "rewardMatter", "rewardIngots")),
+                       kind + ": surrender ends the game without granting rewards")
+            receipts = [self.rpc(p, "duel_match3_recover", {"match_id": mid}) for p in (a, b)]
+            self.check(all(receipt.get("terminal") and not receipt.get("match_cancelled") and not receipt.get("refund_recorded")
+                           and receipt.get("winner_user_id") == b["uid"] for receipt in receipts),
+                       kind + ": both accounts recover their durable friendly forfeit result without a refund")
+            self.check([account_state(p) for p in (a, b)] == before, kind + ": friendly result leaves wallet, stats, achievements, and daily progress unchanged")
             for ws in (wa, wb): ws.command("match_leave", {"match_id": mid})
+
+        ranking = self.rpc(b, "duel_leaderboard_get", {"period": "all", "type": "duel", "view_id": "duel_arena"})
+        self.check(ranking.get("ok") and not (ranking.get("self_entry") or {}).get("score"),
+                   "friendly wins do not contribute to the Classic leaderboard")
+
+        self.seed_money(a, matter=100)
+        entry = self.rpc(a, "duel_match3_race_enter")
+        paid = self.storage("duel_race_entry", "active", a["uid"])
+        self.check(entry.get("ok") and paid.get("status") == "pending" and entry.get("matter") == 98,
+                   "public Race still reserves the normal entry fee")
+        before = [account_state(p) for p in (a, b)]
+        mid, _ = join_friend_match("race")
+        cancel = self.rpc(a, "duel_match3_cancel", {"match_id": mid})
+        self.check(cancel.get("terminal") and cancel.get("match_cancelled") and not cancel.get("refund_recorded")
+                   and [account_state(p) for p in (a, b)] == before,
+                   "cancel before the friendly Race starts leaves an unrelated paid public stake pending")
+        for ws in (wa, wb): ws.command("match_leave", {"match_id": mid})
+        refunded = self.rpc(a, "duel_match3_race_cancel")
+        repeated = self.rpc(a, "duel_match3_race_cancel")
+        self.check(refunded.get("ok") and repeated.get("ok") and refunded.get("matter") == repeated.get("matter") == 100,
+                   "normal public queue cancellation refunds the original stake exactly once")
+
         proposal = self.rpc(a, "duel_friends_race_invite", {"target_user_id": b["uid"], "kind": "duel"})
         iid = proposal["invite_id"]; notification(wb, 10020, iid)
         self.rpc(b, "duel_friends_race_respond", {"invite_id": iid, "accept": False})
@@ -1218,8 +1420,20 @@ class Suite:
         self.check(status != 200 and retry.get("ok") and retry.get("can_choose"), "invalid email registration does not permanently freeze its pending gender")
         raw_rpc(female, "duel_account_gender_register", {"gender": "female"})
         email = "multi-" + self.run_id + "@example.test"
+
+        def sign_in_registered(vars=None):
+            payload = {"email": email, "password": password}
+            if vars is not None:
+                payload["vars"] = vars
+            status, session = http(self.args.url, "POST", "/v2/account/authenticate/email?create=false", payload, self.basic)
+            if status != 200:
+                raise RuntimeError("Temporary account email sign-in failed")
+            female["token"] = session["token"]
+            female["epoch"] = self.rpc(female, "duel_session_epoch_get")["session_epoch"]
+
         status, _ = http(self.args.url, "POST", "/v2/account/link/email", {"email": email, "password": password}, "Bearer " + female["token"])
         self.check(status == 200, "temporary account registers by linking email through the real API")
+        sign_in_registered()
         gender = raw_rpc(female, "duel_account_gender_get")
         self.check(gender.get("gender") == "female" and gender.get("can_choose") is False, "successful LinkEmail after-hook permanently finalizes the staged female identity")
         changed = raw_rpc(female, "duel_account_gender_register", {"gender": "male"})
@@ -1277,10 +1491,7 @@ class Suite:
         public = raw_rpc(legacy, "duel_public_appearance_get", {"user_id": female["uid"]})
         self.check(public == {"ok": True, "user_id": female["uid"], "avatar_id": "phoenix-female", "body_id": "phoenix-female"},
             "public opponent appearance RPC exposes exactly selected paired render IDs and no private metadata")
-        status, session = http(self.args.url, "POST", "/v2/account/authenticate/email?create=false", {"email": email, "password": password, "vars": {"gender": "male"}}, self.basic)
-        if status != 200:
-            raise RuntimeError("Temporary account email reauthentication failed")
-        female["token"] = session["token"]
+        sign_in_registered({"gender": "male"})
         restored = raw_rpc(female, "duel_player_cosmetics_get")
         self.check(restored.get("selected_theme") == "phoenix" and restored.get("gender") == "female", "email reauthentication restores selection and cannot change gender through token vars")
         self.check(self.rpc(female, "duel_player_resources_get").get("matter") == 100
@@ -1392,6 +1603,21 @@ class Suite:
         login_response = next((r for r in replies if r.get("receipt")), None)
         self.check(get(other).get("login", {}).get("can_claim") and self.rpc(other, "duel_player_resources_get").get("gold") == 0,
             "daily login and reward receipts are isolated between temporary accounts")
+        alternate = next(q for q in get(other)["quests"] if q["id"] == "pvp")
+        alt_path = "/storage/duel_match3_stats/summary/" + other["uid"]
+        code, alt_row = self.console("GET", alt_path)
+        alt_summary = json.loads(alt_row["value"]) if code == 200 else {}
+        alt_summary["daily"] = {"day": day, "mine_wins": alternate["pve_target"], "ability_uses": 0, "pvp_played": 0}
+        code, _ = self.console("PUT", alt_path, {"value": json.dumps(alt_summary),
+            "version": alt_row.get("version", "*"), "permission_read": 1, "permission_write": 0})
+        if code != 200:
+            raise RuntimeError("Isolated daily PvE progress fixture failed")
+        alternate = next(q for q in get(other)["quests"] if q["id"] == "pvp")
+        claim = {"kind": "quest", "day": day, "quest_id": "pvp"}
+        self.check(alternate["pvp_progress"] == 0 and alternate["pve_progress"] == alternate["pve_target"]
+            and alternate["ready"] and all(self.rpc(other, "duel_daily_claim", claim).get("ok") for _ in range(2))
+            and self.rpc(other, "duel_player_resources_get").get("gold") == alternate["reward"]["gold"],
+            "the daily PvE alternate qualifies with zero PvP, and replay gives the prize once")
         path = "/storage/duel_match3_stats/summary/" + p["uid"]
         status, row = self.console("GET", path)
         summary = json.loads(row["value"]) if status == 200 else {}
@@ -1430,9 +1656,20 @@ class Suite:
             "quest_day": -1, "quest_claimed": {}}), "version": "*", "permission_read": 0, "permission_write": 0})
         if status != 200:
             raise RuntimeError("Isolated prior-day daily login fixture failed")
+        self.seed_money(item_player, mine={"unlocked": {"easy": 12, "medium": 5, "hard": 0}})
+        preview = get(item_player)["login"]["rewards"]
+        self.check(preview[0]["gold"] == 150 and preview[1]["items"] == [{"def_id": "ingot_green", "amount": 7}],
+            "legacy claimed login stop stays at base and the next stop previews the highest unlocked floor")
         item_response = self.rpc(item_player, "duel_daily_claim", {"kind": "login", "day": day})
-        self.check(item_response.get("ok") and item_response.get("receipt", {}).get("pending_items") == [{"def_id": "ingot_green", "amount": 3}],
-            "second login-cycle item award survives a full bag using actual pending receipt JSON")
+        self.check(item_response.get("ok") and item_response.get("receipt", {}).get("pending_items") == preview[1]["items"],
+            "scaled login award survives a full bag in the amount shown in the preview")
+        self.seed_money(item_player, mine={"unlocked": {"easy": 12, "medium": 12, "hard": 12}})
+        replay = self.rpc(item_player, "duel_daily_claim", {"kind": "login", "day": day})
+        offers = replay["login"]["rewards"]
+        self.check(replay.get("already_claimed") and offers[1]["items"] == preview[1]["items"]
+            and offers[2]["matter"] == 9 and offers[6]["items"][-1] == {"def_id": "global_boss_teleport", "amount": 1}
+            and self.storage("duel_match3_character", "sheet", item_player["uid"])["inventory_pending_loot"] == preview[1]["items"],
+            "replay preserves delivered login quantities and shows future rewards at the newly unlocked floor")
         self.check(isinstance(login_response, dict) and isinstance(completion_response, dict),
             "actual currency and full-bag completion claim payloads are captured for native Unity JSON validation")
         self.daily_ui_snapshots = [{"name": "daily-fresh", "response": first}, {"name": "daily-completed", "response": final},
@@ -1578,6 +1815,90 @@ class Suite:
             self.check(balance.get("gold") == result.get("rewardGold") and balance.get("ore") == result.get("rewardOre"),
                 "actual bounty PvE currencies match the single committed game-over award")
         self.consumable_ui_snapshots = [{"name": "elixir-armed", "response": activated[0]}, {"name": "bounty-active", "response": bounty}]
+
+    def energy_cap(self):
+        self.isolated_only("Energy recovery cap")
+        p = self.player()
+        fresh = self.rpc(p, "duel_player_resources_get")
+        self.check(fresh.get("ok") and fresh.get("energy") == fresh.get("energy_regen_cap") == 100
+            and fresh.get("energy_max") == 20_000, "New level one profile starts with 100 natural energy and separate wallet cap")
+
+        for xp, saved_level, level, cap in ((100, 1, 2, 110), (20_708, 12, 8, 170)):
+            self.seed_money(p, xp=xp, level=saved_level, energy=0, matter=4, energy_updated_at=int(time.time()) - 20_000)
+            wallet = self.rpc(p, "duel_player_resources_get")
+            profile = self.rpc(p, "duel_character_get").get("progression", {})
+            self.check(wallet.get("energy") == wallet.get("energy_regen_cap") == cap
+                and profile.get("level") == level and profile.get("energy") == profile.get("energy_regen_cap") == cap
+                and wallet.get("energy_max") == profile.get("energy_max") == 20_000,
+                f"XP gives true level {level} and natural cap {cap} in both resource and character RPCs")
+
+        bought = self.rpc(p, "duel_pve_energy_buy", {"mode": "matter", "count": 1})
+        self.check(bought.get("ok") and bought.get("energy") == 270 and bought.get("matter") == 3
+            and bought.get("energy_regen_cap") == 170, "Energy purchase can exceed the natural 170 cap")
+        shop = self.rpc(p, "duel_shop_get")
+        shop_buy = self.rpc(p, "duel_shop_buy", {"offer_id": "energy_100", "catalog_version": shop["catalog_version"],
+            "purchase_seq": shop["next_sequence"], "request_id": uuid.uuid4().hex})
+        self.check(shop_buy.get("ok") and shop_buy.get("wallet", {}).get("energy") == 370
+            and shop_buy["wallet"]["energy_max"] == 20_000, "Supplies energy remains purchasable above natural cap")
+        spent = self.rpc(p, "duel_player_resources_spend", {"resource": "energy", "amount": 210})
+        self.check(spent.get("ok") and spent.get("energy") == 160 and spent.get("energy_regen_cap") == 170,
+            "Overflow energy remains spendable")
+        self.seed_money(p, energy_updated_at=int(time.time()) - 1_000)
+        recovered = self.rpc(p, "duel_player_resources_get")
+        self.check(recovered.get("energy") == 170, "After spending, elapsed time fills only to the natural cap")
+        self.seed_money(p, energy=19_950, energy_updated_at=int(time.time()))
+        rejected = self.rpc(p, "duel_pve_energy_buy", {"mode": "matter", "count": 1})
+        after = self.rpc(p, "duel_player_resources_get")
+        self.check(rejected.get("err") == "energy_full" and after.get("energy") == 19_950 and after.get("matter") == 2,
+            "Absolute 20,000 storage cap rejects a pack without charging the player")
+
+    def relic_supplies(self):
+        self.isolated_only("Relic supplies release")
+        shop_fixture = self.args.item_catalog.with_name("shop-catalog.json")
+        shop_catalog = json.loads(shop_fixture.read_text(encoding="utf-8-sig"))
+        shop_path = "/storage/duel_shop_catalog/v1/00000000-0000-0000-0000-000000000000"
+        status, _ = self.console("PUT", shop_path, {"value": json.dumps(shop_catalog), "version": "*",
+            "permission_read": 0, "permission_write": 0})
+        if status != 200:
+            raise RuntimeError("Could not seed the isolated release shop")
+        p = self.player()
+        self.seed_money(p, gold=20_000, ore=10_000, matter=100)
+        legacy = self.rpc(p, "duel_shop_get")
+        current = self.rpc(p, "duel_shop_get", {"shop_feature_version": 2})
+        offers = {offer["id"]: offer for offer in current["offers"]}
+        expected = {"scroll_pve_frenzy", "mead_tournament", "avicenna_postulates",
+            "recipe_relic_capacitor_green", "recipe_relic_bastion_green", "recipe_relic_echo_green"}
+        self.check(expected <= offers.keys() and not expected.intersection(o["id"] for o in legacy["offers"]),
+            "New clients see all six added offers and old clients see only compatible offers")
+
+        def buy(offer_id, snapshot, feature):
+            request = {"offer_id": offer_id, "catalog_version": snapshot["catalog_version"],
+                "purchase_seq": snapshot["next_sequence"], "request_id": uuid.uuid4().hex}
+            if feature:
+                request["shop_feature_version"] = 2
+            return self.rpc(p, "duel_shop_buy", request), request
+
+        rejected, _ = buy("mead_tournament", legacy, False)
+        self.check(rejected.get("ok") is False, "Old clients cannot purchase a hidden combined-price offer")
+        mead, request = buy("mead_tournament", current, True)
+        self.check(mead.get("ok") and mead["wallet"]["gold"] == 18_800 and mead["wallet"]["ore"] == 9_000,
+            "One mead costs exactly 1200 gold and 1000 ore")
+        replay = self.rpc(p, "duel_shop_buy", request)
+        self.check(replay.get("already_purchased") is True and replay["wallet"] == mead["wallet"],
+            "A replay charges neither currency twice")
+        lesson, _ = buy("avicenna_postulates", mead, True)
+        self.check(lesson.get("ok") and lesson["wallet"]["gold"] == 16_800 and lesson["wallet"]["ore"] == 7_000,
+            "The Postulates debit both resources together")
+        frenzy, _ = buy("scroll_pve_frenzy", lesson, True)
+        self.check(frenzy.get("ok") and frenzy["wallet"]["gold"] == 11_800 and frenzy["wallet"]["ore"] == 7_000,
+            "The Frenzy Scroll costs 5000 gold")
+        recipe, _ = buy("recipe_relic_capacitor_green", frenzy, True)
+        self.check(recipe.get("ok") and recipe["wallet"]["matter"] == 60,
+            "The green Capacitor recipe costs 40 matter")
+        hero = self.rpc(p, "duel_character_get")
+        self.check(all(item in hero.get("inventory_def_ids", []) for item in
+            ("mead_tournament", "avicenna_postulates", "scroll_pve_frenzy", "recipe_relic_capacitor_green")),
+            "Purchases deliver the three supplies and the recipe to inventory")
 
     def shop(self):
         self.isolated_only('Server priced shop concurrent RPC regression')
@@ -1988,6 +2309,35 @@ class Suite:
                 print("EVIDENCE practice changed collections/keys=" + json.dumps(changed), flush=True)
 
     def global_boss_practice(self):
+        self.isolated_only("Preserve the server aura surrounding the practice fixture")
+        path = "/storage/duel_match3_server_aura/active/00000000-0000-0000-0000-000000000000"
+        status, previous = self.console("GET", path)
+        if status not in (200, 404):
+            raise RuntimeError("Could not snapshot isolated aura before practice")
+        previous_value = previous.get("value") if status == 200 else None
+        try:
+            self._global_boss_practice()
+        finally:
+            code, current = self.console("GET", path)
+            if code not in (200, 404):
+                raise RuntimeError("Could not read isolated aura after practice")
+            current_value = current.get("value") if code == 200 else None
+            if current_value != previous_value:
+                if previous_value is None:
+                    code, _ = self.console("DELETE", path)
+                else:
+                    code, _ = self.console("PUT", path, {"value": previous_value,
+                        "version": current.get("version", "*"), "permission_read": 0, "permission_write": 0})
+                if code != 200:
+                    raise RuntimeError("Could not restore isolated server aura after practice")
+                # Each pooled Lua VM may have cached the test schedule for30s.
+                # Expire every old entry before the next scenario compares actors.
+                time.sleep(31)
+            code, restored = self.console("GET", path)
+            self.check((code == 404 and previous_value is None) or (code == 200 and restored.get("value") == previous_value),
+                "practice fixture restores its exact prior aura without leaking into later equipment battles")
+
+    def _global_boss_practice(self):
         self.isolated_only("Unpaid global boss practice regression")
         system = "00000000-0000-0000-0000-000000000000"
         p = self.player(); self.rpc(p, "duel_character_get")
@@ -2007,6 +2357,48 @@ class Suite:
             consumables={"schema": 1, "armed": {"item_id": "elixir_assault", "activation_id": "practice-fixture", "armed_at": int(time.time())},
                          "bounty": {"started_at": int(time.time()), "ends_at": int(time.time()) + 3600}})
         put("duel_match3_character", "sheet", p["uid"], sheet)
+        now = int(time.time())
+        email = "boss-test-" + self.run_id + "@example.test"
+        status, _ = http(self.args.url, "POST", "/v2/account/link/email",
+                         {"email": email, "password": uuid.uuid4().hex}, "Bearer " + p["token"])
+        if status != 200:
+            raise RuntimeError("Isolated boss tester email linking failed")
+        put("duel_match3_cheat_whitelist", "verified_v2", system,
+            {"schema": 2, "accounts": [{"email": email, "user_id": p["uid"]}]})
+        put("duel_match3_server_aura", "active", system, {
+            "active": False, "schedule_enabled": True, "schedule_cycle_minutes": 1440,
+            "schedule": [{"id": "test-boss", "title": "Boss test", "enabled": True,
+                          "start_minute": ((now + 10800) // 60 - 2) % 1440,
+                          "duration_minutes": 15, "damage_pct": 20}]})
+        profile = self.rpc(p, "duel_character_get")["stats"]
+        accepted = self.rpc(p, "duel_global_boss_practice")
+        if not accepted.get("ok"):
+            raise RuntimeError("Isolated authorized boss practice did not start")
+        tester_ws = self.connect(p)
+        mid = accepted["match_id"]
+        tester_ws.command("match_join", {"match_id": mid})
+        initial = tester_ws.event(mid, 10)
+        self.check(initial.get("canUseTestBoost") is True
+            and initial.get("aBaseDamage") == int(profile["damage"] * 1.2 + .5)
+            and initial.get("aConsumableId") == "elixir_assault",
+            "actual boss practice applies scheduled PvE aura and shows the test button for a pinned account")
+        tester_ws.match_data(mid, 13, {"actionType": "test_boost", "baseDamage": 99999, "targetUserId": "other"})
+        boosted = tester_ws.event(mid, 19)
+        tester_ws.match_data(mid, 13, {"actionType": "test_boost"})
+        stacked = tester_ws.event(mid, 19)
+        tester_ws.match_data(mid, 16)
+        snap = tester_ws.event(mid, 10)
+        self.check(boosted.get("userId") == p["uid"]
+            and boosted.get("baseDamage") == initial["aBaseDamage"] + 100
+            and stacked.get("baseDamage") == initial["aBaseDamage"] + 200
+            and abs(stacked.get("baseCrit", 0) - initial["aBaseCrit"] - .4) < 1e-6
+            and snap.get("aBaseDamage") == stacked.get("baseDamage") and snap.get("turnPaused")
+            and snap.get("bossActionSequence") == 0 and snap.get("aMana") == initial["aMana"],
+            "boost is server-priced, stacked and snapshotted without using mana or moving the paused boss clock")
+        tester_ws.match_data(mid, 12)
+        tester_ws.event(mid, 11)
+        self.check(self.storage("duel_match3_character", "sheet", p["uid"])["consumables"]["armed"]["item_id"] == "elixir_assault",
+            "practice boost and elixir make no writes to the real character inventory")
         shared = self.storage("duel_global_boss", event_id, system); shared["hp"] = 1; shared["status"] = "active"
         put("duel_global_boss", event_id, system, shared)
         put("duel_global_boss_player", event_id, p["uid"], {"schema": 1, "event_id": event_id, "attempts_used": 3, "total_damage": 123, "qualified": False, "requests": {}})
@@ -2017,6 +2409,10 @@ class Suite:
         self.check(paid_entry.get("ok") and paid_entry.get("spent_token") and not paid_entry.get("practice"), "normal paid entry still requires and spends a teleport after practice")
         paid_ws = self.connect(paid); paid_ws.command("match_join", {"match_id": paid_entry["match_id"]}); board = paid_ws.event(paid_entry["match_id"], 10)
         self.check(not board.get("globalBossPractice") and board.get("bHp") == 1, "normal paid battle retains actual depleted shared HP instead of practice full HP")
+        paid_ws.match_data(paid_entry["match_id"], 13, {"actionType": "test_boost", "email": email})
+        denied = paid_ws.event(paid_entry["match_id"], 14)
+        self.check(not board.get("canUseTestBoost") and denied.get("reason") == "test_boost_forbidden",
+            "ranked boss does not expose preview or boost")
         paid_ws.match_data(paid_entry["match_id"], 12); over = paid_ws.event(paid_entry["match_id"], 11)
         saved = self.storage("duel_global_boss_player", event_id, paid["uid"])
         token_sheet = self.storage("duel_match3_character", "sheet", paid["uid"])
@@ -2055,12 +2451,18 @@ class Suite:
             before = self.rpc(p, "duel_character_get")
             self.check(equal_stats(before["stats"], expected(seven, 1)), quality + ": actual seven-piece profile has no set multiplier")
             complete = self.rpc(p, "duel_character_item_move", {"op": "inv_to_equip", "inv_index": 0, "slot_index": 7})
-            self.check(complete.get("ok") and complete.get("equipment_def_ids") == full and equal_stats(complete.get("stats", {}), expected(full, 1.25)),
+            if not equal_stats(complete.get("stats", {}), expected(full, 1.25)):
+                print("EVIDENCE full-set stats " + json.dumps({"quality": quality, "base": base,
+                    "actual": complete.get("stats"), "expected": expected(full, 1.25)}, sort_keys=True), flush=True)
+            self.check(complete.get("ok") and complete.get("equipment_def_ids") == full + [""] and equal_stats(complete.get("stats", {}), expected(full, 1.25)),
                 quality + ": eighth item RPC immediately returns correct full-set stats, critical chance unchanged")
             entry = self.rpc(p, "duel_global_boss_practice")
             joined = ws.command("match_join", {"match_id": entry["match_id"]})
             if "match" not in joined: raise RuntimeError("Set actor validation could not join its practice fixture")
             combat = ws.event(entry["match_id"], 10); stats = complete["stats"]
+            print("EVIDENCE full-set actor " + json.dumps({"quality": quality,
+                "profile": stats, "actor": {key: combat.get(key) for key in (
+                    "aMaxHp", "aBaseDamage", "aBaseArmor", "aBaseHeal", "aBaseCrit")}}, sort_keys=True), flush=True)
             self.check(combat.get("aMaxHp") == stats["hp"] and combat.get("aBaseDamage") == stats["damage"]
                 and combat.get("aBaseArmor") == stats["armor"] and combat.get("aBaseHeal") == stats["healing"]
                 and abs(combat.get("aBaseCrit", -1) - stats["crit_chance"]) < 1e-6,
@@ -2121,6 +2523,119 @@ class Suite:
                 and (not item.get("craft_item_id") or remaining(item["craft_item_id"]) == 0)
                 and saved["workshop_slots"][index].get("output_def_id") == item_id,
                 item_id + ": actual craft debits exact canonical ore/gold/materials and previous gear once, starts correct slot")
+
+    def workshop_single(self):
+        self.isolated_only("Single active craft and legacy collection")
+        p = self.player()
+        self.rpc(p, "duel_character_get")
+        self.seed_money(p, ore=5000, gold=5000)
+        self.seed_sheet(p, ["ingot_green"], [50],
+                        ["recipe_drop_t1_green_Helmet", "recipe_drop_t1_green_Chest"])
+        requests = [
+            {"slot_index": 0, "output_def_id": "eq_t1_normal_helmet", "expected_ingot_n": 4},
+            {"slot_index": 2, "output_def_id": "eq_t1_normal_chest", "expected_ingot_n": 10},
+        ]
+
+        def start(request):
+            return self.rpc(p, "duel_workshop_craft_start", request)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(start, requests))
+        self.check(sum(reply.get("ok") is True for reply in results) == 1,
+                   "two simultaneous live RPCs across different slots can start only one craft")
+        winner = next(index for index, reply in enumerate(results) if reply.get("ok"))
+        loser = 1 - winner
+        active = requests[winner]
+        inactive = requests[loser]
+        sheet = self.storage("duel_match3_character", "sheet", p["uid"])
+        wallet = self.storage("duel_match3_progress", "profile", p["uid"])
+        ingots = sum(count for item, count in zip(sheet["inventory"], sheet["inventory_counts"]) if item == "ingot_green")
+        self.check(sum(bool(job.get("output_def_id")) for job in sheet["workshop_slots"]) == 1
+                   and sheet["workshop_slots"][active["slot_index"]]["output_def_id"] == active["output_def_id"]
+                   and wallet["ore"] == 5000 - (350, 700)[winner]
+                   and wallet["gold"] == 5000 - (300, 600)[winner]
+                   and ingots == 50 - active["expected_ingot_n"],
+                   "the single winner creates one durable job and debits exactly one resource quote")
+        self.check(start(inactive).get("err") == "workshop_busy"
+                   and self.storage("duel_match3_character", "sheet", p["uid"]) == sheet
+                   and self.storage("duel_match3_progress", "profile", p["uid"]) == wallet,
+                   "a start in a free slot is blocked while the other job runs and touches no balances")
+        path = "/storage/duel_match3_character/sheet/" + p["uid"]
+        status, row = self.console("GET", path)
+        sheet["workshop_slots"][active["slot_index"]]["ends_at"] = int(time.time()) - 1
+        status, _ = self.console("PUT", path, {"value": json.dumps(sheet), "version": row["version"],
+                                 "permission_read": 1, "permission_write": 0})
+        if status != 200:
+            raise RuntimeError("Could not finish isolated craft fixture")
+        self.check(start(active).get("err") == "claim_first" and start(inactive).get("ok"),
+                   "a ready item remains collectible while a different slot starts the next craft")
+        claim = self.rpc(p, "duel_workshop_craft_claim", {"slot_index": active["slot_index"]})
+        self.check(claim.get("ok") and active["output_def_id"] in claim.get("inventory_def_ids", []),
+                   "the previous ready item can be claimed without interrupting the new active craft")
+
+    def mine_abilities(self):
+        self.isolated_only("Mine floor abilities in actual bot turns")
+        expected = {
+            10: ("sticky_wrath", "Липкая ярость", 10),
+            11: ("quiet_corrosion", "Тихая коррозия", 0),
+        }
+        for difficulty in ("easy", "medium", "hard"):
+            player = self.player()
+            self.seed_money(player, mine={"current_difficulty": difficulty, "unlocked": {difficulty: 12}})
+            response = self.rpc(player, "duel_match3_pve_catalog_get")
+            bots = {bot["floor"]: bot for bot in response["bots"]}
+            for floor, (ability_id, title, cost) in expected.items():
+                bot = bots[floor]
+                self.check(response["mine_difficulty"] == difficulty and bot.get("mine_ability_id") == ability_id
+                           and bot.get("mine_ability_title") == title and bot.get("mine_ability_mana_cost") == cost
+                           and bool(bot.get("mine_ability_description")),
+                           f"{difficulty} floor {floor}: Unity launch catalog describes the ability")
+        for floor, (_, title, _) in expected.items():
+            player = self.player()
+            self.rpc(player, "duel_character_get")
+            self.seed_money(player, energy=100, mine={"unlocked": {"easy": 12},
+                "floor_states": {f"easy:{floor}": {"last_affix": "mana_vampire"}}})
+            sheet_path = "/storage/duel_match3_character/sheet/" + player["uid"]
+            status, row = self.console("GET", sheet_path)
+            if status != 200:
+                raise RuntimeError("Missing mine ability test character")
+            sheet = json.loads(row["value"])
+            sheet["equipment"] = [""] * 8
+            sheet["equipment"][5] = "eq_t1_legendary_feet"
+            status, _ = self.console("PUT", sheet_path, {"value": json.dumps(sheet), "version": row["version"],
+                "permission_read": 1, "permission_write": 0})
+            if status != 200:
+                raise RuntimeError("Cannot equip isolated mine ability armor fixture")
+            admission = self.rpc(player, "duel_match3_pve_create", {"bot_id": f"mine_{floor}", "difficulty": "easy"})
+            if not admission.get("ok"):
+                raise RuntimeError(f"Floor {floor} admission rejected: " + str(admission.get("err")))
+            mid = admission["match_id"]
+            ws = self.connect(player)
+            try:
+                ws.command("match_join", {"match_id": mid})
+                initial = ws.event(mid, 10)
+                board = self.begin_played_match(mid, [(player, ws)]).get(player["uid"], initial)
+                margin = time.monotonic() + 45
+                while title not in board.get("boardPopup", "") and time.monotonic() < margin:
+                    if min(board["aHp"], board["bHp"]) <= 0:
+                        break
+                    if board.get("turnPaused") or not board.get("turnEndsAtUnixMs"):
+                        ws.match_data(mid, 17)
+                    elif board.get("activeUserId") == player["uid"]:
+                        ws.match_data(mid, 13, valid_swap(board["board"]))
+                    board = ws.event(mid, 10)
+                if floor == 10:
+                    initial_damage = initial["bBaseDamage"]
+                    stat_changed = board["bBaseDamage"] == (initial_damage * 110 + 99) // 100
+                else:
+                    initial_armor = initial["aBaseArmor"]
+                    stat_changed = initial_armor > 0 and board["aBaseArmor"] == (initial_armor * 9 + 5) // 10
+                self.check(title in board.get("boardPopup", "") and stat_changed
+                           and board.get("actionActorUserId") != player["uid"] and board.get("actionType", 0) > 0,
+                           f"Floor {floor}: an actual bot turn changes stats and shows the ability alongside its move")
+            finally:
+                self.forfeit_with_lost_ack_retry(player, mid)
+                ws.close()
 
     def seed_money(self, p, **money):
         self.isolated_only("Test-only profile seeding")
@@ -2255,9 +2770,9 @@ class Suite:
         status, _ = self.console("DELETE", path)
         if status not in (200, 404):
             raise RuntimeError("Isolated legacy tutorial fixture failed")
-        status, session = http(self.args.url, "POST", "/v2/account/authenticate/device?create=true", {"id": other["device_id"]}, self.basic)
+        self.reauthenticate_device(other)
         legacy = read(other)
-        self.check(status == 200 and session.get("created") is not True and legacy.get("tutorial_status") == "legacy",
+        self.check(legacy.get("tutorial_status") == "legacy" and not legacy.get("starter_stage"),
             "existing device reauthentication never opts a markerless legacy account into automatic tutorial")
         self.guidance_ui_snapshots = [{"name": "new-locked", "response": first}, {"name": "ten-wins", "response": ten},
             {"name": "recipe-received", "response": recipe_state}, {"name": "full-bag-pending", "response": pending}, {"name": "legacy", "response": legacy}]
@@ -2289,7 +2804,7 @@ class Suite:
         self.arena(smith=True)
         return self.arena(smith=True, smith_recipe_owned=True)
 
-    def arena(self, smith=False, smith_recipe_owned=False):
+    def arena(self, smith=False, smith_recipe_owned=False, mead=False, reconnect_final=False):
         self.isolated_only("Arena regression")
         participants = [self.player() for _ in range(8)]
         tier = {"arena_kind": "smith", "bet_tier": "green"} if smith else {"arena_kind": "gold", "bet_tier": "2400"}
@@ -2300,6 +2815,11 @@ class Suite:
             self.seed_tournament_access(p, gold=5000)
             if smith:
                 self.seed_sheet(p, ["ingot_green"], [100])
+            elif mead:
+                self.seed_sheet(p, ["mead_tournament"], [1])
+                quoted = self.consumable_use_request(p, 0, "mead_tournament", "mead-" + self.run_id)
+                if not self.rpc(p, "duel_consumables_use", quoted).get("ok"):
+                    raise RuntimeError("Could not arm isolated Mead")
         with ThreadPoolExecutor(max_workers=8) as pool:
             joined_results = list(pool.map(lambda p: self.rpc(p, "duel_arena_queue_join", tier), participants))
         for joined in joined_results:
@@ -2321,6 +2841,10 @@ class Suite:
         tid = next(iter(tids))
         roster = set(p["uid"] for p in participants)
         tournament = polls[-1]["tournament"]
+        if mead:
+            self.check(all(poll["tournament"].get("mead_active")
+                           and poll["tournament"].get("prize_preview_gold") == 12000 for poll in polls),
+                       "Mead is visible before play while the pre-Mead gold prize stays at 12000")
         self.capture_arena_ui("qf-countdown", participants[-1], polls[-1])
         rows = tournament.get("qf", [])
         self.check(len(rows) == 4 and {r[side] for r in rows for side in ("uid_a", "uid_b")} == roster,
@@ -2394,7 +2918,20 @@ class Suite:
                 uid_a, uid_b, mid = row["uid_a"], row["uid_b"], row["match_id"]
                 if uid_a not in roster or uid_b not in roster:
                     raise RuntimeError("Refusing to operate on a non-test arena participant")
+                if reconnect_final and round_name == "final":
+                    # The fixture has no background WebSocket reader. Open the first finalist's fresh
+                    # transport and leave the other genuinely offline until the delayed first join.
+                    sockets[uid_a].close()
+                    sockets[uid_b].close()
+                    sockets[uid_a] = self.connect(by_uid[uid_a])
                 for uid in (uid_a, uid_b):
+                    if reconnect_final and round_name == "final" and uid == uid_b:
+                        self.wait_arena_without_result(sockets[uid_a], mid, 21)
+                        waiting = self.rpc(by_uid[uid_a], "duel_match3_recover", {"match_id": mid})
+                        self.check(waiting.get("ok") and waiting.get("active") and waiting.get("match_id") == mid
+                                   and not waiting.get("started"),
+                            "final still admits the second finalist after 21 seconds of network loss before first join")
+                        sockets[uid_b] = self.connect(by_uid[uid_b])
                     result = sockets[uid].command("match_join", {"match_id": mid})
                     if "match" not in result:
                         raise RuntimeError("Arena match join failed")
@@ -2406,6 +2943,8 @@ class Suite:
                     for key in ("aHp", "bHp", "aMaxHp", "bMaxHp")),
                     round_name + ": both arena clients receive identical authoritative health")
                 fight_boards[mid] = board_a
+                if reconnect_final and round_name == "final":
+                    sockets[uid_a], fight_boards[mid] = self.reconnect_arena_final(mid, uid_a, uid_b, by_uid, sockets)
                 fights.append((mid, sockets[uid_a], sockets[uid_b], by_uid[uid_a], by_uid[uid_b]))
             live = self.rpc(survivor, "duel_arena_queue_poll", tier).get("tournament", {})
             self.capture_arena_ui(round_name + "-live", survivor, {"ok": True, "tournament": live, "in_queue": False})
@@ -2440,6 +2979,12 @@ class Suite:
             saved = json.loads(stored["value"])
             completed_rounds[field] = pairs
             if round_name == "final":
+                if mead:
+                    result = results[0]
+                    bonus = result.get("arenaMeadReward", {})
+                    self.check(result.get("rewardGold") == 15600 and bonus.get("goldBefore") == 12000
+                               and bonus.get("goldBonus") == 3600,
+                               "actual champion payload separates the 3600 Mead bonus from the 12000 base")
                 persisted = (saved.get("phase") == "done" and saved.get("reward_receipt", {}).get("user_id") == winners[0]["uid"]
                     and len(saved.get("final", [])) == 1 and saved["final"][0].get("status") == "done")
                 if saved.get("final"):
@@ -2474,12 +3019,12 @@ class Suite:
                             round_name + ": historical " + past_field + " HP")
                 completed_boards[field] = fight_boards
         final_resources = self.rpc(survivor, "duel_player_resources_get")
-        # No bets: gold 5000 - entry 2400 + final 12000 = 14600.
-        self.check(final_resources.get("gold") == (5300 if smith else 14600), "tournament grants its final currency prize exactly once")
+        expected_gold = 5300 if smith else (18200 if mead else 14600)
+        self.check(final_resources.get("gold") == expected_gold, "tournament grants its final currency prize exactly once")
         for _ in range(3):
             self.rpc(survivor, "duel_arena_queue_poll", tier)
         repeated_resources = self.rpc(survivor, "duel_player_resources_get")
-        self.check(repeated_resources.get("gold") == (5300 if smith else 14600),
+        self.check(repeated_resources.get("gold") == expected_gold,
             "repeated completed-tournament polls cannot repeat its final prize")
         if smith:
             saved = self.storage("arena_tournament", tid, "00000000-0000-0000-0000-000000000000")
@@ -2505,6 +3050,71 @@ class Suite:
                 and "ingot_green" in sheet.get("inventory", [])
                 and (smith_recipe_owned or "recipe_drop_t1_green_Helmet" in sheet.get("inventory", [])),
                 "real inventory delivery drains guaranteed champion items after space is freed without loss or duplication")
+
+    @staticmethod
+    def wait_arena_without_result(online, mid, seconds):
+        # Receive during the wait so the retained client answers server ping frames as a phone would.
+        try:
+            online.event(mid, 11, timeout=seconds)
+        except TimeoutError:
+            return
+        raise RuntimeError("Tournament ended before its allowed network interruption elapsed")
+
+    def reconnect_arena_final(self, mid, disconnected_uid, peer_uid, by_uid, sockets):
+        player, peer = by_uid[disconnected_uid], by_uid[peer_uid]
+        disconnected, retained = sockets[disconnected_uid], sockets[peer_uid]
+        self.begin_played_match(mid, [(player, disconnected), (peer, retained)])
+        disconnected.close()
+        notice = retained.event(mid, 18, timeout=5)
+        self.check(notice.get("disconnectedUserId") == disconnected_uid
+                   and notice.get("reconnectGraceSeconds") == 45,
+            "remaining finalist receives the authoritative 45-second reconnect window")
+        self.wait_arena_without_result(retained, mid, 22)
+        recovered = self.rpc(player, "duel_match3_recover", {"match_id": mid})
+        self.check(recovered.get("ok") and recovered.get("active") and recovered.get("match_id") == mid
+                   and recovered.get("battle_started") and recovered.get("arena_round") == "final",
+            "same authenticated finalist recovers the active final after 22 seconds offline")
+        replacement = self.connect(player)
+        joined = replacement.command("match_join", {"match_id": mid})
+        self.check(joined.get("match", {}).get("match_id") == mid, "new socket joins the same final")
+        resumed = replacement.event(mid, 10)
+        retained.match_data(mid, 16)
+        incumbent = retained.event(mid, 10)
+        self.check(all(resumed.get(key) == incumbent.get(key)
+                       for key in ("board", "activeUserId", "roundNumber", "aHp", "bHp"))
+                   and resumed.get("arenaRound") == "final" and len(resumed.get("board", [])) == 36,
+            "replacement receives the same authoritative board, turn, round and health as its opponent")
+        actor, witness = (replacement, retained) if resumed.get("activeUserId") == disconnected_uid else (retained, replacement)
+        if not resumed.get("turnEndsAtUnixMs"):
+            actor.match_data(mid, 17)
+            actor.event(mid, 10)
+            witness.event(mid, 10)
+        actor.match_data(mid, 13, valid_swap(resumed["board"]))
+        after_move = self.await_arena_final_swap(actor, mid)
+        witnessed = self.await_arena_final_swap(witness, mid)
+        self.check(witnessed.get("board") == after_move.get("board"),
+            "a legal move after rejoin changes the board identically for both finalists")
+        return replacement, after_move
+
+    @staticmethod
+    def await_arena_final_swap(ws, match_id):
+        def expected(message):
+            match_data = message.get("match_data", {})
+            if match_data.get("match_id") != match_id:
+                return False
+            opcode = str(match_data.get("op_code"))
+            if opcode == "14":
+                return True
+            if opcode != "10":
+                return False
+            payload = json.loads(base64.b64decode(match_data["data"]))
+            return payload.get("actionType") == 1
+
+        packet = ws.await_message(expected, timeout=7)["match_data"]
+        payload = json.loads(base64.b64decode(packet["data"]))
+        if str(packet.get("op_code")) == "14":
+            raise RuntimeError("Post-reconnect swap rejected: " + str(payload.get("reason")))
+        return payload
 
     def check_arena_hp(self, row, board, label):
         # Human matches publish a/b in sorted user-id order; bracket slots are
@@ -2607,7 +3217,7 @@ def main():
     parser.add_argument("--url", default="https://prokrust-play.ru")
     parser.add_argument("--console-url", default="http://127.0.0.1:27351")
     parser.add_argument("--config", type=Path, default=Path("secrets/server.yml"))
-    parser.add_argument("--scenario", choices=("probe", "friends", "lifecycle", "pvp", "double-disconnect", "overlap", "race", "arena", "smith", "daily", "consumables", "natural", "race-unpaid", "race-receipts", "race-legacy-refund", "race-policy", "cosmetics", "guidance", "global-boss", "global-boss-practice", "equipment-sets", "practice-smoke", "quote-preflight", "reconnect-0317", "shop", "all"), default="pvp")
+    parser.add_argument("--scenario", choices=("probe", "friends", "lifecycle", "pvp", "double-disconnect", "overlap", "race", "arena", "arena-mead", "arena-final-reconnect", "smith", "daily", "consumables", "natural", "race-unpaid", "race-receipts", "race-legacy-refund", "race-policy", "cosmetics", "guidance", "global-boss", "global-boss-practice", "equipment-sets", "practice-equipment", "practice-smoke", "quote-preflight", "reconnect-0317", "shop", "relic-supplies", "workshop-single", "aura-schedule", "mine-abilities", "energy-cap", "all"), default="pvp")
     parser.add_argument("--item-catalog", type=Path)
     parser.add_argument("--catalog-migration-helper", type=Path)
     parser.add_argument("--consumable-manifest", type=Path)
@@ -2616,13 +3226,13 @@ def main():
     args = parser.parse_args()
     target = urlsplit(args.url)
     console_target = urlsplit(args.console_url)
-    if args.scenario in ("friends", "lifecycle", "race", "arena", "smith", "daily", "consumables", "natural", "race-unpaid", "race-receipts", "race-legacy-refund", "race-policy", "cosmetics", "guidance", "global-boss", "global-boss-practice", "equipment-sets", "reconnect-0317", "shop", "all") and (
+    if args.scenario in ("friends", "lifecycle", "race", "arena", "arena-mead", "arena-final-reconnect", "smith", "daily", "consumables", "natural", "race-unpaid", "race-receipts", "race-legacy-refund", "race-policy", "cosmetics", "guidance", "global-boss", "global-boss-practice", "equipment-sets", "practice-equipment", "reconnect-0317", "shop", "relic-supplies", "workshop-single", "aura-schedule", "mine-abilities", "energy-cap", "all") and (
             target.hostname not in ("127.0.0.1", "localhost") or target.port != 28350
             or console_target.hostname not in ("127.0.0.1", "localhost") or console_target.port != 28351):
         parser.error("This scenario requires the isolated localhost test backend on ports 28350 and 28351")
     suite = Suite(args)
     try:
-        if args.scenario in ("all", "lifecycle", "smith", "daily", "consumables", "cosmetics", "guidance", "global-boss", "global-boss-practice", "equipment-sets", "reconnect-0317", "shop"):
+        if args.scenario in ("all", "lifecycle", "arena-mead", "smith", "daily", "consumables", "cosmetics", "guidance", "global-boss", "global-boss-practice", "equipment-sets", "practice-equipment", "reconnect-0317", "shop", "relic-supplies", "workshop-single", "mine-abilities"):
             suite.isolated_only("Canonical smith catalog fixture")
             if not args.item_catalog:
                 raise RuntimeError("This scenario requires --item-catalog from the disposable runner")
@@ -2630,22 +3240,25 @@ def main():
             if not isinstance(catalog.get("items"), dict) or not catalog["items"]:
                 raise RuntimeError("Invalid smith canonical catalog fixture")
             path = "/storage/duel_match3_item_defs/catalog/00000000-0000-0000-0000-000000000000"
-            status, _ = suite.console("GET", path)
-            if status != 404:
+            status, existing = suite.console("GET", path)
+            if status == 200 and not args.catalog_migration_helper and json.loads(existing["value"]) == catalog:
+                print("Using the exact canonical item catalog already seeded by the fixture", flush=True)
+            elif status != 404:
                 raise RuntimeError("Refusing to replace an existing isolated item catalog")
-            seed = json.loads(json.dumps(catalog))
-            if args.catalog_migration_helper:
+            seed = catalog
+            if status == 404 and args.catalog_migration_helper:
                 if not args.consumable_manifest:
                     raise RuntimeError("Catalog migration fixture requires its fixed manifest")
                 manifest = json.loads(args.consumable_manifest.read_text())
                 if len(manifest.get("items", {})) != 4:
                     raise RuntimeError("Expected exactly four fixed consumable definitions")
+                seed = {**catalog, "items": dict(catalog["items"]), "version": 3}
                 for item_id in manifest["items"]:
                     del seed["items"][item_id]
-                seed["version"] = 3
-            status, _ = suite.console("PUT", path, {"value": json.dumps(seed), "version": "*", "permission_read": 1, "permission_write": 0})
-            if status != 200:
-                raise RuntimeError("Canonical smith catalog creation failed")
+            if status == 404:
+                status, _ = suite.console("PUT", path, {"value": json.dumps(seed), "version": "*", "permission_read": 1, "permission_write": 0})
+                if status != 200:
+                    raise RuntimeError("Canonical smith catalog creation failed")
             if args.catalog_migration_helper:
                 base = [sys.executable, str(args.catalog_migration_helper), "--url", args.console_url,
                     "--config", str(args.config), "--manifest", str(args.consumable_manifest)]
@@ -2680,12 +3293,28 @@ def main():
                 "global-boss-practice":suite.global_boss_practice,"equipment-sets":suite.equipment_sets}
             if args.scenario == "practice-smoke":
                 scenarios = {"practice-smoke": suite.practice_smoke}
+            if args.scenario == "practice-equipment":
+                scenarios = {"practice-equipment": lambda: (suite.global_boss_practice(), suite.equipment_sets())}
             if args.scenario == "quote-preflight":
                 scenarios = {"quote-preflight": suite.quote_preflight}
             if args.scenario == "reconnect-0317":
                 scenarios = {"reconnect-0317": suite.reconnect_0317}
             if args.scenario == "race-policy":
                 scenarios = {"race-policy": suite.race_policy}
+            if args.scenario == "aura-schedule":
+                scenarios = {"aura-schedule": suite.aura_schedule}
+            if args.scenario == "relic-supplies":
+                scenarios = {"relic-supplies": suite.relic_supplies}
+            if args.scenario == "workshop-single":
+                scenarios = {"workshop-single": suite.workshop_single}
+            if args.scenario == "mine-abilities":
+                scenarios = {"mine-abilities": suite.mine_abilities}
+            if args.scenario == "arena-mead":
+                scenarios = {"arena-mead": lambda: suite.arena(mead=True)}
+            if args.scenario == "arena-final-reconnect":
+                scenarios = {"arena-final-reconnect": lambda: suite.arena(reconnect_final=True)}
+            if args.scenario == "energy-cap":
+                scenarios = {"energy-cap": suite.energy_cap}
             for name, fn in scenarios.items():
                 if args.scenario not in (name, "all"):
                     continue

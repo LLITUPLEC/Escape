@@ -15,12 +15,14 @@ namespace Project.Achievements
         private readonly RectTransform _root;
         private readonly TMP_FontAsset _font;
         private readonly float _size;
+        private readonly bool _alignRight;
 
-        public AchievementRewardDisplay(RectTransform root, float size, TMP_FontAsset font = null)
+        public AchievementRewardDisplay(RectTransform root, float size, TMP_FontAsset font = null, bool alignRight = false)
         {
             _root = root;
             _font = font;
             _size = size;
+            _alignRight = alignRight;
             var stack = root.gameObject.AddComponent<VerticalLayoutGroup>();
             stack.childAlignment = TextAnchor.MiddleLeft;
             stack.childControlHeight = stack.childControlWidth = true;
@@ -58,7 +60,7 @@ namespace Project.Achievements
             var root = ExpeditionUi.Rect(_root, "RewardLine", 0, 0, 1, 1);
             var layout = root.gameObject.AddComponent<HorizontalLayoutGroup>();
             layout.spacing = 5;
-            layout.childAlignment = TextAnchor.MiddleLeft;
+            layout.childAlignment = _alignRight ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
             layout.childControlHeight = layout.childControlWidth = true;
             layout.childForceExpandHeight = layout.childForceExpandWidth = false;
             var label = ExpeditionUi.Text(root, "MedalReward", "", _size, 0, 0, 1, 1);
@@ -73,6 +75,7 @@ namespace Project.Achievements
             label.fontSizeMax = _size;
             label.gameObject.AddComponent<LayoutElement>().minWidth = 0;
             var icon = ExpeditionUi.Fill(root, "MedalRewardIcon", 0, 0, 1, 1, Color.white);
+            if (_alignRight) icon.transform.SetAsFirstSibling();
             icon.preserveAspect = true;
             var size = icon.gameObject.AddComponent<LayoutElement>();
             size.minWidth = size.preferredWidth = _size * 1.08f;

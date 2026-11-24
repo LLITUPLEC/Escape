@@ -1,0 +1,10 @@
+{
+  "passed": true,
+  "endpoint": "https://prokrust-play.ru/escape-status",
+  "statusDuringMaintenance": true,
+  "publicApiDuringMaintenance": 503,
+  "publicWebsiteDuringMaintenance": 200,
+  "statusAfterReopening": false,
+  "publicApiAfterReopening": 200,
+  "backendDeployToolSupportsMaintenance": true
+}

@@ -84,7 +84,7 @@ namespace Project.UI
         {
             if (openArenaAsScene && !string.IsNullOrWhiteSpace(arenaSceneName))
             {
-                SceneManager.LoadScene(arenaSceneName);
+                ExpeditionSceneTransition.Load(arenaSceneName);
                 return;
             }
 

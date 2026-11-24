@@ -71,6 +71,141 @@ export function payloadOf(form,snapshot) {
     if (result.active && !result.title) throw new AuraError("title_required");
     return result;
 }
+
+export const MAX_SCHEDULE_SLOTS = 12;
+export const SCHEDULE_EFFECTS = {
+    all_stats_pct: {label:"Все характеристики", group:"PvE", min:-50, max:50, unit:"%"},
+    hp_pct: {label:"Здоровье", group:"PvE", min:-50, max:50, unit:"%"},
+    damage_pct: {label:"Урон", group:"PvE", min:-50, max:50, unit:"%"},
+    armor_pct: {label:"Броня", group:"PvE", min:-50, max:50, unit:"%"},
+    healing_pct: {label:"Лечение", group:"PvE", min:-50, max:50, unit:"%"},
+    crit_pct: {label:"Шанс крита", group:"PvE", min:-25, max:25, unit:"п.п."},
+    xp_bonus_pct: {label:"Опыт за PvE", group:"PvE", min:-50, max:50, unit:"%"},
+    gold_bonus_pct: {label:"Золото за PvE", group:"PvE", min:0, max:25, unit:"%"},
+    ore_bonus_pct: {label:"Руда за PvE", group:"PvE", min:0, max:25, unit:"%"},
+    mine_respawn_wait_pct: {label:"Сокращение ожидания шахты", group:"PvE", min:-50, max:75, unit:"%"},
+    mine_attack_discount_pct: {label:"Скидка на нападение в шахте", group:"PvE", min:0, max:50, unit:"%"},
+    pvp_affix_mode: {label:"Общий аффикс в PvP", group:"PvP", exclusiveWith:"pvp_classic_affix", options:{
+        random:"Случайный из пяти в каждом бою и один на этап турнира",
+    }},
+    pvp_classic_affix: {label:"Аффикс классической дуэли", group:"PvP", exclusiveWith:"pvp_affix_mode", options:{
+        overload:"Перегрузка", frozen:"Ледяной", scree:"Осыпь", bare_current:"Голый ток", mana_vampire:"Мана-вампир",
+    }},
+    race_goal_reduction_pct: {label:"Сокращение цели в Спуске", group:"PvP", min:0, max:20, unit:"%"},
+    race_bomb_turn_bonus: {label:"Усиление бомб в Спуске", group:"PvP", options:{
+        1:"Бомба снимает ещё 1 ману за каждые 5 ходов игрока",
+        0:"Обычное снятие маны",
+    }, numericOptions:true, defaultValue:1},
+    tournament_bet_win_bonus_pct: {label:"Прибавка за верный прогноз", group:"Турниры", min:0, max:20, unit:"п.п."},
+    tournament_bet_loss_reduction_pct: {label:"Снижение штрафа за неверный прогноз", group:"Турниры", min:0, max:20, unit:"п.п."},
+};
+
+const PRESET = [
+    {id:"wrath-of-the-abyss", title:"Гнев Бездны", description:"В PvE урон выше на 50%, а броня и лечение ниже на 30%. Время для рискованных походов.", damage_pct:50, armor_pct:-30, healing_pct:-30},
+    {id:"core-rift", title:"Трещина в ядре", description:"В любом PvP обоим соперникам достаётся общий случайный аффикс: Перегрузка, Ледяной, Осыпь, Голый ток или Мана-вампир. В турнире на каждом этапе свой аффикс, общий для всех пар этого этапа. В Спуске Голый ток уменьшает приток маны с камней вдвое и удваивает её потерю от бомб, а Мана-вампир даёт сопернику 2 маны за анкх.", pvp_affix_mode:"random"},
+    {id:"core-race", title:"Гонка к ядру", description:"В Спуске цель против человека ниже на 15%. Бонус к мане(каждые 5 ходов) распространяется и на бомбочки.", race_goal_reduction_pct:15, race_bomb_turn_bonus:1},
+    {id:"gold-vein", title:"Золотая жила", description:"За PvE дают на 25% больше опыта и на 15% больше золота и руды. Удачное время для похода в шахту.", xp_bonus_pct:25, gold_bonus_pct:15, ore_bonus_pct:15},
+    {id:"forge-of-fate", title:"Ковка судьбы", description:"В новых турнирных сетках верный прогноз прибавляет 40% к возможному призу в золоте и руде, неверный снимает 10%.", tournament_bet_win_bonus_pct:20, tournament_bet_loss_reduction_pct:10},
+    {id:"deep-pulse", title:"Пульс глубин", description:"Ожидание возрождения противников в шахте короче на 75%, здоровье игрока ниже на 25%, а нападение стоит на 30% дешевле.", mine_respawn_wait_pct:75, hp_pct:-25, mine_attack_discount_pct:30},
+];
+
+export function defaultSchedule() {
+    return {
+        schedule_enabled:true,
+        schedule_cycle_minutes:720,
+        schedule:PRESET.map((slot,index)=>({...slot, enabled:true, start_minute:720+index*120, duration_minutes:120})),
+    };
+}
+
+export function scheduleOf(value) {
+    return {
+        schedule_enabled:value?.schedule_enabled===true,
+        schedule_cycle_minutes:value?.schedule_cycle_minutes===1440 ? 1440 : 720,
+        schedule:Array.isArray(value?.schedule) ? clone(value.schedule.filter(object)) : [],
+    };
+}
+
+export function minuteOf(input) {
+    const match=/^([01]\d|2[0-3]):([0-5]\d)$/.exec(input || "");
+    return match ? Number(match[1])*60+Number(match[2]) : null;
+}
+
+export function clockText(minute) {
+    if (!Number.isInteger(minute)) return "—";
+    const local=((minute%1440)+1440)%1440;
+    return `${String(Math.floor(local/60)).padStart(2,"0")}:${String(local%60).padStart(2,"0")}`;
+}
+
+export function slotWindows(slot,cycle) {
+    const start=slot.start_minute, duration=slot.duration_minutes;
+    if (!Number.isInteger(start) || !Number.isInteger(duration) || duration<=0) return [];
+    const range=minute=>`${clockText(minute)}–${clockText(minute+duration)}`;
+    return cycle===720 ? [range(start),range(start+720)] : [range(start)];
+}
+
+export function schedulePayload(draft,snapshot) {
+    const {schedule_enabled:enabled,schedule_cycle_minutes:cycle,schedule}=draft;
+    if (typeof enabled!=="boolean" || ![720,1440].includes(cycle) || !Array.isArray(schedule) || schedule.length>MAX_SCHEDULE_SLOTS) {
+        throw new AuraError("invalid_schedule");
+    }
+    const ids=new Set(), occupied=Array(cycle).fill(null);
+    const slots=schedule.map(slot=>{
+        if (!object(slot) || typeof slot.id!=="string" || !/^[a-z0-9][a-z0-9_-]{0,47}$/.test(slot.id) || ids.has(slot.id) || typeof slot.enabled!=="boolean") {
+            throw new AuraError("invalid_schedule");
+        }
+        ids.add(slot.id);
+        const {start_minute:start,duration_minutes:duration}=slot;
+        const title=typeof slot.title==="string" ? slot.title.trim() : "";
+        const description=typeof slot.description==="string" ? slot.description.trim() : "";
+        const fail=code=>{
+            const error=new AuraError(code);
+            error.slotId=slot.id;
+            error.slotTitle=title || "Без названия";
+            throw error;
+        };
+        if (!title || title.length>120 || description.length>1500) fail("invalid_slot_text");
+        if (!Number.isInteger(start) || start<0 || start>=1440 || !Number.isInteger(duration) || duration<1 || duration>cycle) fail("invalid_slot_time");
+        for (const [key,effect] of Object.entries(SCHEDULE_EFFECTS)) {
+            if (!Object.hasOwn(slot,key)) continue;
+            if (effect.exclusiveWith && Object.hasOwn(slot,effect.exclusiveWith)) fail("conflicting_slot_effects");
+            const value=slot[key];
+            const valid=effect.options ? (effect.numericOptions ? Number.isInteger(value) : typeof value==="string") && Object.hasOwn(effect.options,value)
+                : Number.isInteger(value) && value>=effect.min && value<=effect.max;
+            if (!valid) fail("invalid_slot_effect");
+        }
+        if (slot.enabled) {
+            for (let offset=0;offset<duration;offset++) {
+                const minute=(start+offset)%cycle;
+                if (occupied[minute]) fail("overlapping_slots");
+                occupied[minute]=slot.id;
+            }
+        }
+        return {...slot,title,description};
+    });
+    return {...(snapshot?.value || {active:false}),schedule_enabled:enabled,schedule_cycle_minutes:cycle,schedule:slots};
+}
+
+export function currentAndNext(value,row,now=Math.floor(Date.now()/1000)) {
+    const manual=value && stateOf(value,row,now)==="running" ? {...windowOf(value,row),slot:value,manual:true} : null;
+    const {schedule_enabled:enabled,schedule_cycle_minutes:cycleMinutes,schedule}=scheduleOf(value);
+    let active=null, next=null;
+    if (enabled) {
+        const cycle=cycleMinutes*60;
+        const local=now+10800;
+        const cycleStart=local-local%cycle-10800;
+        for (const slot of schedule) {
+            if (!object(slot) || !slot.enabled || !Number.isInteger(slot.start_minute) || !Number.isInteger(slot.duration_minutes)
+                || slot.start_minute<0 || slot.start_minute>=1440 || slot.duration_minutes<1 || slot.duration_minutes>cycleMinutes) continue;
+            let start=cycleStart+(slot.start_minute%cycleMinutes)*60;
+            if (start>now) start-=cycle;
+            const end=start+slot.duration_minutes*60;
+            if (now<end && !active) active={slot,start,end};
+            const nextStart=start+cycle;
+            if (!next || nextStart<next.start) next={slot,start:nextStart,end:nextStart+slot.duration_minutes*60};
+        }
+    }
+    return {current:manual || active,next};
+}
 export function validateRow(row) {
     if (row===null) return null;
     const owners=[row?.user_id,row?.userId].filter(v=>v!==undefined);

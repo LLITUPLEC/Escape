@@ -17,7 +17,8 @@ namespace Project.UI
         {
             public string id, title, body, event_id; public long created_at; public bool claimed; public Attachment[] attachments;
             public string kind, action, theme_id, avatar_id;
-            public bool IsAppearanceUnlock => kind == "appearance_unlock" && action == "hero" && CharacterAppearance.IsTheme(theme_id);
+            public bool HasAppearanceKind => kind == "appearance_unlock" || kind == "legendary_appearance_unlock";
+            public bool IsAppearanceUnlock => HasAppearanceKind && action == "hero" && CharacterAppearance.IsTheme(theme_id);
         }
         [Serializable] public sealed class State { public bool ok; public string err; public int unread_count; public Message[] messages; }
         [Serializable] public sealed class ClaimResult
@@ -106,7 +107,7 @@ namespace Project.UI
         }
         public static bool Valid(State state) => state != null && state.ok && state.unread_count >= 0 &&
             (state.messages == null ? state.unread_count == 0 : state.messages.All(m => m != null && !string.IsNullOrEmpty(m.id) && m.id.Length <= 128 && m.created_at >= 0 &&
-                (m.kind != "appearance_unlock" || m.IsAppearanceUnlock && CharacterAppearance.IsValidId(m.avatar_id) && CharacterAppearance.ThemeFromId(m.avatar_id) == m.theme_id) &&
+                (!m.HasAppearanceKind || m.IsAppearanceUnlock && CharacterAppearance.IsValidId(m.avatar_id) && CharacterAppearance.ThemeFromId(m.avatar_id) == m.theme_id) &&
                 (m.attachments == null || m.attachments.All(a => a != null && a.amount > 0 && (!string.IsNullOrEmpty(a.def_id) && string.IsNullOrEmpty(a.resource) || string.IsNullOrEmpty(a.def_id) && (a.resource == "gold" || a.resource == "ore" || a.resource == "matter"))))) && state.messages.Count(m => !m.claimed) == state.unread_count);
         private static string MessageForError(string code) => code switch
         {

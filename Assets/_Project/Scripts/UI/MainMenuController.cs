@@ -1,12 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Threading;
-using System.Threading.Tasks;
-using Nakama;
 using Project.Character;
 using Project.Friends;
 using Project.Nakama;
-using Project.Utils;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -19,13 +17,6 @@ namespace Project.UI
 {
     public sealed class MainMenuController : MonoBehaviour
     {
-        [Header("Online Badge")]
-        [SerializeField] private RectTransform onlineBadgeParent;
-        [SerializeField] private GameObject onlineBadgePrefab;
-        [Header("Resources UI")]
-        [SerializeField] private float onlinePollSeconds = 5f;
-        [SerializeField] private float resourcesPollSeconds = 5f;
-        [SerializeField] private float match3StatsPollSeconds = 5f;
         [Header("Покупка энергии (+): иконки в рантайм-диалоге")]
         [Tooltip("В APK AssetDatabase недоступен, а пути вне Resources не грузятся — задайте те же спрайты, что на строках шапки, либо положите PNG в Assets/Resources/…")]
         [SerializeField] private Sprite energyBuyDialogEnergyIcon;
@@ -46,21 +37,9 @@ namespace Project.UI
         private const string HudMatterIconAssetPath = "Assets/_Project/img/resources_hud/matter.png";
         private const string HudEnergyIconAssetPath = "Assets/_Project/img/resources_hud/energy.png";
 
-        private const string RpcOnlinePingAndCount = "duel_online_ping_and_count";
-        private const string RpcMatch3StatsGet = "duel_match3_stats_get";
-        private const string PrefLastKnownUsername = "nakama.ui.last_known_username";
-        private const string PrefLastKnownUserId = "nakama.ui.last_known_user_id";
-        private const string PrefUserNameByUserIdPrefix = "nakama.ui.username.by_user_id.";
-        private Text _onlineCountText;
-        private TMP_Text _onlineCountTmp;
         private Text _playerUsernameText;
         private TMP_Text _playerUsernameTmp;
-        private CancellationTokenSource _onlineCts;
-        private GameObject _onlineBadgeInstance;
-        private RectTransform _onlineBadgeRect;
-        private int _lastOnlineCount = -1;
-        private string _lastUsername = "";
-        private Coroutine _badgePulseRoutine;
+        private CancellationTokenSource _sceneLifetime;
         private MainMenuXpProgressBar _xpProgressBar;
         private RectTransform _match3StatsRoot;
         private Text _match3PlayedText;
@@ -86,8 +65,6 @@ namespace Project.UI
         private readonly ResourceValueBinding _ingotsBinding = new("ingots");
         private readonly ResourceValueBinding _matterBinding = new("matter");
         private readonly ResourceValueBinding _keysBinding = new("keys");
-        private string _displayedResourceScope;
-        private bool _hasDisplayedResources;
         private Button _mineButton;
         private Button _mine3DButton;
         private Button _workshopButton;
@@ -100,15 +77,16 @@ namespace Project.UI
         private Button _serverAuraButton;
         private ServerAuraButtonView _serverAuraButtonView;
         private GameObject _serverAuraModalRoot;
-        private Text _serverAuraModalHeaderText;
+        private TMP_Text _serverAuraModalHeaderText;
+        private TMP_Text _serverAuraModalDescriptionText;
+        private ScrollRect _serverAuraModalDescriptionScroll;
         private RectTransform _serverAuraModalStatsRoot;
-        private Text _serverAuraModalFooterText;
+        private TMP_Text _serverAuraModalFooterText;
         private ServerAuraGetRpcResponse _serverAuraLast;
 
         private void Awake()
         {
             TryAutoAssignEyeSpritesInEditor();
-            EnsureOnlineBadge();
             EnsurePlayerUsernameLabel();
             EnsureServerAuraButton();
             EnsureHeaderResources();
@@ -131,15 +109,10 @@ namespace Project.UI
 
         private void OnEnable()
         {
-            _onlineCts = new CancellationTokenSource();
+            _sceneLifetime = new CancellationTokenSource();
             PlayerResourcesService.CachedResourcesChanged += OnCachedResourcesChanged;
-            NicknameService.UsernameChanged += OnNicknameUsernameChanged;
-            _ = OnlineLoopAsync(_onlineCts.Token);
-            _ = RefreshHeaderResourcesAsync(_onlineCts.Token);
-            _ = RefreshXpProgressBarAsync(_onlineCts.Token);
-            _ = RefreshMatch3StatsCardAsync(_onlineCts.Token);
-            _ = RefreshPlayerUsernameAsync(_onlineCts.Token);
-            _ = ServerAuraLoopAsync(_onlineCts.Token);
+            PlayerResourcesService.DisplayChanged += OnCachedResourcesChanged;
+            OnCachedResourcesChanged();
             EnsureMainMenuNavigationButtons();
             EnsureFriendsPanel();
             TryInstallEnergyHeaderPurchase();
@@ -150,18 +123,11 @@ namespace Project.UI
         private void OnDisable()
         {
             PlayerResourcesService.CachedResourcesChanged -= OnCachedResourcesChanged;
-            NicknameService.UsernameChanged -= OnNicknameUsernameChanged;
+            PlayerResourcesService.DisplayChanged -= OnCachedResourcesChanged;
             _energyHeaderPurchase = null;
-            _onlineCts?.Cancel();
-            _onlineCts?.Dispose();
-            _onlineCts = null;
-            if (_badgePulseRoutine != null)
-            {
-                StopCoroutine(_badgePulseRoutine);
-                _badgePulseRoutine = null;
-            }
-            if (_onlineBadgeRect != null)
-                _onlineBadgeRect.localScale = Vector3.one;
+            _sceneLifetime?.Cancel();
+            _sceneLifetime?.Dispose();
+            _sceneLifetime = null;
         }
 
         private void OnDestroy()
@@ -299,13 +265,13 @@ namespace Project.UI
         private void OpenMineScene()
         {
             if (!string.IsNullOrWhiteSpace(mineSceneName) && Application.CanStreamedLevelBeLoaded(mineSceneName))
-                SceneManager.LoadScene(mineSceneName);
+                ExpeditionSceneTransition.Load(mineSceneName);
         }
 
         private void OpenMine3DScene()
         {
             if (!string.IsNullOrWhiteSpace(mine3DSceneName) && Application.CanStreamedLevelBeLoaded(mine3DSceneName))
-                SceneManager.LoadScene(mine3DSceneName);
+                ExpeditionSceneTransition.Load(mine3DSceneName);
             else
                 Debug.LogWarning("[MainMenu] Сцена MineScene3D не в Build Settings. Tools/UI/Создать сцену MineScene3D");
         }
@@ -313,7 +279,7 @@ namespace Project.UI
         private void OpenWorkshopScene()
         {
             if (!string.IsNullOrWhiteSpace(workshopSceneName) && Application.CanStreamedLevelBeLoaded(workshopSceneName))
-                SceneManager.LoadScene(workshopSceneName);
+                ExpeditionSceneTransition.Load(workshopSceneName);
         }
 
         private void EnsureMatch3StatsCard()
@@ -386,64 +352,32 @@ namespace Project.UI
             Anchor(_match3LossesText.rectTransform, new Vector2(0.64f, 0.02f), new Vector2(0.92f, 0.24f), TextAnchor.MiddleRight);
         }
 
-        private async Task RefreshMatch3StatsCardAsync(CancellationToken ct)
+        internal void DisplayShelterSnapshot(ShelterSnapshot snapshot)
         {
-            EnsureMatch3StatsCard();
-            if (!HasMatch3StatsBindings()) return;
-            try
-            {
-                if (NakamaBootstrap.Instance == null)
-                {
-                    SetMatch3StatsUnknown();
-                    if (debugUiStats) Debug.Log("[MainMenu] Match3Stats: NakamaBootstrap.Instance == null");
-                    return;
-                }
+            RenderHeaderResources(snapshot.resources);
+            SetPlayerUsernameText(snapshot.username);
+            EnsureXpProgressBar();
+            _xpProgressBar?.ApplyXp(snapshot.xp);
+            SetMatch3Text(ref _match3PlayedText, ref _match3PlayedTmp, Mathf.Max(0, snapshot.played).ToString());
+            SetMatch3Text(ref _match3WinsText, ref _match3WinsTmp, Mathf.Max(0, snapshot.wins).ToString());
+            SetMatch3Text(ref _match3LossesText, ref _match3LossesTmp, Mathf.Max(0, snapshot.losses).ToString());
+            if (snapshot.aura?.ok != true) return;
+            var previous = _serverAuraLast;
+            _serverAuraLast = snapshot.aura;
+            ApplyServerAuraButtonVisual();
+            if (_serverAuraModalRoot != null && _serverAuraModalRoot.activeSelf &&
+                !string.Equals(JsonUtility.ToJson(previous), JsonUtility.ToJson(_serverAuraLast), StringComparison.Ordinal))
+                PopulateServerAuraModal(_serverAuraLast);
+        }
 
-                await NakamaBootstrap.Instance.EnsureConnectedAsync(ct);
-                if (!NakamaBootstrap.Instance.IsReady || NakamaBootstrap.Instance.Client == null || NakamaBootstrap.Instance.Session == null)
-                {
-                    SetMatch3StatsUnknown();
-                    if (debugUiStats)
-                        Debug.Log("[MainMenu] Match3Stats: Nakama not ready " +
-                                  $"IsReady={NakamaBootstrap.Instance.IsReady} " +
-                                  $"Client={(NakamaBootstrap.Instance.Client != null)} " +
-                                  $"Session={(NakamaBootstrap.Instance.Session != null)}");
-                    return;
-                }
-
-                var rpc = await NakamaBootstrap.Instance.Client.RpcAsync(
-                    NakamaBootstrap.Instance.Session, RpcMatch3StatsGet, "{}");
-                var payload = rpc?.Payload;
-                if (string.IsNullOrEmpty(payload))
-                {
-                    SetMatch3StatsUnknown();
-                    if (debugUiStats) Debug.Log("[MainMenu] Match3Stats RPC payload empty/null.");
-                    return;
-                }
-
-                var model = JsonUtility.FromJson<Match3StatsRpcResponse>(payload);
-                if (model == null || !model.ok)
-                {
-                    SetMatch3StatsUnknown();
-                    if (debugUiStats)
-                        Debug.Log($"[MainMenu] Match3Stats RPC not ok. payload={payload}");
-                    return;
-                }
-
-                var played = Mathf.Max(0, model.played).ToString();
-                var wins = Mathf.Max(0, model.wins).ToString();
-                var losses = Mathf.Max(0, model.losses).ToString();
-                SetMatch3Text(ref _match3PlayedText, ref _match3PlayedTmp, played);
-                SetMatch3Text(ref _match3WinsText, ref _match3WinsTmp, wins);
-                SetMatch3Text(ref _match3LossesText, ref _match3LossesTmp, losses);
-                if (debugUiStats)
-                    Debug.Log($"[MainMenu] Match3Stats OK. played={played} wins={wins} losses={losses} raw={payload}");
-            }
-            catch
-            {
-                SetMatch3StatsUnknown();
-                if (debugUiStats) Debug.Log("[MainMenu] Match3Stats exception (see previous).");
-            }
+        internal void ClearShelterSnapshot()
+        {
+            SetPlayerUsernameText("—");
+            SetMatch3StatsUnknown();
+            _xpProgressBar?.Clear();
+            SetHeaderResourcesUnknown();
+            _serverAuraLast = null;
+            ApplyServerAuraButtonVisual();
         }
 
         private void SetMatch3StatsUnknown()
@@ -616,37 +550,6 @@ namespace Project.UI
 #endif
         }
 
-        private void EnsureOnlineBadge()
-        {
-            if (_onlineCountText != null || _onlineCountTmp != null) return;
-
-            // Badge is expected to be present in MainMenuHudOverlay prefab as a child.
-            var parent = ResolveMainMenuHudLayoutRoot();
-            if (parent == null) return;
-
-            if (_onlineBadgeInstance == null)
-            {
-                var badgeRt = FindRectTransformChildByName(parent, "OnlinePlayersBadge");
-                if (badgeRt == null)
-                {
-                    if (debugUiStats)
-                        Debug.Log("[MainMenu] OnlinePlayersBadge root not found under HUD/Canvas.");
-                    return;
-                }
-                _onlineBadgeInstance = badgeRt.gameObject;
-            }
-            _onlineBadgeRect = _onlineBadgeInstance.transform as RectTransform;
-
-            _onlineCountText = FindTextUnder(_onlineBadgeInstance.transform, "CountText");
-            _onlineCountTmp = FindTmpTextUnder(_onlineBadgeInstance.transform, "CountText");
-            SetOnlineCountText("—");
-            if (debugUiStats)
-            {
-                Debug.Log("[MainMenu] OnlinePlayersBadge bindings: " +
-                          $"CountText(Text={_onlineCountText != null}, TMP={_onlineCountTmp != null}).");
-            }
-        }
-
         private void EnsurePlayerUsernameLabel()
         {
             if (_playerUsernameText != null || _playerUsernameTmp != null) return;
@@ -659,9 +562,7 @@ namespace Project.UI
 
             _playerUsernameText = FindTextUnder(logoRoot, "Label");
             _playerUsernameTmp = FindTmpTextUnder(logoRoot, "Label");
-            var cached = GetCachedUsernameForCurrentContext();
-            _lastUsername = string.IsNullOrWhiteSpace(cached) ? "—" : cached;
-            SetPlayerUsernameText(_lastUsername);
+            SetPlayerUsernameText("—");
         }
 
         private void EnsureRatingButtonSteamFx()
@@ -737,9 +638,12 @@ namespace Project.UI
             var dim = ExpeditionUi.Fill(parent, "ServerAuraModal", 0, 0, 1, 1, new Color(.02f, .045f, .055f, .96f));
             _serverAuraModalRoot = dim.gameObject;
             var panel = ExpeditionUi.Panel(dim.transform, "Panel", .055f, .065f, .945f, .935f).rectTransform;
-            _serverAuraModalHeaderText = ExpeditionUi.Rect(panel, "Header", .055f, .447f, .945f, .628f).gameObject.AddComponent<Text>();
+            _serverAuraModalHeaderText = ExpeditionUi.Text(panel, "Header", string.Empty, 42,
+                .055f, .575f, .945f, .63f, TextAlignmentOptions.Center);
+            _serverAuraModalDescriptionScroll = ExpeditionSystemDialogs.AuraDescription(panel, out _serverAuraModalDescriptionText);
             _serverAuraModalStatsRoot = ExpeditionUi.Rect(panel, "Effects", .05f, .138f, .95f, .442f);
-            _serverAuraModalFooterText = ExpeditionUi.Rect(panel, "Footer", .055f, .087f, .945f, .134f).gameObject.AddComponent<Text>();
+            _serverAuraModalFooterText = ExpeditionUi.Text(panel, "Footer", string.Empty, 25,
+                .055f, .087f, .945f, .134f, TextAlignmentOptions.Center);
             ExpeditionUi.Button(panel, "CloseButton", "ЗАКРЫТЬ", .24f, .018f, .76f, .079f, HideServerAuraModal, false, 31);
             ExpeditionSystemDialogs.ApplyAura(_serverAuraModalRoot, _serverAuraModalHeaderText, _serverAuraModalFooterText);
 
@@ -765,7 +669,8 @@ namespace Project.UI
 
         private void PopulateServerAuraModal(ServerAuraGetRpcResponse r)
         {
-            if (_serverAuraModalHeaderText == null || _serverAuraModalStatsRoot == null || _serverAuraModalFooterText == null)
+            if (_serverAuraModalHeaderText == null || _serverAuraModalDescriptionText == null ||
+                _serverAuraModalStatsRoot == null || _serverAuraModalFooterText == null)
                 return;
 
             for (var i = _serverAuraModalStatsRoot.childCount - 1; i >= 0; i--)
@@ -777,81 +682,71 @@ namespace Project.UI
 
             if (r == null || !r.ok)
             {
-                _serverAuraModalHeaderText.text = "Не удалось загрузить данные аномалии. Проверьте подключение.";
-                _serverAuraModalFooterText.text = "";
+                SetAuraModalText("Данные недоступны", "Не удалось загрузить данные аномалии. Проверьте подключение.", string.Empty);
                 return;
             }
 
             if (!r.active)
             {
-                _serverAuraModalHeaderText.text = "Сейчас нет активной серверной аномалии для PvE match3.";
-                _serverAuraModalFooterText.text = "";
+                SetAuraModalText("Аномалия рассеялась", "Сейчас нет активной серверной аномалии.", string.Empty);
                 return;
             }
 
-            var header = new System.Text.StringBuilder();
-            if (!string.IsNullOrWhiteSpace(r.title))
-                header.AppendLine(r.title.Trim());
-            if (!string.IsNullOrWhiteSpace(r.description))
-                header.AppendLine(r.description.Trim());
+            var footer = string.Empty;
             if (r.endsAtUnix > 0)
             {
                 var dto = DateTimeOffset.FromUnixTimeSeconds(r.endsAtUnix).ToLocalTime();
-                header.AppendLine("Рассеется " + dto.ToString("g", CultureInfo.CurrentCulture));
+                footer = "Рассеется " + dto.ToString("g", CultureInfo.CurrentCulture);
             }
             else if (r.durationHours > 0.5f)
-                header.AppendLine($"Длительность около {r.durationHours:0.#} ч");
+                footer = $"Длительность около {r.durationHours:0.#} ч";
+            SetAuraModalText(string.IsNullOrWhiteSpace(r.title) ? "Аномалия сервера" : r.title.Trim(),
+                r.description?.Trim() ?? string.Empty, footer);
 
-            _serverAuraModalHeaderText.text = header.ToString().TrimEnd();
-
-            var effects = new (string label, string icon, float amount)[]
+            var effects = new List<(string label, string icon, string text, bool? beneficial)>();
+            void AddPercentage(string label, string icon, float amount, bool points = false)
             {
-                ("Все статы (кроме крита)", "hero", r.allStatsPct),
-                ("Крит", "critical", r.critPct),
-                ("Здоровье", "health", r.hpPct),
-                ("Урон", "damage", r.damagePct),
-                ("Броня", "armor", r.armorPct),
-                ("Лечение", "healing", r.healingPct),
-                ("Опыт", "blueprint", r.xpBonusPct),
-                ("Таймер возрождения монстров", "pickaxe", r.mineRespawnWaitPct),
-            };
+                if (Mathf.Abs(amount) < .0001f) return;
+                var sign = amount > 0 ? "+" : string.Empty;
+                effects.Add((label, icon, $"{sign}{amount:0.#}{(points ? " п.п." : "%")}", amount > 0));
+            }
+
+            AddPercentage("Все статы (кроме крита)", "hero", r.allStatsPct);
+            AddPercentage("Шанс крита", "critical", r.critPct, true);
+            AddPercentage("Здоровье", "health", r.hpPct);
+            AddPercentage("Урон", "damage", r.damagePct);
+            AddPercentage("Броня", "armor", r.armorPct);
+            AddPercentage("Лечение", "healing", r.healingPct);
+            AddPercentage("Опыт", "blueprint", r.xpBonusPct);
+            AddPercentage("Сокращение ожидания", "pickaxe", r.mineRespawnWaitPct);
+            AddPercentage("Золото за победу", "gold", r.goldBonusPct);
+            AddPercentage("Руда за победу", "ore", r.oreBonusPct);
+            AddPercentage("Скидка на нападение", "pickaxe", r.mineAttackDiscountPct);
+            AddPercentage("Снижение цели в Спуске", "crystal", r.raceGoalReductionPct);
+            AddPercentage("Прибавка за прогноз", "arena", r.tournamentBetWinBonusPct, true);
+            AddPercentage("Снижение штрафа за прогноз", "arena", r.tournamentBetLossReductionPct, true);
+            if (r.raceBombTurnBonus)
+                effects.Add(("Списание маны", "crystal", "Бонус бомб", true));
+            if (r.pvpAffixMode == "random")
+                effects.Add(("Аффикс PvP", "critical", "Случайный", null));
+            else if (Project.Match3.AffixCatalog.TryGetBuiltin(r.pvpClassicAffix, out var affix, out _))
+                effects.Add(("Аффикс дуэли", "critical", affix, null));
+
+            var rows = Mathf.Max(4, (effects.Count + 1) / 2);
             var position = 0;
             foreach (var effect in effects)
-                if (Mathf.Abs(effect.amount) >= .0001f)
-                    ExpeditionSystemDialogs.AuraEffect(_serverAuraModalStatsRoot, position++, effect.label, effect.icon, effect.amount);
-
-            _serverAuraModalFooterText.text = "Эффекты действуют в боях шахты (PvE).";
+                ExpeditionSystemDialogs.AuraEffect(_serverAuraModalStatsRoot, position++, rows,
+                    effect.label, effect.icon, effect.text, effect.beneficial);
         }
 
-        private async Task ServerAuraLoopAsync(CancellationToken ct)
+        private void SetAuraModalText(string title, string description, string footer)
         {
-            // Как у ресурсов: сразу ждём connect и тянем данные (не ждать 45 с после раннего miss).
-            await Task.Yield();
-            while (!ct.IsCancellationRequested)
-            {
-                try
-                {
-                    await RefreshServerAuraAsync(ct).ConfigureAwait(true);
-                }
-                catch (OperationCanceledException)
-                {
-                    break;
-                }
-                catch (Exception e)
-                {
-                    if (debugUiStats)
-                        Debug.LogWarning("[MainMenu] Server aura: " + e.Message);
-                }
-
-                try
-                {
-                    await Task.Delay(TimeSpan.FromSeconds(15), ct).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException)
-                {
-                    break;
-                }
-            }
+            _serverAuraModalHeaderText.text = title;
+            _serverAuraModalDescriptionText.text = description;
+            _serverAuraModalFooterText.text = footer;
+            _serverAuraModalDescriptionScroll.StopMovement();
+            LayoutRebuilder.ForceRebuildLayoutImmediate(_serverAuraModalDescriptionText.rectTransform);
+            _serverAuraModalDescriptionText.rectTransform.anchoredPosition = Vector2.zero;
         }
 
         private void ApplyServerAuraButtonVisual()
@@ -861,38 +756,6 @@ namespace Project.UI
             var active = _serverAuraLast != null && _serverAuraLast.ok && _serverAuraLast.active;
             var endsAt = active ? _serverAuraLast.endsAtUnix : 0L;
             _serverAuraButtonView.SetAnomalyActive(active, endsAt);
-        }
-
-        private async Task RefreshServerAuraAsync(CancellationToken ct)
-        {
-            if (NakamaBootstrap.Instance == null)
-                return;
-
-            try
-            {
-                await NakamaBootstrap.Instance.EnsureConnectedAsync(ct).ConfigureAwait(true);
-                if (!NakamaBootstrap.Instance.IsReady ||
-                    NakamaBootstrap.Instance.Client == null ||
-                    NakamaBootstrap.Instance.Session == null)
-                    return;
-
-                var resp = await ServerAuraRpc.GetAsync(
-                        NakamaBootstrap.Instance.Client,
-                        NakamaBootstrap.Instance.Session,
-                        ct)
-                    .ConfigureAwait(true);
-                _serverAuraLast = resp;
-                ApplyServerAuraButtonVisual();
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception e)
-            {
-                if (debugUiStats)
-                    Debug.LogWarning("[MainMenu] Server aura refresh: " + e.Message);
-            }
         }
 
         private void EnsureHeaderResources()
@@ -938,8 +801,8 @@ namespace Project.UI
                 _hudEnergySprite,
                 _hudMatterSprite,
                 _hudGoldSprite,
-                async ct => { await RefreshHeaderResourcesAsync(ct).ConfigureAwait(true); },
-                _onlineCts != null ? _onlineCts.Token : CancellationToken.None);
+                null,
+                _sceneLifetime != null ? _sceneLifetime.Token : CancellationToken.None);
             _energyHeaderPurchase.EnsurePlusOnEnergyRow(searchRoot);
         }
 
@@ -1006,20 +869,15 @@ namespace Project.UI
             return Resources.Load<Sprite>(resourcesPath);
         }
 
-        private void OnNicknameUsernameChanged(string username)
-        {
-            if (string.IsNullOrWhiteSpace(username)) return;
-            _lastUsername = username;
-            SetPlayerUsernameText(username);
-            var userId = NakamaBootstrap.Instance?.Session?.UserId;
-            CacheKnownUsername(userId, username);
-        }
-
         private void OnCachedResourcesChanged()
         {
             if (!PlayerResourcesService.TryReadCached(out var cached) || cached == null) return;
-            _displayedResourceScope = LocalAccountCacheScope.Current;
-            _hasDisplayedResources = true;
+            RenderHeaderResources(cached);
+        }
+
+        private void RenderHeaderResources(PlayerResourcesRpcResponse cached)
+        {
+            cached = PlayerResourcesService.ForDisplay(cached);
             EnsureHeaderResources();
             if (!HasAnyHeaderResourceBindings()) return;
             SetHeaderResourceText(_energyBinding, FormatEnergy(cached.energy));
@@ -1028,62 +886,6 @@ namespace Project.UI
             SetHeaderResourceText(_ingotsBinding, FormatCompact(cached.ingots));
             SetHeaderResourceText(_matterBinding, FormatCompact(cached.matter));
             SetHeaderResourceText(_keysBinding, FormatCompact(cached.keys));
-        }
-
-        private async Task RefreshHeaderResourcesAsync(CancellationToken ct)
-        {
-            EnsureHeaderResources();
-            if (!HasAnyHeaderResourceBindings()) return;
-
-            var scope = LocalAccountCacheScope.Current;
-            if (!string.Equals(scope, _displayedResourceScope, StringComparison.Ordinal))
-            {
-                _displayedResourceScope = scope;
-                _hasDisplayedResources = false;
-                SetHeaderResourcesUnknown();
-            }
-            // Use the startup cache once, instead of repainting it on every periodic refresh.
-            if (!_hasDisplayedResources && PlayerResourcesService.TryReadCached(out var cached))
-            {
-                _hasDisplayedResources = true;
-                SetHeaderResourceText(_energyBinding, FormatEnergy(cached.energy));
-                SetHeaderResourceText(_oreBinding, FormatCompact(cached.ore));
-                SetHeaderResourceText(_goldBinding, FormatCompact(cached.gold));
-                SetHeaderResourceText(_ingotsBinding, FormatCompact(cached.ingots));
-                SetHeaderResourceText(_matterBinding, FormatCompact(cached.matter));
-                SetHeaderResourceText(_keysBinding, FormatCompact(cached.keys));
-            }
-
-            try
-            {
-                var model = await PlayerResourcesService.GetAsync(ct);
-                if (model == null || !model.ok)
-                {
-                    if (!_hasDisplayedResources) SetHeaderResourcesUnknown();
-                    if (debugUiStats)
-                        Debug.Log($"[MainMenu] PlayerResources RPC not ok. err={model?.err}");
-                    return;
-                }
-
-                _displayedResourceScope = LocalAccountCacheScope.Current;
-                _hasDisplayedResources = true;
-                SetHeaderResourceText(_energyBinding, FormatEnergy(model.energy));
-                SetHeaderResourceText(_oreBinding, FormatCompact(model.ore));
-                SetHeaderResourceText(_goldBinding, FormatCompact(model.gold));
-                SetHeaderResourceText(_ingotsBinding, FormatCompact(model.ingots));
-                SetHeaderResourceText(_matterBinding, FormatCompact(model.matter));
-                SetHeaderResourceText(_keysBinding, FormatCompact(model.keys));
-            }
-            catch (OperationCanceledException)
-            {
-                // Scene is closing or object was disabled.
-            }
-            catch (Exception e)
-            {
-                if (!_hasDisplayedResources) SetHeaderResourcesUnknown();
-                if (debugUiStats)
-                    Debug.Log("[MainMenu] PlayerResources exception: " + e.Message);
-            }
         }
 
         private void EnsureXpProgressBar()
@@ -1101,13 +903,6 @@ namespace Project.UI
 
             _xpProgressBar = barRt.GetComponent<MainMenuXpProgressBar>()
                              ?? barRt.gameObject.AddComponent<MainMenuXpProgressBar>();
-        }
-
-        private async Task RefreshXpProgressBarAsync(CancellationToken ct)
-        {
-            EnsureXpProgressBar();
-            if (_xpProgressBar == null) return;
-            await _xpProgressBar.RefreshFromServerAsync(ct);
         }
 
         private void SetHeaderResourcesUnknown()
@@ -1130,183 +925,6 @@ namespace Project.UI
                    _keysBinding.IsBound;
         }
 
-        private async Task OnlineLoopAsync(CancellationToken ct)
-        {
-            var nextStatsRefreshAt = 0f;
-            var nextUsernameRefreshAt = 0f;
-            var nextResourcesRefreshAt = 0f;
-            while (!ct.IsCancellationRequested)
-            {
-                await RefreshOnlineCountAsync(ct);
-                if (Time.unscaledTime >= nextStatsRefreshAt)
-                {
-                    await RefreshMatch3StatsCardAsync(ct);
-                    nextStatsRefreshAt = Time.unscaledTime + Mathf.Max(2f, match3StatsPollSeconds);
-                }
-                if (Time.unscaledTime >= nextUsernameRefreshAt)
-                {
-                    await RefreshPlayerUsernameAsync(ct);
-                    nextUsernameRefreshAt = Time.unscaledTime + Mathf.Max(2f, onlinePollSeconds);
-                }
-                if (Time.unscaledTime >= nextResourcesRefreshAt)
-                {
-                    await RefreshHeaderResourcesAsync(ct);
-                    await RefreshXpProgressBarAsync(ct);
-                    nextResourcesRefreshAt = Time.unscaledTime + Mathf.Max(2f, resourcesPollSeconds);
-                }
-                try
-                {
-                    await Task.Delay(TimeSpan.FromSeconds(Mathf.Max(1f, onlinePollSeconds)), ct);
-                }
-                catch (TaskCanceledException)
-                {
-                    return;
-                }
-            }
-        }
-
-        private async Task RefreshOnlineCountAsync(CancellationToken ct)
-        {
-            EnsureOnlineBadge();
-            if (_onlineCountText == null && _onlineCountTmp == null) return;
-
-            try
-            {
-                if (NakamaBootstrap.Instance == null)
-                {
-                    SetOnlineCountText("—");
-                    if (debugUiStats) Debug.Log("[MainMenu] OnlineCount: NakamaBootstrap.Instance == null");
-                    return;
-                }
-
-                await NakamaBootstrap.Instance.EnsureConnectedAsync(ct);
-                if (!NakamaBootstrap.Instance.IsReady)
-                {
-                    SetOnlineCountText("—");
-                    if (debugUiStats) Debug.Log($"[MainMenu] OnlineCount: Nakama not ready. IsReady={NakamaBootstrap.Instance.IsReady}");
-                    return;
-                }
-
-                var rpc = await NakamaBootstrap.Instance.Client.RpcAsync(
-                    NakamaBootstrap.Instance.Session, RpcOnlinePingAndCount, "{}");
-
-                var payload = rpc?.Payload;
-                if (string.IsNullOrEmpty(payload))
-                {
-                    SetOnlineCountText("—");
-                    if (debugUiStats) Debug.Log("[MainMenu] OnlineCount RPC payload empty/null.");
-                    return;
-                }
-
-                var model = JsonUtility.FromJson<OnlineCountRpcResponse>(payload);
-                if (model == null || !model.ok)
-                {
-                    SetOnlineCountText("—");
-                    if (debugUiStats) Debug.Log($"[MainMenu] OnlineCount RPC not ok. payload={payload}");
-                    return;
-                }
-
-                var count = Mathf.Max(1, model.count);
-                SetOnlineCountText(count.ToString());
-                if (_lastOnlineCount >= 0 && _lastOnlineCount != count)
-                {
-                    TriggerBadgePulse();
-                }
-                _lastOnlineCount = count;
-                if (debugUiStats) Debug.Log($"[MainMenu] OnlineCount OK. count={count} raw={payload}");
-            }
-            catch
-            {
-                SetOnlineCountText("—");
-                if (debugUiStats) Debug.Log("[MainMenu] OnlineCount exception (see previous).");
-            }
-        }
-
-        private async Task RefreshPlayerUsernameAsync(CancellationToken ct)
-        {
-            EnsurePlayerUsernameLabel();
-            if (_playerUsernameText == null && _playerUsernameTmp == null) return;
-
-            try
-            {
-                if (NakamaBootstrap.Instance == null)
-                {
-                    await ApplyPlayerUsernameOnMainThreadAsync("—");
-                    return;
-                }
-
-                await NakamaBootstrap.Instance.EnsureConnectedAsync(ct).ConfigureAwait(false);
-                if (NakamaBootstrap.Instance.Session == null || NakamaBootstrap.Instance.Client == null)
-                {
-                    await ApplyPlayerUsernameOnMainThreadAsync("—");
-                    return;
-                }
-
-                // Тот же источник, что у CharacterHudOverlay (RPC), а не GetAccountAsync:
-                // клиентский Account иногда отдаёт пустой Username, пока RPC уже видит актуальный ник.
-                string username = null;
-                var status = await NicknameService.GetStatusAsync(ct).ConfigureAwait(false);
-                if (status != null && status.ok && !string.IsNullOrWhiteSpace(status.username))
-                    username = status.username.Trim();
-
-                if (string.IsNullOrWhiteSpace(username))
-                    username = NakamaBootstrap.Instance.Session?.Username;
-
-                if (string.IsNullOrWhiteSpace(username))
-                {
-                    try
-                    {
-                        var acc = await NakamaBootstrap.Instance.Client.GetAccountAsync(
-                            NakamaBootstrap.Instance.Session,
-                            canceller: ct).ConfigureAwait(false);
-                        username = acc?.User?.Username;
-                    }
-                    catch (Exception e) when (e.Message != null &&
-                                               e.Message.IndexOf("Refresh token", StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        await NakamaBootstrap.Instance.RecoverSessionAfterRefreshFailureAsync(ct)
-                            .ConfigureAwait(false);
-                        var acc = await NakamaBootstrap.Instance.Client.GetAccountAsync(
-                            NakamaBootstrap.Instance.Session,
-                            canceller: ct).ConfigureAwait(false);
-                        username = acc?.User?.Username;
-                    }
-                }
-
-                var nextUsername = string.IsNullOrWhiteSpace(username) ? "—" : username.Trim();
-                await ApplyPlayerUsernameOnMainThreadAsync(nextUsername);
-
-                if (!string.IsNullOrWhiteSpace(username))
-                {
-                    var userId = NakamaBootstrap.Instance.Session?.UserId;
-                    await MainThreadDispatcher.RunAsync(() => CacheKnownUsername(userId, username.Trim()))
-                        .ConfigureAwait(false);
-                }
-            }
-            catch
-            {
-                var fallback = await MainThreadDispatcher
-                    .RunAsync(GetCachedUsernameForCurrentContext)
-                    .ConfigureAwait(false);
-                var next = string.IsNullOrWhiteSpace(fallback) ? "—" : fallback;
-                await ApplyPlayerUsernameOnMainThreadAsync(next);
-            }
-        }
-
-        private async Task ApplyPlayerUsernameOnMainThreadAsync(string value)
-        {
-            await MainThreadDispatcher.RunAsync(() =>
-            {
-                if (string.Equals(_lastUsername, value, StringComparison.Ordinal) &&
-                    ((_playerUsernameTmp != null && _playerUsernameTmp.text == value) ||
-                     (_playerUsernameText != null && _playerUsernameText.text == value)))
-                    return;
-
-                _lastUsername = value ?? "—";
-                SetPlayerUsernameText(_lastUsername);
-            }).ConfigureAwait(false);
-        }
-
         private static RectTransform FindCanvasRoot()
         {
             var canvas = FindFirstObjectByType<Canvas>();
@@ -1322,8 +940,7 @@ namespace Project.UI
             var selfRt = transform as RectTransform;
             if (selfRt != null)
             {
-                if (FindRectTransformChildByName(selfRt, "OnlinePlayersBadge") != null ||
-                    FindRectTransformChildByName(selfRt, "Match3StatsCard") != null)
+                if (FindRectTransformChildByName(selfRt, "Match3StatsCard") != null)
                     return selfRt;
             }
 
@@ -1458,12 +1075,6 @@ namespace Project.UI
             return hasPlayed && hasWins && hasLosses;
         }
 
-        private void SetOnlineCountText(string value)
-        {
-            if (_onlineCountText != null) _onlineCountText.text = value;
-            if (_onlineCountTmp != null) _onlineCountTmp.text = value;
-        }
-
         private void SetPlayerUsernameText(string value)
         {
             if (_playerUsernameText != null) _playerUsernameText.text = value;
@@ -1473,41 +1084,6 @@ namespace Project.UI
                 // Как в CharacterNicknameEditor: после async TMP иногда не пересобирает mesh.
                 _playerUsernameTmp.ForceMeshUpdate(ignoreActiveState: true);
             }
-        }
-
-        private static void CacheKnownUsername(string userId, string username)
-        {
-            if (string.IsNullOrWhiteSpace(username))
-                return;
-
-            if (!string.IsNullOrWhiteSpace(userId))
-            {
-                PlayerPrefs.SetString(PrefLastKnownUserId, userId);
-                PlayerPrefs.SetString(PrefUserNameByUserIdPrefix + userId, username);
-            }
-            PlayerPrefs.SetString(PrefLastKnownUsername, username);
-            PlayerPrefs.Save();
-        }
-
-        private static string GetCachedUsernameForCurrentContext()
-        {
-            var currentUserId = NakamaBootstrap.Instance?.Session?.UserId;
-            if (!string.IsNullOrWhiteSpace(currentUserId))
-            {
-                var perUser = PlayerPrefs.GetString(PrefUserNameByUserIdPrefix + currentUserId, "");
-                if (!string.IsNullOrWhiteSpace(perUser))
-                    return perUser;
-            }
-
-            var lastUserId = PlayerPrefs.GetString(PrefLastKnownUserId, "");
-            if (!string.IsNullOrWhiteSpace(currentUserId) &&
-                !string.IsNullOrWhiteSpace(lastUserId) &&
-                !string.Equals(currentUserId, lastUserId, StringComparison.Ordinal))
-            {
-                return "";
-            }
-
-            return PlayerPrefs.GetString(PrefLastKnownUsername, "");
         }
 
         private static RectTransform FindRectTransformChildByName(Transform root, string name)
@@ -1567,43 +1143,6 @@ namespace Project.UI
             if (txt != null) txt.alignment = align;
         }
 
-        private void TriggerBadgePulse()
-        {
-            if (_onlineBadgeRect == null) return;
-            if (_badgePulseRoutine != null)
-                StopCoroutine(_badgePulseRoutine);
-            _badgePulseRoutine = StartCoroutine(BadgePulseRoutine());
-        }
-
-        private System.Collections.IEnumerator BadgePulseRoutine()
-        {
-            if (_onlineBadgeRect == null) yield break;
-            var startScale = _onlineBadgeRect.localScale;
-            var peakScale = startScale * 1.12f;
-            var up = 0f;
-            const float upDur = 0.14f;
-            while (up < upDur)
-            {
-                up += Time.unscaledDeltaTime;
-                var t = Mathf.Clamp01(up / upDur);
-                _onlineBadgeRect.localScale = Vector3.Lerp(startScale, peakScale, t);
-                yield return null;
-            }
-
-            var down = 0f;
-            const float downDur = 0.22f;
-            while (down < downDur)
-            {
-                down += Time.unscaledDeltaTime;
-                var t = Mathf.Clamp01(down / downDur);
-                _onlineBadgeRect.localScale = Vector3.Lerp(peakScale, startScale, t);
-                yield return null;
-            }
-
-            _onlineBadgeRect.localScale = startScale;
-            _badgePulseRoutine = null;
-        }
-
         private sealed class ResourceValueBinding
         {
             public readonly string entryName;
@@ -1618,23 +1157,7 @@ namespace Project.UI
             public bool IsBound => uiText != null || tmpText != null;
         }
 
-        [Serializable]
-        private sealed class OnlineCountRpcResponse
-        {
-            public bool ok;
-            public int count;
-            public string err;
-        }
 
-        [Serializable]
-        private sealed class Match3StatsRpcResponse
-        {
-            public bool ok;
-            public int played;
-            public int wins;
-            public int losses;
-            public string err;
-        }
     }
 }
 

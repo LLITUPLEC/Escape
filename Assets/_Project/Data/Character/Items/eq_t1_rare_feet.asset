@@ -29,7 +29,7 @@ MonoBehaviour:
   craftIngotN: 420
   craftTesseractN: 0
   craftItemId: eq_t1_normal_feet
-  craftMinutes: 120
+  craftMinutes: 300
   salePrice: 100
   icon: {fileID: 21300000, guid: ffbe1d116802bec4cb1cd4e92570f48e, type: 3}
   equippable: 1

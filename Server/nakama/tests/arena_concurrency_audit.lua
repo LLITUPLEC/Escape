@@ -17,6 +17,8 @@ local cfg = { STATS_COLLECTION = "duel_match3_stats", STATS_KEY = "summary",
   CHARACTER_SHEET_COLLECTION = "duel_match3_character", CHARACTER_SHEET_KEY = "sheet" }
 local store, serial, uuid, wallet_writes, fail_next, before_write = {}, 0, 0, 0
 local barrier, clock, creates, api_for_creation, last_setup = false, 1000, 0
+local current_aura, aura_reads, match_setups
+local reads, hints = {}, {}
 local original_time = os.time
 os.time = function() return clock end
 local function key(o) return o.collection .. "/" .. o.key .. "/" .. (o.user_id or system) end
@@ -34,10 +36,17 @@ end
 local nk = {
   json_encode = copy, json_decode = copy,
   uuid_v4 = function() uuid = uuid + 1 return "uuid-" .. uuid end,
+  match_get = function(mid) return {match_id = mid} end,
+  notifications_send = function(rows)
+    for _, row in ipairs(rows) do
+      hints[#hints+1] = copy(row)
+    end
+  end,
   account_get_id = function(uid) return { user = { username = uid } } end,
   storage_read = function(ids)
     local result = {}
     for _, id in ipairs(ids) do
+      reads[id.collection] = (reads[id.collection] or 0) + 1
       local row = store[key(id)]
       if row then result[#result + 1] = copy(row) end
     end
@@ -81,14 +90,21 @@ package.preload["modules.duel_fake_online"] = function() return {
 local Guidance=require("duel_player_guidance")
 Guidance.configure({get_defs=function()return defs end})
 local factory = assert(loadfile("Server/nakama/modules/arena_tournament.lua"))()
-local function instance()
+local function instance(capacity)
   local api
   api = factory({
+    capacity=capacity,
+    get_active_aura = function(now)
+      assert(now == clock)
+      aura_reads = aura_reads + 1
+      return current_aura
+    end,
     guard_assert_client_epoch_matches = function() return true end,
     guard_read_metadata_epoch = function() return 0 end,
     make_bot_user_id = function(name) return "zz-bot-" .. name end,
     try_match_create = function(setup)
       creates, last_setup = creates + 1, copy(setup)
+      match_setups[#match_setups + 1] = last_setup
       local mid = "created-" .. creates
       if api_for_creation then
         api_for_creation.on_match_created({ match_id = mid, arena_mirror = copy(setup.arena_mirror) })
@@ -147,7 +163,9 @@ local function fixture(round)
   return T
 end
 local function reset(round)
+  reads, hints = {}, {}
   store, serial, wallet_writes, fail_next, before_write, barrier, creates, api_for_creation = {}, 0, 0, nil, nil, false, 0, nil
+  current_aura, aura_reads, match_setups = nil, 0, {}
   clock = 1000
   -- All existing tournament fixtures represent eligible accounts. Gate boundary
   -- tests below replace these server rows explicitly, without a client claim.
@@ -160,6 +178,11 @@ local function reset(round)
 end
 local function state(round, slot)
   return { match_id = "match-" .. slot, arena_mirror = { tournament_id = "audit", round = round, slot_index = slot } }
+end
+local function bracket_title_state(round)
+  local s = state(round, 1)
+  s.arena_mirror.title_counter_from_bracket = true
+  return s
 end
 local function finish(api, round, slot) return api.on_match_finished(state(round, slot), "user-" .. (slot * 2 - 1)) end
 local function interleave(first, second, mode)
@@ -226,6 +249,50 @@ assert(hp_pair.hp_a == 730 and hp_pair.hp_max_a == 0 and hp_pair.hp_known_a == f
 assert(hp_pair.hp_b == 0 and hp_pair.hp_max_b == 700 and hp_pair.hp_known_b == true)
 pass("missing HP maximum stays unknown while actual zero HP remains known")
 
+do
+  local api, match = hp_api, hp_state
+  local version = serial
+  reads = {}
+  api.mirror_commit(match)
+  assert(serial == version and not next(reads))
+  match.stats["user-2"].hp = 100
+  fail_next = "injected write outage"
+  assert(not pcall(api.mirror_commit, match) and serial == version)
+  api.mirror_commit(match)
+  assert(serial == version+1 and get("arena_tournament", "audit").qf[1].hp_b == 100 and #hints == 0)
+  pass("unchanged room HP produces zero bracket IO; failed HP writes retry without broadcasting")
+
+  put("arena_queue","state",system,{queues={},users={["user-1"]={tid="audit",kind="gold"}}})
+  local function read_compact(id, rev)
+    return api.duel_arena_queue_poll({user_id="user-1"}, {arena_kind="gold",bet_tier="600",bracket_updates=1,
+      known_id=id,known_revision=rev})
+  end
+  local first = read_compact()
+  assert(first.bracket_only and first.tournament.join_match_id == "match-1" and not first.offers)
+  local revision = first.tournament.revision
+  reads = {}
+  local unchanged = read_compact("audit", revision)
+  assert(unchanged.unchanged_id=="audit" and unchanged.unchanged_revision==revision and not unchanged.tournament)
+  assert(reads.arena_tournament==1 and reads.arena_queue==1 and not reads.arena_user_tid)
+  assert(read_compact("other", revision).tournament.join_match_id=="match-1")
+  pass("stable quarterfinal compact poll reads one registry and one bracket and returns only its revision")
+
+  fail_next = "injected settlement outage"
+  assert(not pcall(finish, api, "qf", 2) and #hints == 0)
+  finish(api, "qf", 2)
+  assert(#hints==8)
+  local changed = read_compact("audit",revision)
+  assert(changed.tournament.qf[2].status=="done" and changed.tournament.revision > revision)
+  for _, hint in ipairs(hints) do
+    assert(hint.code==10032 and hint.persistent==false and hint.content.id=="audit"
+      and hint.content.revision==changed.tournament.revision)
+    for k in pairs(hint.content) do assert(k=="id" or k=="revision") end
+  end
+  finish(api, "qf", 2)
+  assert(#hints==8 and not read_compact("audit",changed.tournament.revision).tournament)
+  pass("settlement sends one private revision hint per participant only after commit; fallback recovers missed hints")
+end
+
 reset("qf")
 finish(instance(), "qf", 1) finish(instance(), "qf", 2)
 assert(completed() == 2) pass("sequential quarterfinal control")
@@ -275,6 +342,30 @@ before_write = function() put(cfg.PVE_PROGRESS_COLLECTION, "profile", "user-1", 
 finish(a, "final", 1)
 assert(gold() == 3100) pass("wallet version conflict preserves unrelated update and one prize")
 
+do
+  local title = "slaughter.tournament_gold_final"
+  reset("final"); a, b = instance(), instance()
+  local s = bracket_title_state("final")
+  fail_next = "injected storage outage"
+  assert(not pcall(a.on_match_finished, s, "user-1"))
+  assert(ach("user-1", title) == 0 and gold() == 0 and get("arena_tournament", "audit").phase == "final")
+  interleave(function() a.on_match_finished(s, "user-1") end, function() b.on_match_finished(s, "user-1") end)
+  b.on_match_finished(s, "user-2")
+  assert(ach("user-1", title) == 1 and ach("user-2", title) == 0)
+  assert(wallet_writes == 1 and get("arena_tournament", "audit").phase == "done")
+  pass("bracket-owned title commits atomically and once across outages, duplicate and stale room results")
+
+  reset("final"); a = instance()
+  a.on_match_finished(state("final", 1), "user-1")
+  assert(gold() == 3000 and ach("user-1", title) == 0)
+  pass("legacy rooms keep ownership of their journaled final titles")
+
+  reset("qf"); a = instance()
+  a.on_match_finished(bracket_title_state("qf"), "user-1")
+  assert(ach("user-1", title) == 0 and completed() == 1)
+  pass("a won bracket round before the final cannot earn a title")
+end
+
 reset("final") a, b = instance(), instance()
 local stale = state("final", 1)
 stale.stats = { ["user-1"] = { hp = 150 }, ["user-2"] = { hp = 150 } }
@@ -297,6 +388,19 @@ finish(b, "qf", 1) b.on_match_finished(bad, "user-1")
 assert(get("arena_tournament", "audit").qf[1].status == "fighting")
 pass("legacy or wrong spawn-token callbacks cannot finish a new claimed fight")
 
+do
+  reset("final"); a, b = instance(), instance()
+  local T = get("arena_tournament", "audit")
+  T.final[1].status, T.final[1].match_id = "pending", ""
+  T.eliminated["user-2"] = true
+  interleave(function() assert(poll(a).ok) end, function() assert(poll(b).ok) end)
+  local title = "slaughter.tournament_gold_final"
+  b.on_match_finished(bracket_title_state("final"), "user-2")
+  assert(creates == 0 and ach("user-1", title) == 1 and ach("user-2", title) == 0)
+  assert(get("arena_tournament", "audit").final[1].winner_uid == "user-1")
+  pass("a roomless withdrawal final grants one title and fences late combat results")
+end
+
 reset("qf") a, b = instance(), instance()
 local T = get("arena_tournament", "audit")
 T.qf[1].status, T.qf[1].match_id = "spawning", ""
@@ -307,6 +411,159 @@ local late = state("qf", 1) late.match_id, late.arena_mirror.spawn_token = "late
 assert(not pcall(a.on_match_created, late))
 assert(get("arena_tournament", "audit").qf[1].spawn_token ~= "expired-token")
 pass("expired creation lease recovers and rejects a delayed old creator")
+
+do
+  local original_probe = nk.match_get
+  local probes, lost = 0, {}
+  nk.match_get = function(mid)
+    probes = probes + 1
+    if lost[mid] == "error" then error("cluster read timed out") end
+    if lost[mid] == "unknown" then return nil, "unavailable" end
+    if lost[mid] then return nil end
+    return original_probe(mid)
+  end
+  local function visit(api, uid)
+    return api.duel_arena_queue_poll({user_id=uid}, {arena_kind="gold"})
+  end
+  local function pair() return get("arena_tournament", "audit").qf[1] end
+  local function receipt(uid, mid, winner, reason)
+    put("duel_match3_terminal", "v1", uid, {schema=1, receipts={{
+      match_id=mid,winner_user_id=winner,end_reason=reason or "combat"
+    }}})
+  end
+  reset("qf")
+  a, b = instance(), instance()
+  assert(visit(a,"user-1").tournament.join_match_id == "match-1")
+  lost["match-1"]="error"
+  assert(visit(a,"user-1").tournament.join_match_id == "match-1" and not pair().replay_wait)
+  lost["match-1"]="unknown"
+  assert(visit(a,"user-1").tournament.join_match_id == "match-1" and creates==0)
+  lost["match-1"]=true
+  assert(visit(a,"user-1").tournament.join_match_id == "" and pair().replay_wait.old_id=="match-1")
+  lost["match-1"]=nil
+  assert(visit(b,"user-1").tournament.join_match_id == "match-1" and not pair().replay_wait and creates==0)
+  pass("live match, unavailable cluster probe and single transient absence preserve the original bracket owner")
+
+  lost["match-1"]=true
+  finish(a,"qf",3)
+  local wallet = gold("user-1")
+  assert(visit(a,"user-3").tournament.join_match_id == "match-2" and not pair().replay_wait)
+  local pending=visit(a,"user-1").tournament
+  assert(pending.join_match_id=="" and pending.qf[1].match_id=="" and pending.qf[1].status=="pending")
+  clock=clock+4
+  assert(visit(b,"user-2").tournament.join_match_id=="" and creates==0)
+  clock=clock+20
+  assert(visit(a,"user-1").tournament.join_match_id=="" and creates==0)
+  for _=1,5 do assert(visit(b,"user-3").ok and creates==0) end
+  api_for_creation=a
+  interleave(function() assert(visit(a,"user-2").ok) end, function() assert(visit(b,"user-1").ok) end)
+  local new_id, new_token = pair().match_id, pair().spawn_token
+  assert(creates==1 and new_id=="created-1" and new_token and not pair().replay_wait)
+  assert(last_setup.invited[1].user_id=="user-1" and last_setup.invited[2].user_id=="user-2")
+  assert(last_setup.arena_mirror.tournament_id=="audit" and last_setup.arena_mirror.round=="qf" and last_setup.arena_mirror.bet_tier=="600")
+  assert(completed()==1 and wallet==gold("user-1") and wallet_writes==0)
+  local late=state("qf",1)
+  a.on_match_finished(late,"user-2"); a.mirror_commit(late)
+  assert(pair().status=="fighting" and pair().match_id==new_id and pair().spawn_token==new_token)
+  assert(visit(b,"user-2").tournament.join_match_id==new_id and creates==1)
+  pass("restart waits for both humans in this pair, recreates their paid slot once and fences late old results")
+
+  reset("final")
+  a=instance()
+  assert(visit(a,"user-1").tournament.join_match_id=="")
+  clock=clock+6
+  receipt("user-2","match-1","user-1","consecutive_turn_timeouts")
+  assert(not visit(a,"user-1").tournament.active)
+  assert(get("arena_tournament","audit").final[1].winner_uid=="user-1" and gold()==3000 and wallet_writes==1 and creates==0)
+  assert(visit(a,"user-1").ok and wallet_writes==1 and creates==0)
+  pass("durable terminal receipt from the other seat advances the bracket and settles the final once")
+
+  local Lifecycle = require("duel_match3_lifecycle")
+  local title = "slaughter.tournament_gold_final"
+  for _, both_absent in ipairs({false, true}) do
+    reset("final"); a=instance()
+    assert(visit(a,"user-1").tournament.join_match_id=="")
+    local s = bracket_title_state("final")
+    s.players_sorted = {"user-1", "user-2"}
+    if both_absent then s.arena_no_show_users = { ["user-1"]=true, ["user-2"]=true } end
+    assert(Lifecycle.publish(s, {winnerUserId="user-1",endReason=both_absent and "join_timeout" or "finished"}))
+    assert(Lifecycle.lookup("user-1",s.match_id).arena_settlement == nil)
+    assert(Lifecycle.lookup("user-2",s.match_id,true).arena_settlement.title_counter_from_bracket)
+    clock=clock+6
+    assert(not visit(a,"user-1").tournament.active)
+    a.on_match_finished(s,"user-1")
+    local T = get("arena_tournament","audit")
+    assert(ach("user-2",title)==0 and creates==0)
+    if both_absent then
+      assert(T.aborted and T.eliminated["user-1"] and T.eliminated["user-2"])
+      assert(ach("user-1",title)==0 and wallet_writes==0)
+    else
+      assert(T.final[1].winner_uid=="user-1" and ach("user-1",title)==1 and wallet_writes==1)
+    end
+  end
+  pass("terminal recovery settles a valid title once and rejects a two-absent placeholder")
+
+  reset("final")
+  a=instance()
+  assert(visit(a,"user-1").tournament.join_match_id=="")
+  clock=clock+6
+  receipt("user-1","match-1","user-1")
+  receipt("user-2","match-1","user-2")
+  assert(not visit(a,"user-2").ok and creates==0 and wallet_writes==0)
+  assert(get("arena_tournament","audit").final[1].status=="fighting")
+  pass("conflicting durable results cannot pay or restart a final")
+
+  reset("qf")
+  a,b=instance(),instance()
+  local waiting=visit(a,"user-1").tournament
+  clock=clock+6
+  assert(waiting.join_match_id=="")
+  before_write=function() finish(b,"qf",1) end
+  assert(visit(a,"user-2").ok)
+  assert(pair().status=="done" and pair().winner_uid=="user-1" and creates==0)
+  pass("a real finish committed between missing-match confirmation and takeover wins the storage race")
+
+  reset("qf")
+  a,b=instance(),instance()
+  local bracket=get("arena_tournament","audit")
+  pair().bot_b=true
+  bracket.parts["user-2"].bot=true
+  pair().spawn_started_at=clock
+  assert(visit(a,"user-1").tournament.join_match_id=="")
+  clock=clock+8
+  assert(visit(b,"user-1").tournament.join_match_id=="" and creates==0)
+  clock=clock+30
+  assert(visit(b,"user-3").ok and creates==0)
+  api_for_creation=a
+  assert(visit(a,"user-1").tournament.join_match_id=="created-1" and creates==1 and last_setup.mode=="pve")
+  pass("an unregistered slow creation gets its full lease and a missing bot match restarts only on its human's visit")
+
+  reset("sf")
+  a,b=instance(),instance()
+  bracket=get("arena_tournament","audit")
+  for uid, entrant in pairs(bracket.parts) do entrant.bot=uid~="user-1" end
+  bracket.qf={{status="done",winner_uid="user-1",hp_a=73,uid_a="user-1",uid_b="user-7"}}
+  bracket.sf[1].bot_b,bracket.sf[1].spawn_token=true,"previous-semi"
+  bracket.sf[2].status,bracket.sf[2].winner_uid,bracket.sf[2].match_id="done","user-3",""
+  bracket.sf[3],bracket.sf[4]=nil,nil
+  bracket.side_bets["user-1"]={qf={}}
+  api_for_creation=a
+  assert(visit(b,"user-1").tournament.join_match_id=="")
+  clock=clock+6
+  assert(visit(a,"user-1").tournament.join_match_id=="created-1")
+  a.on_match_finished({match_id="created-1",arena_mirror=last_setup.arena_mirror},"user-1")
+  bracket=get("arena_tournament","audit")
+  assert(bracket.phase=="countdown" and bracket.next_round=="final" and bracket.sf[1].winner_uid=="user-1" and bracket.sf[2].winner_uid=="user-3")
+  assert(bracket.qf[1].hp_a==73 and bracket.side_bets["user-1"].qf and wallet_writes==0)
+  clock=clock+21
+  assert(visit(a,"user-1").tournament.join_match_id=="created-2")
+  local finale={match_id="created-2",arena_mirror=last_setup.arena_mirror}
+  assert(finale.arena_mirror.round=="final" and last_setup.bot_user_id=="user-3")
+  interleave(function() a.on_match_finished(finale,"user-1") end,function() b.on_match_finished(finale,"user-1") end)
+  assert(get("arena_tournament","audit").phase=="done" and wallet_writes==1 and gold()==3000)
+  pass("a one-human seven-bot tournament survives the lost semifinal, keeps predictions and reaches one final payout")
+  nk.match_get=original_probe
+end
 
 betting() a = instance() clock = clock + 21
 for _, pr in ipairs(get("arena_tournament", "audit").qf) do pr.status, pr.match_id = "pending", "" end
@@ -335,6 +592,48 @@ interleave(function() l1 = a.duel_arena_queue_leave({ user_id = "alice" }) end,
 assert(l1.ok ~= l2.ok and gold("alice") == 5000 and #get("arena_queue", "state").queues["gold:600"].entries == 0)
 assert(ach("alice", "res.tournament_gold_spent") == 0 and ach("alice", "res.gold_spent") == 0)
 pass("cross-VM duplicate cancellation refunds exactly once")
+do
+  reset()
+  local api=instance()
+  local sheet_collection=cfg.CHARACTER_SHEET_COLLECTION
+  put(cfg.PVE_PROGRESS_COLLECTION,"profile","alice",{gold=5000,ore=0})
+  put(sheet_collection,"sheet","alice",{consumables={mead={activation_id="mead-alice"}}})
+  assert(join(api).ok and get(sheet_collection,"sheet","alice").consumables.mead)
+  assert(api.duel_arena_queue_leave({user_id="alice"}).ok)
+  assert(get(sheet_collection,"sheet","alice").consumables.mead and not api.active_mead("alice"))
+  for i=1,8 do
+    local uid="user-"..i
+    put(cfg.PVE_PROGRESS_COLLECTION,"profile",uid,{gold=5000,ore=0})
+    put(sheet_collection,"sheet",uid,{consumables={mead={activation_id="mead-"..uid}}})
+    assert(api.duel_arena_queue_join({user_id=uid},{arena_kind="gold",bet_tier="600"}).ok)
+  end
+  local tid=get("arena_queue","state").users["user-1"].tid
+  local bracket=get("arena_tournament",tid)
+  assert(bracket.parts["user-1"].mead and api.active_mead("user-1"))
+  for i=1,8 do
+    local uid="user-"..i
+    assert(bracket.parts[uid].mead and not get(sheet_collection,"sheet",uid).consumables.mead)
+  end
+  bracket.phase="final"
+  bracket.final={{uid_a="user-1",uid_b="user-2",status="fighting",match_id="test-final"}}
+  bracket.bet_aura={win_pct=40,loss_pct=10}
+  bracket.bet_score["user-1"]=3
+  bracket.bet_wins["user-1"]=3
+  bracket.bet_losses["user-1"]=0
+  local preview=api.duel_arena_queue_poll({user_id="user-1"},{arena_kind="gold",bet_tier="600"}).tournament
+  assert(preview.mead_active and preview.prize_preview_gold==6600 and preview.prize_preview_ore==0)
+  local match={match_id="test-final",arena_mirror={tournament_id=tid,round="final",slot_index=1}}
+  local quoted=api.final_prize_for_winner(tid,"user-1","gold","600")
+  assert(quoted==8580)
+  api.on_match_finished(match,"user-1")
+  api.on_match_finished(match,"user-1")
+  assert(gold("user-1")==4400+8580 and gold("user-2")==4400)
+  local receipt=get("arena_tournament",tid).reward_receipt
+  assert(receipt.gold==8580 and receipt.mead.goldBefore==6600 and receipt.mead.goldBonus==1980)
+  assert(receipt.mead.oreBefore==0 and receipt.mead.oreBonus==0)
+  assert(not api.active_mead("user-1") and not api.active_mead("user-2"))
+  pass("mead survives cancelled queue, claims once with the bracket, expires on loss and adds 30% to the final bet-adjusted win")
+end
 reset() a = instance()
 put(cfg.PVE_PROGRESS_COLLECTION, "profile", "alice", { gold = 5000, ore = 0 })
 fail_next = "injected storage outage"
@@ -362,6 +661,8 @@ pass("smith full-inventory cancellation atomically queues exact ten-ingot refund
 
 reset()
 local clients = {}
+current_aura = { source = "schedule", pvp_affix_mode = "random",
+  tournament_bet_win_bonus_pct = 20, tournament_bet_loss_reduction_pct = 10 }
 for i = 1, 8 do
   clients[i] = instance()
   put(cfg.PVE_PROGRESS_COLLECTION, "profile", "player-" .. i, { gold = 5000, ore = 0 })
@@ -382,7 +683,25 @@ for i = 1, 8 do
 end
 local registry = get("arena_queue", "state")
 local tid = registry.users["player-1"].tid
-for _, pr in ipairs(get("arena_tournament", tid).qf) do
+local bracket = get("arena_tournament", tid)
+assert(aura_reads == 1 and bracket.created_at == clock)
+assert(bracket.bet_aura.win_pct == 40 and bracket.bet_aura.loss_pct == 10)
+local allowed_affixes = { overload = true, frozen = true, scree = true, bare_current = true, mana_vampire = true }
+local original_affixes = copy(bracket.round_affixes)
+for _, round in ipairs({ "qf", "sf", "final" }) do
+  local affix = original_affixes[round]
+  assert(allowed_affixes[affix], "missing, invalid or repeated affix in " .. round)
+  allowed_affixes[affix] = nil
+end
+current_aura = nil
+for i = 1, 8 do
+  local p = clients[i].duel_arena_queue_poll({ user_id = "player-" .. i }, { arena_kind = "gold", bet_tier = "600" }).tournament
+  assert(p.bet_win_pct == 40 and p.bet_loss_pct == 10 and p.bet_prize_delta_pct == 0)
+  assert(p.round_affix == original_affixes.qf)
+end
+assert(aura_reads == 1)
+pass("aura rules are captured once for the whole bracket and survive a schedule boundary")
+for _, pr in ipairs(bracket.qf) do
   assert(pr.hp_a == 0 and pr.hp_b == 0 and pr.hp_max_a == 0 and pr.hp_max_b == 0)
   assert(pr.hp_known_a == false and pr.hp_known_b == false)
   assert(pr.avatar_a == avatar(pr.uid_a) and pr.avatar_b == avatar(pr.uid_b))
@@ -402,10 +721,15 @@ for _, rk in ipairs({ "qf", "sf", "final" }) do
   clock = clock + 21
   local waiting = get("arena_tournament", tid)
   local survivor = waiting[rk][1].uid_a
+  local previous_creates = creates
   local p = clients[1].duel_arena_queue_poll({ user_id = survivor }, { arena_kind = "gold", bet_tier = "600" })
-  assert(p.ok)
+  assert(p.ok and p.tournament.round_affix == original_affixes[rk])
   local current = get("arena_tournament", tid)
   assert(current.phase == rk)
+  assert(creates - previous_creates == #current[rk])
+  for i = previous_creates + 1, creates do
+    assert(match_setups[i].pvp_aura_affix == original_affixes[rk] and match_setups[i].arena_mirror.round == rk)
+  end
   local round_pairs = copy(current[rk])
   for index, pr in ipairs(round_pairs) do
     local s = { match_id = pr.match_id, arena_mirror = { tournament_id = tid, round = rk, slot_index = index, spawn_token = pr.spawn_token } }
@@ -419,6 +743,7 @@ for _, rk in ipairs({ "qf", "sf", "final" }) do
     pr.hp_b, pr.hp_max_b, pr.hp_known_b = s.stats[pr.uid_b].hp, 700, true
   end
   local saved = get("arena_tournament", tid)
+  assert(saved.round_affixes[rk] == original_affixes[rk])
   expected_history[rk] = copy(round_pairs)
   for old_round, original in pairs(expected_history) do
     assert(#saved[old_round] == #original)
@@ -451,6 +776,7 @@ assert(terminal.phase == "done" and terminal.reward_receipt.user_id == last_winn
 assert(gold(last_winner) == 7400 and creates == 7)
 assert(next(get("arena_queue", "state").users) == nil)
 pass("full three-round tournament reaches one prize and clears every active membership")
+pass("all pairs use one frozen affix per round and all three rounds use different allowed affixes")
 
 -- A losing last human still earned forecast achievement progress for every
 -- completed other pair. Terminal abort must settle those results exactly once.
@@ -508,12 +834,18 @@ do
     end
     return tour[round]
   end
-  local function reach_final(side, missing_semifinal_pick)
+  local function reach_final(side, missing_semifinal_pick, aura_rules, qf_delta)
     betting()
     local api = instance()
+    get("arena_tournament", "audit").bet_aura = aura_rules
     for slot = 2, 4 do bet(api, player, { slot = slot, side = side }) end
     for slot, pair in ipairs(start_round("qf")) do
       api.on_match_finished(state("qf", slot), slot == 1 and player or pair.uid_a)
+    end
+    if qf_delta then
+      local p = api.duel_arena_queue_poll({ user_id = player }, { arena_kind = "gold", bet_tier = "600" }).tournament
+      assert(p.bet_prize_delta_pct == qf_delta and p.bet_win_pct == 40 and p.bet_loss_pct == 10)
+      assert(p.prize_preview_gold == 3000 + 30 * qf_delta)
     end
     local tour = get("arena_tournament", "audit")
     for slot, pair in ipairs(tour.sf) do
@@ -564,6 +896,38 @@ do
   api.on_match_finished(final_state, player)
   assert(ach(player, "dnn.arena_perfect_bets_win") == 1 and ach(player, flower) == 0)
   pass("Flower qualifies against a bot finalist and the all-winning champion keeps Totalizator")
+
+  local aura_rules = { win_pct = 40, loss_pct = 10 }
+  for _, check in ipairs({ { "a", 120, 6600 }, { "b", -30, 2100 } }) do
+    api, opponent, final_state = reach_final(check[1], true, aura_rules, check[2])
+    local advertised = api.final_prize_for_winner("audit", player, "gold", "600")
+    assert(advertised == check[3])
+    interleave(function() api.on_match_finished(final_state, player) end,
+      function() instance().on_match_finished(final_state, player) end)
+    assert(gold(player) == advertised and wallet_writes == 1)
+  end
+  pass("three correct or wrong aura forecasts pay +120% or -30% exactly once")
+end
+
+do
+  reset("final")
+  local api = instance()
+  local T = get("arena_tournament", "audit")
+  T.bet_aura = { win_pct = 40, loss_pct = 10 }
+  T.bet_wins["user-1"], T.bet_losses["user-1"] = 1, 1
+  assert(poll(api).tournament.bet_prize_delta_pct == 30)
+  finish(api, "final", 1)
+  assert(gold() == 3900)
+  reset("final")
+  current_aura = { tournament_bet_win_bonus_pct = 20, tournament_bet_loss_reduction_pct = 10 }
+  api = instance()
+  T = get("arena_tournament", "audit")
+  T.bet_score["user-1"] = 2
+  local legacy = poll(api).tournament
+  assert(legacy.bet_win_pct == 20 and legacy.bet_loss_pct == 20 and legacy.bet_prize_delta_pct == 40)
+  finish(api, "final", 1)
+  assert(gold() == 4200 and aura_reads == 0)
+  pass("mixed aura forecasts use both rates and legacy brackets still use the score alone")
 end
 
 do
@@ -707,14 +1071,224 @@ end
 do
   reset("qf");local api=instance()
   local T=get("arena_tournament","audit");local pr=T.qf[1]
+  T.round_affixes={qf="scree",sf="bare_current",final="frozen"}
   T.parts["zz-bot-bracket"]={display="Горняк турнира",bot=true}
   pr.uid_b,pr.bot_b,pr.display_a,pr.display_b="zz-bot-bracket",true,"Ник из сетки","Горняк турнира"
   pr.status,pr.match_id="pending",""
   assert(poll(api).ok and creates==1)
   assert(last_setup.bot_name==pr.display_b and last_setup.bot_user_id==pr.uid_b)
+  assert(last_setup.pvp_aura_affix=="scree")
   assert(last_setup.arena_mirror.uid_a==pr.uid_a and last_setup.arena_mirror.uid_b==pr.uid_b)
   assert(last_setup.arena_mirror.display_a==pr.display_a and last_setup.arena_mirror.display_b==pr.display_b)
   pass("spawned tournament bot and recovery mirror preserve both bracket identities without a mine nickname")
+end
+do
+  reset()
+  local Settings = require("duel_server_settings")
+  local api = instance()
+  local function offer(uid)
+    return api.duel_arena_queue_poll({user_id=uid},{arena_kind="ore"}).offers[1]
+  end
+  local function join(uid, terms)
+    return api.duel_arena_queue_join({user_id=uid},{arena_kind="ore",bet_tier="500",offer_terms=terms})
+  end
+  local function ore(uid) return get(cfg.PVE_PROGRESS_COLLECTION, "profile", uid).ore end
+  put(cfg.PVE_PROGRESS_COLLECTION,"profile","alice",{ore=10000})
+  put(cfg.PVE_PROGRESS_COLLECTION,"profile","new",{ore=10000})
+  local old = offer("alice")
+  assert(Settings.save("*", {["arena.ore.500.entry"]=650,["arena.ore.500.ore"]=4200,
+    ["arena.forecast_percent"]=30,["bots.ore.sf"]=1,["bots.ore.final"]=2}))
+  assert(join("alice",old.offer_terms).err=="arena_offer_changed" and ore("alice")==10000)
+  assert(join("alice").err=="arena_offer_changed" and ore("alice")==10000)
+  local quoted = offer("alice")
+  assert(quoted.entry_amount==650 and quoted.ore==4200 and quoted.forecast_percent==30)
+  assert(join("alice",quoted.offer_terms).ok and ore("alice")==9350)
+  local _, version = Settings.read()
+  assert(Settings.save(version,{["arena.ore.500.entry"]=800,["arena.ore.500.ore"]=5000,["bots.ore.final"]=0}))
+  local queued = offer("new")
+  assert(queued.offer_terms==quoted.offer_terms and join("new",queued.offer_terms).ok and ore("new")==9350)
+  local snapshot = get("arena_queue","state").queues["ore:500"].rules
+  assert(snapshot.ore==4200 and snapshot.bot_rows.sf==1 and snapshot.bot_rows.final==2)
+  assert(api.duel_arena_queue_leave({user_id="alice"}).ok and ore("alice")==10000)
+  assert(api.duel_arena_queue_leave({user_id="new"}).ok and ore("new")==10000)
+  assert(offer("alice").entry_amount==800 and offer("alice").ore==5000)
+  pass("new prices and forecasts require the displayed offer, paid queues preserve terms and refund their original cost")
+
+  put("arena_tournament","audit",system,{
+    id="audit",kind="ore",bet_tier="500",phase="final",rules=snapshot,
+    parts={alice={bot=false,entry_cost={version=1,amount=650,resource="ore"}},
+      ["zz-bot-ore"]={bot=true,display="Bot"}},
+    final={{uid_a="alice",uid_b="zz-bot-ore",display_a="alice",display_b="Bot",bot_b=true,status="pending"}},
+    eliminated={},bet_score={alice=1},bet_wins={},bet_losses={},
+  })
+  put("arena_user_tid","tid","alice",{tid="audit",kind="ore"})
+  assert(api.duel_arena_queue_poll({user_id="alice"},{arena_kind="ore"}).ok)
+  assert(last_setup.arena_mirror.bot_hidden_rows==2)
+  local pair=get("arena_tournament","audit").final[1]
+  api.on_match_finished({match_id=pair.match_id,arena_mirror=last_setup.arena_mirror},"alice")
+  assert(ore("alice")==15460)
+  pass("ore final uses its frozen visibility and configured payout with a forecast after a newer admin save")
+end
+do
+  reset()
+  local api=instance()
+  for i=1,8 do
+    local uid="user-"..i
+    put(cfg.PVE_PROGRESS_COLLECTION,"profile",uid,{gold=5000,ore=0})
+    put(cfg.CHARACTER_SHEET_COLLECTION,"sheet",uid,{consumables={mead={activation_id="configured-mead-"..uid,
+      effect={bonus_percent=50}}}})
+    assert(api.duel_arena_queue_join({user_id=uid},{arena_kind="gold",bet_tier="600"}).ok)
+  end
+  local tid=get("arena_queue","state").users["user-1"].tid
+  local T=get("arena_tournament",tid)
+  assert(T.parts["user-1"].mead and T.parts["user-1"].mead_bonus_percent==50)
+  local Settings=require("duel_server_settings");local _,version=Settings.read()
+  assert(Settings.save(version,{["consumables.mead_tournament.bonus_percent"]=90}))
+  T.phase="final";T.final={{uid_a="user-1",uid_b="user-2",status="fighting",match_id="configured-final"}}
+  assert(api.final_prize_for_winner(tid,"user-1","gold","600")==4500)
+  local match={match_id="configured-final",arena_mirror={tournament_id=tid,round="final",slot_index=1}}
+  api.on_match_finished(match,"user-1");api.on_match_finished(match,"user-1")
+  assert(gold("user-1")==4400+4500)
+  local receipt=get("arena_tournament",tid).reward_receipt
+  assert(receipt.mead.goldBefore==3000 and receipt.mead.goldBonus==1500)
+  pass("configured mead freezes activation percent at bracket creation and pays once after a later settings change")
+end
+for _, kind in ipairs({"ore", "gold", "smith"}) do
+  reset()
+  local allow,permitted=true,nil
+  local capacity={before=function(uid) return allow and (not permitted or uid==permitted) end,
+    cancel=function() end,queued=function() return {ok=false,err="capacity_queued"} end}
+  local api,old=instance(capacity),instance()
+  local bet=kind=="ore" and "500" or kind=="gold" and "600" or "green"
+  local function get_amount(uid)
+    if kind=="smith" then return get(cfg.CHARACTER_SHEET_COLLECTION,"sheet",uid).inventory_counts[1] end
+    return get(cfg.PVE_PROGRESS_COLLECTION,"profile",uid)[kind]
+  end
+  local function join_one(uid,client)
+    put(cfg.PVE_PROGRESS_COLLECTION,"profile",uid,{ore=10000,gold=10000})
+    put(cfg.CHARACTER_SHEET_COLLECTION,"sheet",uid,{inventory={"ingot_green"},inventory_counts={100}})
+    local offer=client.duel_arena_queue_poll({user_id=uid},{arena_kind=kind,bet_tier=bet}).offers[1]
+    return client.duel_arena_queue_join({user_id=uid},{arena_kind=kind,bet_tier=bet,offer_terms=offer.offer_terms})
+  end
+  local initial=kind=="smith" and 100 or 10000
+  assert(join_one("alice",api).ok and get_amount("alice")==initial)
+  assert(api.duel_arena_queue_leave({user_id="alice"}).ok and get_amount("alice")==initial)
+  for i=1,8 do
+    local uid="user-"..i
+    assert(join_one(uid,i==1 and old or api).ok)
+    if i>1 then assert(get_amount(uid)==initial) end
+  end
+  local tid=get("arena_queue","state").users["user-1"].tid
+  local T=get("arena_tournament",tid)
+  local cost=T.parts["user-1"].entry_cost.amount
+  assert(get_amount("user-1")==initial-cost)
+  local target
+  for _,pr in ipairs(T.qf) do if pr.uid_a=="user-1" or pr.uid_b=="user-1" then target=pr end end
+  local function visit() return api.duel_arena_queue_poll({user_id="user-1"},{arena_kind=kind,bet_tier=bet}) end
+  allow=false;clock=clock+120;api_for_creation=api
+  assert(visit().ok and creates==0)
+  for i=2,8 do assert(get_amount("user-"..i)==initial) end
+  allow,permitted=true,target.uid_a
+  assert(visit().ok and creates==1)
+  api.on_match_created({match_id="created-1",arena_mirror=copy(last_setup.arena_mirror)})
+  for i=1,8 do
+    local uid="user-"..i
+    local expected=(uid==target.uid_a or uid==target.uid_b) and initial-cost or initial
+    assert(get_amount(uid)==expected)
+  end
+  pass(kind.." bracket binds one admitted pair, preserves old fee and leaves all other pairs unpaid")
+  T=get("arena_tournament",tid)
+  local other_index
+  for i,pr in ipairs(T.qf) do if pr.status=="pending" then other_index=i;break end end
+  local pair=T.qf[other_index]
+  permitted=pair.uid_a
+  if kind=="smith" then put(cfg.CHARACTER_SHEET_COLLECTION,"sheet",pair.uid_b,{inventory={},inventory_counts={}})
+  else put(cfg.PVE_PROGRESS_COLLECTION,"profile",pair.uid_b,{ore=0,gold=0}) end
+  assert(visit().ok and get_amount(pair.uid_a)==initial)
+  assert(get("arena_tournament",tid).eliminated[pair.uid_b])
+  pass(kind.." unpayable second entry does not charge its opponent")
+  T=copy(get("arena_tournament",tid))
+  for i,pr in ipairs(T.qf) do if pr.status=="pending" then other_index=i;break end end
+  pair=T.qf[other_index]
+  pair.status,pair.spawn_token="spawning","bind-test"
+  put("arena_tournament",tid,system,T)
+  local attempt={match_id="retryable",arena_mirror={tournament_id=tid,round="qf",slot_index=other_index,spawn_token="bind-test"}}
+  fail_next="database unavailable"
+  assert(not pcall(api.on_match_created,attempt))
+  assert(get_amount(pair.uid_a)==initial and get_amount(pair.uid_b)==initial)
+  assert(get("arena_tournament",tid).qf[other_index].status=="spawning")
+  api.on_match_created(attempt);api.on_match_created(attempt)
+  assert(get_amount(pair.uid_a)==initial-cost and get_amount(pair.uid_b)==initial-cost)
+  pass(kind.." interrupted room binding rolls both fees back and repeated bind charges once")
+end
+for _, kind in ipairs({"ore", "gold", "smith"}) do
+  reset()
+  local Settings = require("duel_server_settings")
+  local key_name = "bots.arena." .. kind .. ".enabled"
+  assert(Settings.save("*", {[key_name]=false}))
+  local api = instance()
+  local bet = kind == "ore" and "500" or kind == "gold" and "600" or "green"
+  local function poll_user(uid)
+    return api.duel_arena_queue_poll({user_id=uid},{arena_kind=kind,bet_tier=bet})
+  end
+  local function join_user(uid)
+    put(cfg.PVE_PROGRESS_COLLECTION,"profile",uid,{ore=10000,gold=10000})
+    put(cfg.CHARACTER_SHEET_COLLECTION,"sheet",uid,{inventory={"ingot_green"},inventory_counts={100}})
+    local offer = poll_user(uid).offers[1]
+    return api.duel_arena_queue_join({user_id=uid},{arena_kind=kind,bet_tier=bet,offer_terms=offer.offer_terms})
+  end
+  assert(join_user("user-1").ok)
+  clock=clock+300
+  assert(poll_user("user-1").queue_count==1 and creates==0)
+  local _,version=Settings.read()
+  assert(Settings.save(version,{[key_name]=true}))
+  poll_user("user-1")
+  clock=clock+120
+  assert(poll_user("user-1").queue_count==2)
+  _,version=Settings.read()
+  assert(Settings.save(version,{["bots.enabled"]=false}))
+  assert(poll_user("user-1").queue_count==1)
+  for index=2,8 do assert(join_user("user-"..index).ok) end
+  local registry=get("arena_queue","state")
+  local tid=assert(registry.users["user-1"].tid)
+  local bracket=assert(get("arena_tournament",tid))
+  local humans=0
+  for _,participant in pairs(bracket.parts) do assert(not participant.bot);humans=humans+1 end
+  assert(humans==8)
+  pass(kind.." bot switch stops open queue fill, removes unassigned bots and still starts eight paid humans")
+end
+do
+  reset()
+  local Settings = require("duel_server_settings")
+  local api = instance()
+  put(cfg.PVE_PROGRESS_COLLECTION,"profile","user-1",{ore=10000,gold=10000})
+  assert(api.duel_arena_queue_join({user_id="user-1"},{arena_kind="gold",bet_tier="600"}).ok)
+  for _=1,7 do clock=clock+120;assert(poll(api).ok) end
+  local registry=get("arena_queue","state")
+  local tid=assert(registry.users["user-1"].tid)
+  local _,version=Settings.read()
+  assert(Settings.save(version,{["bots.enabled"]=false}))
+  clock=clock+120
+  assert(poll(api).ok and creates>0 and get("arena_tournament",tid).parts["user-1"])
+  pass("disabling optional bots leaves admitted bot brackets alive and able to spawn their existing matches")
+end
+do
+  reset()
+  local Settings=require("duel_server_settings")
+  local api=instance()
+  put(cfg.PVE_PROGRESS_COLLECTION,"profile","user-1",{gold=10000})
+  assert(api.duel_arena_queue_join({user_id="user-1"},{arena_kind="gold",bet_tier="600"}).ok)
+  clock=clock+120
+  local original_read,reads=Settings.read,0
+  local versions={
+    {["bots.enabled"]=true,["bots.arena.gold.enabled"]=false},
+    {["bots.enabled"]=false,["bots.arena.gold.enabled"]=true},
+  }
+  Settings.read=function()reads=reads+1;return versions[(reads-1)%2+1]end
+  local reply=poll(api)
+  Settings.read=original_read
+  assert(reply.ok and reply.queue_count==1 and creates==0)
+  pass("two denying settings versions cannot be mixed into an allowed tournament bot fill")
 end
 os.time = original_time
 print("arena_concurrency_audit: " .. count .. " invariants passed")

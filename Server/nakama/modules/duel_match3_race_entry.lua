@@ -77,7 +77,7 @@ function M.new(deps)
     return false, "retry_exhausted"
   end
 
-  function E.pay(uid, configured_costs)
+  function E.pay(uid, configured_costs, defer)
     local costs, cost_err = costs_normalize(configured_costs)
     if not costs then return false, cost_err end
     local recovered, recovery_err = E.recover(uid)
@@ -101,32 +101,47 @@ function M.new(deps)
         for _, line in ipairs(costs) do
           if (tonumber(progress[line.resource]) or 0) < line.amount then return false, "not_enough_" .. line.resource end
         end
-        for _, line in ipairs(costs) do progress[line.resource] = progress[line.resource] - line.amount end
+        if not defer then
+          for _, line in ipairs(costs) do progress[line.resource] = progress[line.resource] - line.amount end
+        end
       end
       progress.race_entry_pending, progress.race_entry_costs = false, nil
-      entry = { status = "pending", receipt_id = nk.uuid_v4(), costs = costs, paid_at = os.time() }
-      nk.storage_write({ build_progress(uid, progress, version), object(uid, "active", entry, entry_version) })
-      entry.newly_paid = not legacy_paid -- Response-only; not stored.
+      entry = { status = "pending", receipt_id = nk.uuid_v4(), costs = costs,
+        debit_at_start = defer and not legacy_paid or nil }
+      if not entry.debit_at_start then entry.paid_at=os.time() end
+      local writes={object(uid,"active",entry,entry_version)}
+      if not entry.debit_at_start then writes[#writes+1]=build_progress(uid,progress,version) end
+      nk.storage_write(writes)
+      entry.newly_paid = not legacy_paid and not defer -- Response-only; not stored.
       return true, nil, progress, entry
     end)
   end
 
-  function E.cancel(uid)
+  function E.cancel(uid,expected_request)
     local recovered, recovery_err = E.recover(uid)
     if not recovered then return false, "race_entry_in_use" end
     return retry(function()
       local entry, entry_version = read(uid, "active")
+      if expected_request and (not entry or (entry.request_id~=expected_request and entry.receipt_id~=expected_request)) then
+        return false,"admission_not_found"
+      end
       local progress, version = read_progress(uid)
       if type(entry) == "table" and entry.status == "bound" then return false, "race_entry_in_use" end
       local legacy = (type(entry) ~= "table" or entry.status ~= "pending") and progress.race_entry_pending == true
       if (type(entry) ~= "table" or entry.status ~= "pending") and not legacy then return true, nil, progress, nil end
       local costs = costs_normalize(legacy and progress.race_entry_costs or entry.costs)
       if not costs then return false, "invalid_entry_receipt" end
-      for _, line in ipairs(costs) do progress[line.resource] = (tonumber(progress[line.resource]) or 0) + line.amount end
+      local uncharged=entry and entry.debit_at_start==true and not legacy
+      if not uncharged then
+        for _, line in ipairs(costs) do progress[line.resource] = (tonumber(progress[line.resource]) or 0) + line.amount end
+      end
       progress.race_entry_pending, progress.race_entry_costs = false, nil
       local cancelled = { status = "cancelled", costs = costs,
         receipt_id = entry and entry.receipt_id or nk.uuid_v4(),request_id=entry and entry.request_id, cancelled_at = os.time() }
-      nk.storage_write({ build_progress(uid, progress, version), object(uid, "active", cancelled, entry_version) })
+      local writes={object(uid,"active",cancelled,entry_version)}
+      if not uncharged then writes[#writes+1]=build_progress(uid,progress,version) end
+      nk.storage_write(writes)
+      cancelled.uncharged=uncharged
       return true, nil, progress, cancelled
     end)
   end
@@ -153,7 +168,7 @@ function M.new(deps)
     if entry.status=="cancelled"or entry.status=="refunded"then
       local p=read_progress(uid);return true,nil,{status="refunded"},p
     end
-    local ok,err,progress,receipt=E.cancel(uid)
+    local ok,err,progress,receipt=E.cancel(uid,request_id)
     if ok then return true,nil,{status="refunded"},progress end
     entry=read(uid,"active")
     if entry and(entry.request_id==request_id or entry.receipt_id==request_id)and entry.status=="bound"then return false,"admission_bound",entry end
@@ -185,6 +200,16 @@ function M.new(deps)
         elseif type(entry) == "table" and entry.status == "pending" and receipt == nil then
           local costs = costs_normalize(entry.costs)
           if not costs then return false, "invalid_entry_receipt" end
+          if entry.debit_at_start then
+            local progress,pv=read_progress(uid)
+            for _,line in ipairs(costs) do
+              if (tonumber(progress[line.resource]) or 0)<line.amount then return false,"not_enough_"..line.resource end
+              progress[line.resource]=progress[line.resource]-line.amount
+            end
+            writes[#writes+1]=build_progress(uid,progress,pv)
+            entry.debit_at_start=nil
+            entry.paid_at=os.time()
+          end
           local admitted_tickets=journal_tickets and copy(journal_tickets[uid])
           if not admitted_tickets and journal.issue_many then
             local admitted,why,tickets=journal.issue_many({{uid=uid,id=run_id..":stats",kind="effects",origin={match_id=match_id,root_result=run_id}}})

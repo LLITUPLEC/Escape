@@ -35,6 +35,7 @@ local function fixture(full)
   f.put("launch", uid, "token-run-b", { status = "active" })
   local runtime = { Inventory = I, Mail = Mail }
   local env = setmetatable({ Runtime = runtime, nk = f.nk,
+    EQUIP_ORDER = {"Helmet","Shoulders","Chest","Gloves","Legs","Feet","WeaponLeft","WeaponRight","Relic"},
     CFG = { CHARACTER_SHEET_COLLECTION = "character", CHARACTER_SHEET_KEY = "sheet", PVE_PROGRESS_COLLECTION = "progress", PVE_PROGRESS_KEY = "profile" },
     get_merged_item_defs = function() return defs end,
     decode_storage_value = function(row) return row.value end,
@@ -318,6 +319,7 @@ test("level-up mail commits with earned XP and can only be claimed once after a 
   local inbox = F.mail.get(uid)
   eq(inbox.unread_count, 1); eq(F.progress().level, 2)
   eq(inbox.messages[1].kind, "level_up"); eq(inbox.messages[1].attachments[1].amount, 1)
+  assert(inbox.messages[1].body:find("Энергия восстанавливается до 110 (+10).",1,true))
   eq(F.progress().matter, 103)
   assert(F.mail.claim(uid, inbox.messages[1].id).ok)
   assert(F.mail.claim(uid, inbox.messages[1].id).already_claimed)
@@ -335,6 +337,7 @@ test("crossing three levels pays each level and ignores earlier levels already r
   local message = F.mail.get(uid).messages[1]
   eq(F.progress().level, 6); eq(F.mail.get(uid).unread_count, 1)
   eq(message.id, "level-up:6"); eq(message.attachments[1].amount, 3 + 4 + 5)
+  assert(message.body:find("Энергия восстанавливается до 150 (+30).",1,true))
 end)
 
 test("concurrent distinct wins crossing the same level create just one mail", function()

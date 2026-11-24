@@ -51,6 +51,7 @@ namespace Project.Editor
                 Replace(fields, typeof(AchievementProgressStorage), "_loadedScope", LocalAccountCacheScope.Current);
                 Replace(fields, typeof(AchievementProgressStorage), "_stats", counters);
                 Replace(fields, typeof(AchievementProgressStorage), "_claimedStepTokens", claims);
+                VerifyExistingClaim(catalog.Single(chain => chain.ChainId == "dnn.petard_50"), counters, claims, report);
                 Profile(1080, 1920, catalog, counters, claims, report);
                 Profile(1080, 2400, catalog, counters, claims, report);
                 Check(NakamaBootstrap.Instance == null, "Journal QA did not create a network bootstrap", report);
@@ -81,6 +82,25 @@ namespace Project.Editor
                 or "obs.cleanse_fistula" or "obs.wipe_soot" or "obs.sever_vein").ToArray();
             Check(releaseChains.Length == 17 && releaseChains.Count(entry => entry.Tab == AchievementTab.Resources) == 10,
                 "Canonical server catalog has 17 new medal chains, including ten Resources chains", report);
+            Check(parsed.Length == 40 && parsed.All(entry => !entry.UsesTotalThresholds),
+                "All 40 server medal chains use separate progress per tier", report);
+            Check(catalog.All(entry => !entry.UsesTotalThresholds)
+                && catalog.All(entry => parsed.Any(server => server.ChainId == entry.ChainId)),
+                "Every offline fallback chain uses separate progress and exists in the server catalog", report);
+            foreach (var entry in parsed)
+            {
+                var previous = 0;
+                for (var step = 0; step < entry.Thresholds.Length; step++)
+                {
+                    var target = entry.Thresholds[step];
+                    var required = previous + target;
+                    Check(AchievementUiRules.CumulativeRequired(entry, step) == required
+                        && AchievementUiRules.StepProgress(entry, step, previous) == 0
+                        && AchievementUiRules.StepProgress(entry, step, required - 1) == target - 1,
+                        $"Tier {step + 1} counts only progress after the previous threshold in {entry.ChainId}", report);
+                    previous = required;
+                }
+            }
 
             var icons = AssetDatabase.LoadAssetAtPath<AchievementIconCatalog>(AchievementIconCatalog.MainCatalogAssetPath);
             var sprites = new HashSet<Sprite>();
@@ -88,19 +108,27 @@ namespace Project.Editor
             {
                 var fallback = catalog.Single(chain => chain.ChainId == entry.ChainId);
                 Check(fallback.Tab == entry.Tab && fallback.TitleRu == entry.TitleRu && fallback.StatKey == entry.StatKey
-                    && fallback.UsesTotalThresholds && entry.UsesTotalThresholds
                     && fallback.Thresholds.SequenceEqual(entry.Thresholds)
                     && fallback.Descriptions.SequenceEqual(entry.Descriptions)
                     && fallback.RewardTexts.SequenceEqual(entry.RewardTexts),
                     "Offline catalog matches server chain " + entry.ChainId, report);
-                Check(Enumerable.Range(0, entry.Thresholds.Length).All(step =>
-                        AchievementUiRules.CumulativeRequired(entry, step) == entry.Thresholds[step]
-                        && AchievementUiRules.StepProgress(entry, step, entry.Thresholds[step] - 1) == entry.Thresholds[step] - 1),
-                    "All medal tiers show and claim at their exact cumulative total: " + entry.ChainId, report);
                 var definition = icons.Get(entry.ChainId);
                 Check(definition != null && definition.Icon != null && sprites.Add(definition.Icon),
                     "Unique imported sprite for " + entry.ChainId, report);
             }
+        }
+
+        private static void VerifyExistingClaim(AchievementChainDefinition chain, Dictionary<string, int> counters,
+            HashSet<string> claims, Report report)
+        {
+            counters[chain.StatKey] = 10;
+            claims.Add(chain.ChainId + ":0");
+            claims.Add(chain.ChainId + ":1");
+            Check(!AchievementRewardClaim.CanClaimStep(chain, 1)
+                && !AchievementUiRules.IsSlotLocked(chain, 2, counters[chain.StatKey])
+                && !AchievementRewardClaim.CanClaimStep(chain, 2)
+                && AchievementUiRules.StepProgress(chain, 2, counters[chain.StatKey]) == 0,
+                "A historical claim stays granted and the next tier starts at its corrected threshold", report);
         }
 
         private static void Profile(int width, int height, AchievementChainDefinition[] catalog,
@@ -177,6 +205,17 @@ namespace Project.Editor
                     Check(tab.GetComponentsInChildren<TMP_Text>().Any(label => label.text == caption), "Category caption: " + id, report);
                     Click(tab, events);
                     Flush(scroll);
+                    var tabLabel = Label(tab.transform, "Label");
+                    tabLabel.ForceMeshUpdate();
+                    var emblem = (RectTransform)tab.transform.Find("BookmarkEmblem");
+                    var tabRect = (RectTransform)tab.transform;
+                    Check(tabRect.rect.height >= ((RectTransform)sheet).rect.height * .10f
+                        && tab.image.sprite == Resources.Load<Sprite>("Expedition/Frames/hero-appearance-frame")
+                        && tab.image.type == Image.Type.Sliced, "Tall framed selected tab: " + id, report);
+                    Check(!tabLabel.isTextTruncated && !tabLabel.isTextOverflowing
+                        && tabLabel.rectTransform.anchorMin.y >= .1f
+                        && tabLabel.rectTransform.anchorMax.y <= emblem.anchorMin.y && emblem.anchorMax.y <= .9f,
+                        "Section caption and emblem fit inside the frame: " + id, report);
                     var expected = catalog.Where(entry => entry.Tab == section).ToArray();
                     Check(scroll.content.GetComponentsInChildren<Button>().Count(row => row.name.StartsWith("JournalRow-", StringComparison.Ordinal)) == expected.Length,
                         "Correct catalog entries for " + id, report);
@@ -205,6 +244,22 @@ namespace Project.Editor
                     }
                     if (section == AchievementTab.Resources || (height == 2400 && section != AchievementTab.Obsession))
                         Capture(canvas, camera, target, $"{width}x{height}-{id}", report);
+                    if (section == AchievementTab.Dnn)
+                    {
+                        var phoenix = catalog.Single(entry => entry.ChainId == "dnn.win_1hp");
+                        var token = phoenix.ChainId + ":0";
+                        claims.Add(token);
+                        counters[phoenix.StatKey] = AchievementUiRules.CumulativeRequired(phoenix, 0) + 2;
+                        Call(controller, "OnAchievementLifecycleChanged");
+                        Click(Button(scroll.content, "JournalRow-" + phoenix.ChainId), events);
+                        var modal = OpenModal(modalHost);
+                        VerifyTierList(modal, phoenix, 1, report);
+                        Capture(canvas, camera, target, $"{width}x{height}-two-tiers", report);
+                        Click(Button(modal.transform, "Close"), events);
+                        claims.Remove(token);
+                        counters.Remove(phoenix.StatKey);
+                        Call(controller, "OnAchievementLifecycleChanged");
+                    }
                     if (height == 1920 && section == AchievementTab.Resources)
                     {
                         Click(Button(scroll.content, "JournalRow-res.ore_earned"), events);
@@ -247,12 +302,7 @@ namespace Project.Editor
                     "Detail includes the current full reward", report);
                 Check(Progress(body).Contains($"{targetCount - 1}/{targetCount}"), "Detail shows current delta progress", report);
                 Check(!ClaimAvailable(body), "An in-progress step cannot claim its reward", report);
-                for (var i = 0; i < chain.Thresholds.Length; i++)
-                {
-                    var step = Find(body, "ChainStep" + (i + 1));
-                    Check(!string.IsNullOrWhiteSpace(Label(step, "ChainStepStatus").text), "Step status is shown in chain: " + i, report);
-                    if (i < current) Check(Label(step, "ChainStepStatus").text.Contains("Получено"), "Earlier earned step is marked received: " + i, report);
-                }
+                VerifyTierList(detail, chain, current, report);
                 Capture(canvas, camera, target, $"{width}x{height}-detail", report);
                 Click(Button(body, "ChainStep4"), events);
                 Check(detail.StepIndex == 3 && Label(body, "MedalCondition").text.Contains(chain.Descriptions[3]) && !ClaimAvailable(body),
@@ -311,8 +361,17 @@ namespace Project.Editor
                 Check(!AchievementRewardClaim.CanClaimStep(chain, current) && !ClaimAvailable(detail.transform),
                     "Completed later reward still requires previous claims", report);
                 Click(Button(detail.transform, "Close"), events);
-                for (var i = 0; i < chain.Thresholds.Length; i++) claims.Add(chain.ChainId + ":" + i);
+                var finalIndex = chain.Thresholds.Length - 1;
+                for (var i = 0; i < finalIndex; i++) claims.Add(chain.ChainId + ":" + i);
                 counters[chain.StatKey] = AchievementUiRules.CumulativeRequired(chain, chain.Thresholds.Length - 1);
+                Call(controller, "OnAchievementLifecycleChanged");
+                Click(crossRow, events);
+                detail = OpenModal(modalHost);
+                Check(finalIndex == 4 && detail.StepIndex == finalIndex && ClaimAvailable(detail.transform)
+                    && Label(detail.transform, "MedalCondition").text.Contains(chain.Descriptions[finalIndex]),
+                    "Four historical claims open the claimable fifth cross tier", report);
+                Click(Button(detail.transform, "Close"), events);
+                claims.Add(chain.ChainId + ":" + finalIndex);
                 Call(controller, "OnAchievementLifecycleChanged");
                 Check(!claimFrame.enabled, "The claimed medal loses its claim highlight", report);
                 Click(crossRow, events);
@@ -322,7 +381,7 @@ namespace Project.Editor
                 counters[chain.StatKey] = 0;
                 Call(controller, "OnAchievementLifecycleChanged");
                 var finalTarget = AchievementUiRules.StepTarget(chain, chain.Thresholds.Length - 1);
-                Check(detail.IsVisible && Label(detail.transform, "MedalStatus").text == "Получено"
+                Check(detail.IsVisible && Find(Find(detail.transform, "ChainStep5"), "ClaimedCheck").gameObject.activeInHierarchy
                     && Progress(detail.transform).Contains($"{finalTarget}/{finalTarget}"),
                     "A previously claimed medal keeps full progress while its counter is stale", report);
             }
@@ -348,7 +407,53 @@ namespace Project.Editor
             return claim.gameObject.activeInHierarchy && claim.IsInteractable();
         }
 
-        private static string Progress(Transform root) => Label(root, "MedalProgress").text.Replace(" ", "");
+        private static string Progress(Transform root) => Label(root, "MedalProgress").text
+            .Replace(" ", "").Replace("\u00a0", "").Replace("\u202f", "");
+
+        private static void VerifyTierList(AchievementStepDetailModal modal, AchievementChainDefinition chain,
+            int selected, Report report)
+        {
+            var body = modal.transform;
+            var roman = new[] { "I", "II", "III", "IV", "V" };
+            var frameColors = new HashSet<Color32>();
+            var mainIcon = Find(body, "MedalIcon").GetComponent<Image>().sprite;
+            var scroll = Find(body, "MedalScroll").GetComponent<ScrollRect>();
+            Flush(scroll);
+            var progress = Label(body, "MedalProgress");
+            progress.ForceMeshUpdate();
+            var drawnDigits = progress.textInfo.characterInfo.Take(progress.textInfo.characterCount)
+                .Count(character => character.isVisible && char.IsDigit(character.character));
+            Check(drawnDigits > 0 && drawnDigits == progress.text.Count(char.IsDigit) && !progress.isTextTruncated,
+                "The expanded row renders the full numeric progress: " + progress.text, report);
+            var activeRows = scroll.content.GetComponentsInChildren<Button>().Count(button => button.name.StartsWith("ChainStep", StringComparison.Ordinal));
+            Check(activeRows == chain.Thresholds.Length && modal.StepIndex == selected
+                && Find(body, "StepDetails").IsChildOf(Find(body, "ChainStep" + (selected + 1))),
+                "One expanded row in the " + activeRows + "-tier list", report);
+            var previousBottom = float.PositiveInfinity;
+            for (var i = 0; i < activeRows; i++)
+            {
+                var step = Find(body, "ChainStep" + (i + 1));
+                var corners = new Vector3[4];
+                ((RectTransform)step).GetWorldCorners(corners);
+                Check(corners[1].y <= previousBottom + .5f && corners[1].y > corners[0].y,
+                    "Tier rows stack without overlap: " + roman[i], report);
+                Check(((RectTransform)Find(step, "StepHeading")).rect.height >= 145,
+                    "Tier heading preserves the touch target on a narrow phone: " + roman[i], report);
+                previousBottom = corners[0].y;
+                var mini = Find(step, "StageSeal").GetComponent<Image>();
+                var caption = Label(step, "ChainStepTarget").text.Replace(" ", "").Replace("\u00a0", "").Replace("\u202f", "");
+                Check(mini.sprite == mainIcon && mini.sprite != null
+                    && Label(step, "ChainStepTitle").text == roman[i]
+                    && caption.Contains(AchievementUiRules.StepTarget(chain, i).ToString())
+                    && Find(step, "ClaimedCheck").gameObject.activeInHierarchy == (i < selected),
+                    "Miniature medal, Roman numeral, goal and claim check: " + roman[i], report);
+                frameColors.Add(Find(step, "TierFrame").GetComponent<Image>().color);
+            }
+            Check(frameColors.Count == activeRows && body.GetComponentsInChildren<TMP_Text>().All(text =>
+                    !text.text.Contains("Впереди") && !text.text.Contains("Получено")),
+                "Tier frames distinguish rarities and claimed steps use a checkmark", report);
+        }
+
         private static Button Button(Transform root, string name) => Find(root, name).GetComponent<Button>();
         private static TMP_Text Label(Transform root, string name) => Find(root, name).GetComponent<TMP_Text>();
 

@@ -1,6 +1,8 @@
 -- Bounded durable admission/retirement for journal receipts. UUIDs alone are
 -- deliberately insufficient to admit a missing receipt after compaction.
 local nk = require("nakama")
+local mine_ok, MineStore = pcall(require, "modules.duel_mine_turn_store")
+if not mine_ok then MineStore = require("duel_mine_turn_store") end
 local M = { COLLECTION = "duel_match3_journal", KEY = "retention_v2", KEEP = 4, MAX_OPEN = 128 }
 local function copy(v) if type(v) ~= "table" then return v end; local o = {}; for k,x in pairs(v) do o[k]=copy(x) end; return o end
 local function decode(row)
@@ -148,7 +150,7 @@ function M.sweep_unused(uid)
         protected=receipt and receipt.status=="bound" and type(receipt.finish_intent)=="table"
       end
       local proof=probes[mid]
-      if proof==nil then local ok,match,err=pcall(nk.match_get,mid);proof=ok and not err and match==nil;probes[mid]=proof end
+      if proof==nil then local ok,match,err=pcall(MineStore.is_id(mid) and MineStore.probe or nk.match_get,mid,uid);proof=ok and not err and match==nil;probes[mid]=proof end
       if proof and not protected then M.cancel_unused(ctx,entry.id,entry.kind,{sequence=tonumber(seq),nonce=entry.nonce}) end
     end
   end

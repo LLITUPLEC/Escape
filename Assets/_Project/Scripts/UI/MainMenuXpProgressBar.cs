@@ -1,5 +1,3 @@
-using System.Threading;
-using System.Threading.Tasks;
 using Project.Character;
 using TMPro;
 using UnityEngine;
@@ -45,24 +43,12 @@ namespace Project.UI
             }
         }
 
-        public async Task RefreshFromServerAsync(CancellationToken ct)
+        public void Clear()
         {
-            try
-            {
-                var profile = await CharacterProfileService.GetAsync(ct).ConfigureAwait(true);
-                if (ct.IsCancellationRequested) return;
-                if (profile == null || !profile.ok || profile.progression == null)
-                {
-                    ApplyXp(0);
-                    return;
-                }
-
-                ApplyXp(Mathf.Max(0, profile.progression.xp));
-            }
-            catch
-            {
-                // Не шумим в UI: бар просто останется с последним значением / 0.
-            }
+            EnsureBuilt();
+            _lastXp = int.MinValue;
+            SetFillRatio(0);
+            if (label != null) label.text = "—";
         }
 
         private void SetFillRatio(float fill01)

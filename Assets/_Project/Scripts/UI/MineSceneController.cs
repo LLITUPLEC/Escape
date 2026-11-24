@@ -97,6 +97,15 @@ namespace Project.UI
         private readonly Dictionary<int, PveBotInfo> _botByFloor = new();
         private readonly Dictionary<int, MineFloorInfo> _mineByFloor = new();
         private string _difficulty = "easy";
+        private string _rewardRulesDifficulty;
+        private bool _hasRewardRules;
+        private float _rewardMultiplier = 1, _bossIngotMultiplier = 2;
+        private MineSummonTerms _summonTerms, _modalSummonTerms, _summonConfirmTerms;
+        private string _summonConfirmDifficulty;
+        private readonly Dictionary<int, BarrierRequirement> _serverBarrierTerms = new();
+        private string _barrierRulesDifficulty;
+        private int _barrierMultiplier = 1;
+        private BarrierRequirement _modalBarrierTerms;
         private int _unlockedEasy = 1;
         private int _unlockedMedium;
         private int _unlockedHard;
@@ -272,6 +281,16 @@ namespace Project.UI
             return 1f;
         }
 
+        private int ScaleMineReward(int amount)
+        {
+            var multiplier = _hasRewardRules && string.Equals(_rewardRulesDifficulty, _difficulty, StringComparison.Ordinal)
+                ? _rewardMultiplier : MineRewardFormat.RewardMultiplier(_difficulty);
+            return ScaleRewardFactor(amount, multiplier);
+        }
+
+        private static int ScaleRewardFactor(int amount, float multiplier) =>
+            (int)Math.Min(int.MaxValue, Math.Max(0, Math.Ceiling((double)Math.Max(0, amount) * multiplier)));
+
         private bool IsMine3DScene =>
             string.Equals(SceneManager.GetActiveScene().name, "MineScene3D", StringComparison.OrdinalIgnoreCase);
 
@@ -331,6 +350,8 @@ namespace Project.UI
         private void OnEnable()
         {
             _cts = new CancellationTokenSource();
+            PlayerResourcesService.CachedResourcesChanged += RenderCachedWallet;
+            PlayerResourcesService.DisplayChanged += RenderCachedWallet;
             _ = RefreshAsync(_cts.Token);
             _ = RefreshResourcesAsync(_cts.Token);
             _ = RefreshLearnedRecipesAsync(_cts.Token);
@@ -339,6 +360,8 @@ namespace Project.UI
 
         private void OnDisable()
         {
+            PlayerResourcesService.CachedResourcesChanged -= RenderCachedWallet;
+            PlayerResourcesService.DisplayChanged -= RenderCachedWallet;
             _energyHeaderPurchase = null;
             if (_expeditionEnergyModalHost != null)
             {
@@ -488,6 +511,17 @@ namespace Project.UI
                 _difficulty = model.progression != null && model.progression.mine != null ? model.progression.mine.current_difficulty : "easy";
             if (string.IsNullOrWhiteSpace(_difficulty))
                 _difficulty = "easy";
+            _rewardRulesDifficulty = _difficulty;
+            _hasRewardRules = model.reward_rules_schema == 1;
+            _rewardMultiplier = _hasRewardRules ? Mathf.Max(0, model.reward_mul) : MineRewardFormat.RewardMultiplier(_difficulty);
+            _bossIngotMultiplier = _hasRewardRules ? Mathf.Max(0, model.boss_ingot_multiplier) : 2;
+            _summonTerms = model.summon_terms;
+            _barrierRulesDifficulty = _difficulty;
+            _barrierMultiplier = model.reward_rules_schema == 1 ? Math.Max(0, model.barrier_cost_multiplier) : BarrierCostMultiplier(_difficulty);
+            _serverBarrierTerms.Clear();
+            if (model.barrier_terms != null)
+                foreach (var term in model.barrier_terms)
+                    if (term != null && term.schema == 1 && term.floor >= 2 && term.floor <= 12) _serverBarrierTerms[term.floor] = term;
             ApplyUnlockedFromCatalog(model);
             EnsureMissingFloorEntries();
 
@@ -504,6 +538,16 @@ namespace Project.UI
             ApplyRows();
             ApplyDifficultyTabVisuals();
             ApplyResourcesFallbackFromProgression();
+            if (_modalRoot != null && _modalRoot.activeSelf
+                && _monsterContentRoot != null && _monsterContentRoot.activeSelf)
+            {
+                RefreshOpenMonsterModalRespawnOnly();
+                if (_modalFightButton != null && _botByFloor.TryGetValue(_selectedFloor, out var currentBot))
+                {
+                    ApplyFightButtonCosts(currentBot);
+                    ShowMineAbility(_modalRoot.GetComponent<MonsterModalView>(), currentBot);
+                }
+            }
         }
 
         /// <summary>
@@ -1007,7 +1051,9 @@ namespace Project.UI
             if (_summonConfirmRoot == null || _summonConfirmMessageText == null)
                 return;
             _summonConfirmFloor = floor;
-            _summonConfirmMessageText.text = $"Призвать противника на этаж {floor}?\nСтоимость: {SummonEnergyCost} энергии и {SummonGoldCost} золота.";
+            _summonConfirmTerms = CurrentSummonTerms();
+            _summonConfirmDifficulty = _difficulty;
+            _summonConfirmMessageText.text = $"Призвать противника на этаж {floor}?\nСтоимость: {_summonConfirmTerms.energy} энергии и {_summonConfirmTerms.gold} золота.";
             _summonConfirmRoot.transform.SetAsLastSibling();
             _summonConfirmRoot.SetActive(true);
         }
@@ -1094,7 +1140,7 @@ namespace Project.UI
                 _summonConfirmRoot.SetActive(false);
             var floor = _summonConfirmFloor;
             _selectedFloor = floor;
-            await SummonSelectedFloorAsync();
+            await SummonSelectedFloorAsync(_summonConfirmTerms, _summonConfirmDifficulty);
         }
 
         private void OnSummonConfirmNoClicked()
@@ -1449,14 +1495,14 @@ namespace Project.UI
                 var rewards = new StringBuilder();
                 if (bot != null)
                 {
-                    if (bot.reward_ore > 0) rewards.Append("Руда ").Append(FormatCompact(MineRewardFormat.ScaleRewardAmount(bot.reward_ore, _difficulty)));
+                    if (bot.reward_ore > 0) rewards.Append("Руда ").Append(FormatCompact(ScaleMineReward(bot.reward_ore)));
                     if (bot.reward_gold > 0)
                     {
                         if (rewards.Length > 0) rewards.Append("  ·  ");
-                        rewards.Append("Золото ").Append(FormatCompact(MineRewardFormat.ScaleRewardAmount(bot.reward_gold, _difficulty)));
+                        rewards.Append("Золото ").Append(FormatCompact(ScaleMineReward(bot.reward_gold)));
                     }
                     if (bot.reward_xp > 0 && rewards.Length == 0)
-                        rewards.Append("Опыт ").Append(FormatCompact(MineRewardFormat.ScaleRewardAmount(bot.reward_xp, _difficulty)));
+                        rewards.Append("Опыт ").Append(FormatCompact(ScaleMineReward(bot.reward_xp)));
                 }
                 _expeditionPresentation.SetFloor(new ExpeditionMinePresentation.FloorState
                 {
@@ -1605,12 +1651,14 @@ namespace Project.UI
                 dossierView.SetExpeditionContext(definition != null ? definition.Icon : null, floor,
                     _difficulty == "hard" ? "Тяжёлая" : _difficulty == "medium" ? "Средняя" : "Лёгкая", !unlocked);
             }
+            ShowMineAbility(dossierView, unlocked ? bot : null);
             var affix = mine != null ? mine.affix : "";
             ApplyAffixVisual(affix);
 
             if (!unlocked)
             {
                 var req = GetBarrierRequirement(floor);
+                _modalBarrierTerms = req;
                 if (_monsterContentRoot != null)
                     _monsterContentRoot.SetActive(false);
                 if (_barrierContentRoot != null)
@@ -1647,11 +1695,12 @@ namespace Project.UI
 
             _modalTitle.text = name;
             ApplyMonsterStatTexts(hp, dmg, armor, crit, mana, respawn);
+            StatsMap heroStats = null;
 
             try
             {
                 if (_cts != null)
-                    await RefreshLearnedRecipesAsync(_cts.Token);
+                    heroStats = await RefreshLearnedRecipesAsync(_cts.Token);
             }
             catch (Exception)
             {
@@ -1663,7 +1712,10 @@ namespace Project.UI
             if (this == null || _modalRoot == null || presentGeneration != _monsterModalPresentGeneration)
                 return;
 
-            PopulateMonsterRewards(bot);
+            PopulateMonsterRewards(bot, dossierView);
+            var fragile = affix == "fragility";
+            dossierView?.SetDanger(heroStats, fragile ? Mathf.RoundToInt(hp * .5f) : hp,
+                dmg, armor, crit + (fragile ? .35f : 0), bot?.base_heal ?? 0, bot != null);
             if (dossierView != null) dossierView.RefreshDynamicStyles();
 
             _modalCanUnlock = false;
@@ -1690,6 +1742,9 @@ namespace Project.UI
             _modalStatTexts[5].gameObject.SetActive(respawnSec > 0);
         }
 
+        private static void ShowMineAbility(MonsterModalView view, PveBotInfo bot) =>
+            view?.SetMineAbility(bot?.mine_ability_id, bot?.mine_ability_title, bot?.mine_ability_description, bot?.mine_ability_mana_cost ?? 0);
+
         private async void OnFightClicked()
         {
             if (!ServerConnectionGuard.CanPlay) { ServerConnectionGuard.ShowUnavailable(); return; }
@@ -1707,6 +1762,18 @@ namespace Project.UI
                         _lastResources = resources;
                         ApplyHeaderResourceValues(resources);
                         var need = DescribeFirstMissingCost(CoalesceCost(bot.cost_attack, DefaultCostAttack()), resources);
+                        if (need != null)
+                        {
+                            // A price seen before the aura changed can be too high.
+                            await RefreshAsync(_cts.Token);
+                            if (this == null || _cts == null || _cts.IsCancellationRequested) return;
+                            if (_botByFloor.TryGetValue(_selectedFloor, out var refreshed) && refreshed.id == bot.id)
+                            {
+                                bot = refreshed;
+                                need = DescribeFirstMissingCost(CoalesceCost(bot.cost_attack, DefaultCostAttack()), resources);
+                                ApplyFightButtonCosts(bot);
+                            }
+                        }
                         if (need != null)
                         {
                             if (_modalSupplementalInfo != null)
@@ -1735,7 +1802,7 @@ namespace Project.UI
                 _difficulty,
                 true,
                 returnScene: IsMine3DScene ? "MineScene3D" : "MineScene");
-            SceneManager.LoadScene(DuelMatch3SceneName);
+            ExpeditionSceneTransition.Load(DuelMatch3SceneName);
         }
 
         private async void HandleSecondaryButtonClicked()
@@ -1759,7 +1826,7 @@ namespace Project.UI
             {
                 if (_summonInFlight)
                     return;
-                await SummonSelectedFloorAsync();
+                await SummonSelectedFloorAsync(_modalSummonTerms, _difficulty);
                 return;
             }
 
@@ -1769,13 +1836,15 @@ namespace Project.UI
             await RerollAffixAsync();
         }
 
-        private async Task SummonSelectedFloorAsync()
+        private async Task SummonSelectedFloorAsync(MineSummonTerms quotedTerms = null, string quotedDifficulty = null)
         {
             if (_summonInFlight || NakamaBootstrap.Instance == null || _cts == null || _cts.IsCancellationRequested)
                 return;
+            if (quotedDifficulty != null && !string.Equals(quotedDifficulty, _difficulty, StringComparison.Ordinal)) return;
 
             var requestedFloor = _selectedFloor;
             var requestedDifficulty = _difficulty;
+            quotedTerms ??= CurrentSummonTerms();
             var token = _cts.Token;
             _summonInFlight = true;
             if (_modalDismissButton != null) _modalDismissButton.interactable = false;
@@ -1793,7 +1862,8 @@ namespace Project.UI
                 {
                     floor = requestedFloor,
                     difficulty = requestedDifficulty,
-                    session_epoch = NakamaBootstrap.GetLocalSessionEpoch()
+                    session_epoch = NakamaBootstrap.GetLocalSessionEpoch(),
+                    expected_summon_terms = quotedTerms,
                 };
                 var reqJson = JsonUtility.ToJson(request);
                 var rpc = await NakamaBootstrap.Instance.Client.RpcAsync(
@@ -1810,6 +1880,14 @@ namespace Project.UI
                 if (!model.ok)
                 {
                     ExpeditionAudio.Play(ExpeditionCue.UiBlocked);
+                    if (model.err == "summon_quote_changed" && model.summon_terms != null)
+                    {
+                        _summonTerms = model.summon_terms;
+                        _botByFloor.TryGetValue(_selectedFloor, out var currentBot);
+                        ApplyDismissButtonCosts(_modalCanSummon, currentBot);
+                        if (_summonConfirmFloor == requestedFloor && _summonConfirmMessageText != null)
+                            _summonConfirmMessageText.text = "Условия призыва обновились. Проверьте стоимость перед повтором.";
+                    }
                     if (string.Equals(model.err, "not_enough_energy", StringComparison.OrdinalIgnoreCase))
                         OpenEnergyBuyDialog();
                     if (IsSummonInsufficientResourcesError(model.err))
@@ -2004,6 +2082,8 @@ namespace Project.UI
                     return $"Не хватает золота: нужно {response.required}, доступно {response.gold}.";
                 case "barrier_locked":
                     return "Этаж пока закрыт барьером.";
+                case "summon_quote_changed":
+                    return "Стоимость призыва обновилась. Проверьте новые условия перед повтором.";
                 case "boss_summon_forbidden":
                     return "Призыв недоступен на этажах с боссом (4, 8, 12): ждите окончания таймера.";
                 default:
@@ -2041,6 +2121,9 @@ namespace Project.UI
                 return;
 
             _unlockInFlight = true;
+            var requestedFloor = _selectedFloor;
+            var requestedDifficulty = _difficulty;
+            var expectedTerms = _modalBarrierTerms ?? GetBarrierRequirement(_selectedFloor);
             _modalDismissButton.interactable = false;
             var unlockConfirmed = false;
             try
@@ -2051,8 +2134,9 @@ namespace Project.UI
 
                 var request = new BarrierUnlockRequest
                 {
-                    floor = _selectedFloor,
-                    difficulty = _difficulty,
+                    floor = requestedFloor,
+                    difficulty = requestedDifficulty,
+                    expected_barrier_terms = expectedTerms,
                     session_epoch = NakamaBootstrap.GetLocalSessionEpoch()
                 };
                 var reqJson = JsonUtility.ToJson(request);
@@ -2069,6 +2153,13 @@ namespace Project.UI
                 if (!model.ok)
                 {
                     ExpeditionAudio.Play(ExpeditionCue.UiBlocked);
+                    if (model.err == "barrier_quote_changed" && model.barrier_term != null)
+                    {
+                        _serverBarrierTerms[requestedFloor] = model.barrier_term;
+                        _barrierRulesDifficulty = requestedDifficulty;
+                        _barrierMultiplier = Math.Max(0, model.barrier_cost_multiplier);
+                        OpenMonsterModal(_selectedFloor);
+                    }
                     if (_modalSupplementalInfo != null)
                         _modalSupplementalInfo.text += "\n\n" + DescribeUnlockError(model);
                     return;
@@ -2104,6 +2195,8 @@ namespace Project.UI
             {
                 case "level_too_low":
                     return $"Нужен уровень {response.required_level}.";
+                case "barrier_quote_changed":
+                    return "Стоимость барьера обновилась. Проверьте новые требования перед повтором.";
                 case "prev_floor_locked":
                     return "Сначала разбейте барьер на предыдущем этаже.";
                 case "prev_monster_not_defeated":
@@ -2147,13 +2240,14 @@ namespace Project.UI
             }
         }
 
-        private async Task RefreshLearnedRecipesAsync(CancellationToken ct)
+        private async Task<StatsMap> RefreshLearnedRecipesAsync(CancellationToken ct)
         {
             try
             {
                 var r = await CharacterProfileService.GetAsync(ct);
                 if (r != null && r.ok && r.learned_recipe_ids != null)
                     _cachedLearnedRecipeIds = r.learned_recipe_ids;
+                if (r != null && r.ok) return r.stats;
             }
             catch (OperationCanceledException)
             {
@@ -2163,6 +2257,7 @@ namespace Project.UI
             {
                 Debug.LogWarning("[MineScene] Learned recipes refresh failed: " + e.Message);
             }
+            return null;
         }
 
         private void ApplyResourcesFallbackFromProgression()
@@ -2177,6 +2272,8 @@ namespace Project.UI
                 ok = true,
                 energy = _progression.energy,
                 energy_max = _progression.energy_max,
+                energy_regen_cap = _progression.energy_regen_cap,
+                energy_regen_seconds = _progression.energy_regen_seconds,
                 ore = _progression.ore,
                 gold = _progression.gold,
                 ingots = _progression.ingots,
@@ -2227,7 +2324,7 @@ namespace Project.UI
                 _energySprite,
                 _matterSprite,
                 _goldSprite,
-                async ct => { await RefreshResourcesAsync(ct).ConfigureAwait(true); },
+                null,
                 _cts != null ? _cts.Token : CancellationToken.None);
             if (_headerResourcesRoot != null)
                 _energyHeaderPurchase.EnsurePlusOnEnergyRow(_headerResourcesRoot);
@@ -2814,8 +2911,16 @@ namespace Project.UI
             return rt;
         }
 
+        private void RenderCachedWallet()
+        {
+            if (!PlayerResourcesService.TryReadCached(out var confirmed)) return;
+            _lastResources = confirmed;
+            ApplyHeaderResourceValues(confirmed);
+        }
+
         private void ApplyHeaderResourceValues(PlayerResourcesRpcResponse model)
         {
+            model = PlayerResourcesService.ForDisplay(model);
             if (model == null) return;
             SetHeaderResourceText(_energyBinding, Mathf.Max(0, model.energy).ToString());
             SetHeaderResourceText(_oreBinding, FormatCompact(model.ore));
@@ -2879,20 +2984,29 @@ namespace Project.UI
 
         private BarrierRequirement GetBarrierRequirement(int floor)
         {
+            if (string.Equals(_barrierRulesDifficulty, _difficulty, StringComparison.Ordinal) && _serverBarrierTerms.TryGetValue(floor, out var quoted))
+                return CloneBarrierTerm(quoted);
             if (!BarrierRequirements.TryGetValue(Mathf.Clamp(floor, 1, 12), out var baseReq) || baseReq == null)
                 return null;
 
             var mul = BarrierCostMultiplier(_difficulty);
             return new BarrierRequirement
             {
+                schema = 1, floor = floor,
                 level = baseReq.level,
                 ore = baseReq.ore * mul,
                 gold = baseReq.gold * mul,
                 matter = baseReq.matter * mul,
-                key_id = baseReq.key_id,
+                key_id = baseReq.key_id ?? "",
                 key_amount = baseReq.key_amount,
             };
         }
+
+        private static BarrierRequirement CloneBarrierTerm(BarrierRequirement value) => new()
+        {
+            schema = 1, floor = value.floor, level = value.level, ore = value.ore, gold = value.gold, matter = value.matter,
+            key_id = value.key_id ?? "", key_amount = value.key_amount,
+        };
 
         private bool IsPrevMonsterDefeatedForBarrier(int barrierFloor)
         {
@@ -2905,8 +3019,8 @@ namespace Project.UI
         {
             var sb = new StringBuilder();
             sb.AppendLine($"Этаж {floor} закрыт барьером.");
-            var mul = BarrierCostMultiplier(_difficulty);
-            if (mul > 1)
+            var mul = string.Equals(_barrierRulesDifficulty, _difficulty, StringComparison.Ordinal) ? _barrierMultiplier : BarrierCostMultiplier(_difficulty);
+            if (mul != 1)
                 sb.AppendLine($"Стоимость ×{mul} для текущей сложности шахты.");
             return sb.ToString();
         }
@@ -3023,7 +3137,7 @@ namespace Project.UI
             _modalBarrierRequirementsRoot.gameObject.SetActive(true);
         }
 
-        private void PopulateMonsterRewards(PveBotInfo bot)
+        private void PopulateMonsterRewards(PveBotInfo bot, MonsterModalView view)
         {
             if (_modalMonsterRewardsColumnsRoot == null)
                 return;
@@ -3037,7 +3151,7 @@ namespace Project.UI
             {
                 entries.Add(new RewardEntry { icon = null, text = "Награды: —", color = Color.white });
                 _modalMonsterRewardsColumnsRoot.gameObject.SetActive(true);
-                RenderIconValueGrid(_modalMonsterRewardsColumnsRoot, entries, IsMine3DScene ? 6 : 4, stackIconOverValue: true);
+                RenderIconValueGrid(_modalMonsterRewardsColumnsRoot, entries, IsMine3DScene ? 6 : MonsterModalView.ExpeditionRewardColumns, stackIconOverValue: true);
                 return;
             }
 
@@ -3055,50 +3169,59 @@ namespace Project.UI
 
             var isBossFloor = bot.floor == 4 || bot.floor == 8 || bot.floor == 12;
             // Превью как award_pve_victory: base × mine_reward_multiplier(difficulty).
-            var rewardXp = MineRewardFormat.ScaleRewardAmount(bot.reward_xp, _difficulty);
-            var rewardGold = MineRewardFormat.ScaleRewardAmount(bot.reward_gold, _difficulty);
-            var rewardOre = MineRewardFormat.ScaleRewardAmount(bot.reward_ore, _difficulty);
-            var rewardIngots = MineRewardFormat.ScaleRewardAmount(bot.reward_ingots, _difficulty);
+            var rewardXp = ScaleMineReward(bot.reward_xp);
+            var rewardGold = ScaleMineReward(bot.reward_gold);
+            var rewardOre = ScaleMineReward(bot.reward_ore);
+            var rewardIngots = ScaleMineReward(bot.reward_ingots);
+            if (isBossFloor) rewardIngots = ScaleRewardFactor(rewardIngots, _bossIngotMultiplier);
+            var ingotChance = Mathf.Clamp01(_hasRewardRules ? bot.ingot_drop_chance : IngotDropChanceNonBoss(bot.floor));
+            if (!isBossFloor && ingotChance <= 0) rewardIngots = 0;
             if (rewardXp > 0)
-                entries.Add(new RewardEntry { icon = _expSprite, text = FormatCompact(rewardXp), color = Color.white });
+                entries.Add(new RewardEntry { icon = _expSprite, text = FormatCompact(rewardXp), color = Color.white,
+                    hintTitle = "Опыт", hint = "Повышает уровень героя." });
             if (rewardGold > 0)
-                entries.Add(new RewardEntry { icon = _goldSprite, text = FormatCompact(rewardGold), color = Color.white });
+                entries.Add(new RewardEntry { icon = _goldSprite, text = FormatCompact(rewardGold), color = Color.white,
+                    hintTitle = "Золото", hint = "Валюта для покупок и крафта." });
             if (rewardOre > 0)
-                entries.Add(new RewardEntry { icon = _oreSprite, text = FormatCompact(rewardOre), color = Color.white });
+                entries.Add(new RewardEntry { icon = _oreSprite, text = FormatCompact(rewardOre), color = Color.white,
+                    hintTitle = "Руда", hint = "Ресурс для крафта снаряжения." });
             if (rewardIngots > 0)
             {
                 var n = FormatCompact(rewardIngots);
                 string ingotLabel;
                 if (!isBossFloor)
                 {
-                    var pct = Mathf.RoundToInt(IngotDropChanceNonBoss(bot.floor) * 100f);
-                    ingotLabel = pct >= 100 ? n : $"{n}(~{pct}%)";
+                    var pct = ingotChance * 100f;
+                    ingotLabel = pct >= 100 ? n : $"{n}(~{pct:0.#}%)";
                 }
                 else
                 {
-                    var doubled = rewardIngots * 2;
-                    ingotLabel = FormatCompact(doubled);
+                    ingotLabel = FormatCompact(rewardIngots);
                 }
 
                 var ingotIcon = MineRewardFormat.IngotIconForDifficulty(_difficulty, itemCatalog, _ingotsSprite);
-                entries.Add(new RewardEntry { icon = ingotIcon, text = ingotLabel, color = Color.white });
+                var ingot = itemCatalog != null ? itemCatalog.Get(MineRewardFormat.IngotDefIdForDifficulty(_difficulty)) : null;
+                entries.Add(new RewardEntry { icon = ingotIcon, text = ingotLabel, color = Color.white,
+                    hintTitle = ingot?.DisplayName ?? "Слиток", hint = "Ресурс для крафта снаряжения." });
             }
             if (!string.IsNullOrWhiteSpace(bot.reward_key_id) && bot.reward_key_amount > 0)
-                entries.Add(new RewardEntry { icon = _lockSprite, text = $"{bot.reward_key_id} x{bot.reward_key_amount}", color = Color.white });
+                entries.Add(new RewardEntry { icon = _lockSprite, text = $"{bot.reward_key_id} x{bot.reward_key_amount}", color = Color.white,
+                    hintTitle = "Ключ шахты", hint = "Открывает проход на следующие этажи." });
 
             if (bot.reward_matter_min > 0 || bot.reward_matter_max > 0)
             {
-                var minMatter = MineRewardFormat.ScaleRewardAmount(Mathf.Max(0, bot.reward_matter_min), _difficulty);
-                var maxMatter = MineRewardFormat.ScaleRewardAmount(Mathf.Max(bot.reward_matter_min, bot.reward_matter_max), _difficulty);
+                var minMatter = ScaleMineReward(Mathf.Max(0, bot.reward_matter_min));
+                var maxMatter = ScaleMineReward(Mathf.Max(bot.reward_matter_min, bot.reward_matter_max));
                 maxMatter = Mathf.Max(minMatter, maxMatter);
                 var matterText = minMatter == maxMatter
                     ? FormatCompact(minMatter)
                     : $"{FormatCompact(minMatter)}-{FormatCompact(maxMatter)}";
-                entries.Add(new RewardEntry { icon = _matterSprite, text = matterText, color = Color.white });
+                entries.Add(new RewardEntry { icon = _matterSprite, text = matterText, color = Color.white,
+                    hintTitle = "Материя", hint = "Редкая валюта для покупок в магазине." });
             }
 
-            var recipePct = MineRecipeDropChancePercent(bot.floor);
-            var v43RecipeFloor = !isBossFloor && recipePct > 0;
+            var recipePct = _hasRewardRules ? Mathf.Clamp01(bot.recipe_drop_chance) * 100f : MineRecipeDropChancePercent(bot.floor);
+            var v43RecipeFloor = !isBossFloor && !string.IsNullOrEmpty(MineExpectedRecipeItemId(bot.floor, _difficulty));
 
             if (!v43RecipeFloor && !string.IsNullOrWhiteSpace(bot.reward_blueprint))
             {
@@ -3107,11 +3230,13 @@ namespace Project.UI
                 {
                     icon = ResolveBlueprintRewardSprite(bp),
                     text = MineRewardFormat.LegacyBlueprintShortLabel(bp),
-                    color = Color.white
+                    color = Color.white,
+                    hintTitle = "Рецепт снаряжения",
+                    hint = "Изучи, чтобы открыть чертёж в мастерской."
                 });
             }
 
-            if (v43RecipeFloor)
+            if (v43RecipeFloor && recipePct > 0)
             {
                 var expectedId = MineExpectedRecipeItemId(bot.floor, _difficulty);
                 var already = !string.IsNullOrEmpty(expectedId) &&
@@ -3127,8 +3252,8 @@ namespace Project.UI
                     else
                     {
                         recipeLabel = string.IsNullOrEmpty(slotRu)
-                            ? $"Рецепт(~{recipePct}%)"
-                            : $"Рецепт {slotRu}(~{recipePct}%)";
+                            ? $"Рецепт(~{recipePct:0.#}%)"
+                            : $"Рецепт {slotRu}(~{recipePct:0.#}%)";
                     }
                     var recipeIcon = string.IsNullOrEmpty(expectedId)
                         ? _blueprintSprite
@@ -3137,21 +3262,50 @@ namespace Project.UI
                     {
                         icon = recipeIcon,
                         text = recipeLabel,
-                        color = new Color(0.95f, 0.92f, 0.75f)
+                        color = new Color(0.95f, 0.92f, 0.75f),
+                        hintTitle = string.IsNullOrEmpty(slotRu) ? "Рецепт снаряжения" : $"Рецепт {slotRu}",
+                        hint = "Изучи, чтобы открыть чертёж в мастерской."
                     });
                 }
+            }
+
+            if (bot.relic_recipe_chance > 0 && bot.relic_recipe_ids != null &&
+                System.Array.Exists(bot.relic_recipe_ids, id => !MineRecipeDropLearned(id, _cachedLearnedRecipeIds)))
+            {
+                entries.Add(new RewardEntry
+                {
+                    icon = ResolveBlueprintRewardSprite(bot.relic_recipe_rarity),
+                    text = $"Рецепт реликвии ({bot.relic_recipe_chance:0.#}%)",
+                    color = new Color(0.95f, 0.92f, 0.75f),
+                    hintTitle = "Рецепт реликвии",
+                    hint = "Изучи, чтобы открыть крафт реликвии."
+                });
             }
 
             if (bot.reward_tesseract_chance > 0f)
             {
                 var pct = Mathf.RoundToInt(bot.reward_tesseract_chance * 100f);
-                entries.Add(new RewardEntry { icon = _tesseractSprite, text = $"Тессеракт: {pct}%", color = Color.white });
+                entries.Add(new RewardEntry { icon = _tesseractSprite, text = $"Тессеракт: {pct}%", color = Color.white,
+                    hintTitle = "Тессеракт", hint = "Редкий ресурс для крафта легендарного снаряжения." });
+            }
+
+            if (bot.craft_boost_amount > 0 && !string.IsNullOrEmpty(bot.craft_boost_id))
+            {
+                var boost = itemCatalog != null ? itemCatalog.Get(bot.craft_boost_id) : null;
+                entries.Add(new RewardEntry
+                {
+                    icon = boost?.Icon ?? Resources.Load<Sprite>("Expedition/ItemIcons/" + bot.craft_boost_id),
+                    text = $"×{bot.craft_boost_amount}",
+                    color = ExpeditionTheme.Amber,
+                    hintTitle = boost?.DisplayName ?? "Ускоритель",
+                    hint = "Сокращает время запущенного крафта в мастерской."
+                });
             }
 
             if (entries.Count == 0)
                 entries.Add(new RewardEntry { icon = null, text = "Награды: —", color = Color.white });
 
-            RenderIconValueGrid(_modalMonsterRewardsColumnsRoot, entries, IsMine3DScene ? 6 : 4, stackIconOverValue: true);
+            RenderIconValueGrid(_modalMonsterRewardsColumnsRoot, entries, IsMine3DScene ? 6 : MonsterModalView.ExpeditionRewardColumns, stackIconOverValue: true, view: view);
             _modalMonsterRewardsColumnsRoot.gameObject.SetActive(true);
         }
 
@@ -3171,7 +3325,7 @@ namespace Project.UI
             }
         }
 
-        private void RenderIconValueGrid(RectTransform verticalParent, List<RewardEntry> entries, int columns, bool stackIconOverValue)
+        private void RenderIconValueGrid(RectTransform verticalParent, List<RewardEntry> entries, int columns, bool stackIconOverValue, MonsterModalView view = null)
         {
             if (verticalParent == null || entries == null || entries.Count == 0)
                 return;
@@ -3200,7 +3354,7 @@ namespace Project.UI
                 {
                     var e = entries[i + c];
                     if (stackIconOverValue)
-                        CreateRewardStackCell(rowRt, e.icon, e.text, e.color);
+                        CreateRewardStackCell(rowRt, e, view);
                     else
                         CreateIconValueRow(rowRt, e.icon, e.text, e.color);
                 }
@@ -3208,7 +3362,7 @@ namespace Project.UI
         }
 
         /// <summary>Иконка фиксированного размера сверху, значение снизу — для строки наград.</summary>
-        private void CreateRewardStackCell(RectTransform parent, Sprite icon, string value, Color textColor)
+        private void CreateRewardStackCell(RectTransform parent, RewardEntry entry, MonsterModalView view)
         {
             if (parent == null)
                 return;
@@ -3222,6 +3376,15 @@ namespace Project.UI
             var cellLe = cell.GetComponent<LayoutElement>();
             cellLe.flexibleWidth = 1f;
             cellLe.minWidth = 40f;
+            if (view != null && !string.IsNullOrEmpty(entry.hintTitle))
+            {
+                var hitTarget = cell.AddComponent<Image>();
+                hitTarget.color = Color.clear;
+                var button = cell.AddComponent<Button>();
+                button.targetGraphic = hitTarget;
+                button.transition = Selectable.Transition.None;
+                button.onClick.AddListener(() => view.ShowRewardHint(cellRt, entry.hintTitle, entry.hint));
+            }
 
             var v = cell.AddComponent<VerticalLayoutGroup>();
             v.spacing = 4f;
@@ -3232,13 +3395,13 @@ namespace Project.UI
             v.childForceExpandHeight = false;
             v.childForceExpandWidth = true;
 
-            if (icon != null)
+            if (entry.icon != null)
             {
                 var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
                 var iconRt = iconGo.GetComponent<RectTransform>();
                 iconRt.SetParent(cellRt, false);
                 var iconImage = iconGo.GetComponent<Image>();
-                iconImage.sprite = icon;
+                iconImage.sprite = entry.icon;
                 iconImage.preserveAspect = true;
                 iconImage.raycastTarget = false;
                 iconImage.color = Color.white;
@@ -3258,11 +3421,12 @@ namespace Project.UI
             label.font = _modalMonsterRewardsValueFont != null ? _modalMonsterRewardsValueFont : GetBuiltinFont();
             label.fontStyle = FontStyle.Bold;
             label.fontSize = 30;
-            label.color = textColor;
+            label.color = entry.color;
             label.alignment = TextAnchor.MiddleCenter;
             label.horizontalOverflow = HorizontalWrapMode.Wrap;
             label.verticalOverflow = VerticalWrapMode.Overflow;
-            label.text = value;
+            label.text = entry.text;
+            label.raycastTarget = false;
             var labelLe = labelGo.GetComponent<LayoutElement>();
             labelLe.minHeight = 34f;
             labelLe.preferredHeight = 36f;
@@ -3278,7 +3442,9 @@ namespace Project.UI
                 var child = root.GetChild(i);
                 if (child == null)
                     continue;
-                Destroy(child.gameObject);
+                child.gameObject.SetActive(false);
+                if (Application.isPlaying) Destroy(child.gameObject);
+                else DestroyImmediate(child.gameObject);
             }
         }
 
@@ -3669,11 +3835,12 @@ namespace Project.UI
             EnsureFooterRowWithCostStrip(_modalDismissButton, "Прогнать");
             if (canSummon)
             {
+                _modalSummonTerms = CurrentSummonTerms();
                 SetFooterPrefix(_modalDismissButton, "Призвать");
                 PopulateCostStrip(_modalDismissButton, new[]
                 {
-                    new ResourceCostEntry { resource = "energy", amount = SummonEnergyCost },
-                    new ResourceCostEntry { resource = "gold", amount = SummonGoldCost }
+                    new ResourceCostEntry { resource = "energy", amount = _modalSummonTerms.energy },
+                    new ResourceCostEntry { resource = "gold", amount = _modalSummonTerms.gold }
                 });
             }
             else
@@ -3682,6 +3849,13 @@ namespace Project.UI
                 PopulateCostStrip(_modalDismissButton, CoalesceCost(bot != null ? bot.cost_banish : null, DefaultCostBanish()));
             }
         }
+
+        private MineSummonTerms CurrentSummonTerms() => new()
+        {
+            schema = 1,
+            energy = _summonTerms?.schema == 1 ? Math.Max(0, _summonTerms.energy) : SummonEnergyCost,
+            gold = _summonTerms?.schema == 1 ? Math.Max(0, _summonTerms.gold) : SummonGoldCost,
+        };
 
         private void EnsureFooterRowWithCostStrip(Button btn, string defaultPrefix)
         {
@@ -4034,6 +4208,11 @@ namespace Project.UI
         private sealed class MineCatalogResponse
         {
             public bool ok;
+            public int reward_rules_schema;
+            public float reward_mul, boss_ingot_multiplier;
+            public MineSummonTerms summon_terms;
+            public int barrier_cost_multiplier;
+            public BarrierRequirement[] barrier_terms;
             public PveBotInfo[] bots;
             public MineFloorInfo[] mine_floors;
             public ProgressionInfo progression;
@@ -4052,6 +4231,8 @@ namespace Project.UI
             public int matter;
             public int energy;
             public int energy_max;
+            public int energy_regen_cap;
+            public int energy_regen_seconds;
             public KeyItemsInfo key_items;
             public MineInfo mine;
         }
@@ -4069,6 +4250,13 @@ namespace Project.UI
             public int floor;
             public string difficulty;
             public long session_epoch;
+            public MineSummonTerms expected_summon_terms;
+        }
+
+        [Serializable]
+        private sealed class MineSummonTerms
+        {
+            public int schema, energy, gold;
         }
 
         [Serializable]
@@ -4104,6 +4292,7 @@ namespace Project.UI
             public int required;
             public int energy;
             public int gold;
+            public MineSummonTerms summon_terms;
         }
 
         [Serializable]
@@ -4112,6 +4301,7 @@ namespace Project.UI
             public int floor;
             public string difficulty;
             public long session_epoch;
+            public BarrierRequirement expected_barrier_terms;
         }
 
         [Serializable]
@@ -4127,6 +4317,8 @@ namespace Project.UI
             public int matter;
             public int have;
             public string key_id;
+            public int barrier_cost_multiplier;
+            public BarrierRequirement barrier_term;
         }
 
         [Serializable]
@@ -4195,12 +4387,23 @@ namespace Project.UI
             public string reward_key_id;
             public int reward_key_amount;
             public string reward_blueprint;
+            public string[] relic_recipe_ids;
+            public string relic_recipe_rarity;
+            public float relic_recipe_chance;
+            public float recipe_drop_chance, ingot_drop_chance;
             public int reward_matter_min;
             public int reward_matter_max;
             public float reward_tesseract_chance;
+            public string craft_boost_id;
+            public int craft_boost_amount;
             public int base_damage;
             public int base_armor;
             public float base_crit;
+            public int base_heal;
+            public string mine_ability_id;
+            public string mine_ability_title;
+            public string mine_ability_description;
+            public int mine_ability_mana_cost;
             public ResourceCostEntry[] cost_attack;
             public ResourceCostEntry[] cost_banish;
         }
@@ -4222,6 +4425,7 @@ namespace Project.UI
         [Serializable]
         private sealed class BarrierRequirement
         {
+            public int schema, floor;
             public int level;
             public int ore;
             public int gold;
@@ -4248,6 +4452,8 @@ namespace Project.UI
             public Sprite icon;
             public string text;
             public Color color;
+            public string hintTitle;
+            public string hint;
         }
     }
 }

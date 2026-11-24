@@ -6,16 +6,17 @@ local function same(a,b)
  if type(a)~=type(b)then return false end;if type(a)~="table"then return a==b end
  for k,v in pairs(a)do if not same(v,b[k])then return false end end;for k in pairs(b)do if a[k]==nil then return false end end;return true
 end
-local nk={json_encode=copy,json_decode=copy,logger_error=function()end}
+local nk={json_encode=copy,json_decode=copy,logger_error=function()end,storage_read=function()return{}end}
 package.preload.nakama=function()return nk end
 local Inventory=require("modules.duel_match3_inventory")
 local Quote=require("modules.duel_workshop_quote")
+local Boosts=require("modules.duel_workshop_boosts")
 local CFG=require("modules.duel_match3_config")
 local f=assert(io.open("Server/nakama/modules/duel_match3.lua"));local source=f:read("*a");f:close()
 local a=assert(source:find("local function workshop_craft_duration_seconds",1,true));local b=assert(source:find("local function inventory_count_def",a,true))
 local compile=assert(loadstring(source:sub(a,b-1).."\nreturn workshop_craft_cost_from_def,workshop_craft_duration_seconds"))
 setfenv(compile,setmetatable({CFG=CFG},{__index=_G}));local cost,duration=compile()
-local slots={"Helmet","Shoulders","Chest","Gloves","Legs","Feet","WeaponLeft","WeaponRight"}
+local slots={"Helmet","Shoulders","Chest","Gloves","Legs","Feet","WeaponLeft","WeaponRight","Relic"}
 local sheet,progress,defs,writes,inits,reads,fail_write
 local function count(s,id)local n=0;for i,x in ipairs(s.inventory)do if x==id then n=n+(s.inventory_counts[i]or 0)end end;return n end
 local function remove(s,id,n)
@@ -27,7 +28,7 @@ local Rpc=require("modules.duel_match3_economy_rpc")({CFG=CFG,EQUIP_ORDER=slots,
  Guard={assert_client_epoch_matches=function(_,p)return p.session_epoch==7,"session_stale"end},
  ensure_character_sheet_initialized=function()inits=inits+1 end,
  read_character_sheet=function()reads=reads+1;return copy(sheet)end,ensure_sheet_inventory_counts=Inventory.normalize,
- ensure_sheet_workshop=function(s)s.workshop_slots=s.workshop_slots or{};for i=1,8 do s.workshop_slots[i]=s.workshop_slots[i]or{}end end,
+ ensure_sheet_workshop=function(s)s.workshop_slots=s.workshop_slots or{};for i=1,#slots do s.workshop_slots[i]=s.workshop_slots[i]or{}end end,
  get_merged_item_defs=function()return defs end,item_def_is_equipment=function(d)return d.kind=="equipment"end,
  sheet_has_learned_for_craft=function(s,id)for _,x in ipairs(s.learned_recipes)do if x==id then return true end end;return false end,
  workshop_craft_cost_from_def=cost,workshop_craft_duration_seconds=duration,
@@ -46,7 +47,7 @@ local function reset(id,ingots,quality,slot)
  defs[current_id]={kind="equipment",max_stack=1,slot=slotName,tier=1,quality=quality or"epic",craft_recipe_id="recipe",
   craft_item_id="fodder",craft_minutes=180,craft_ore=70,craft_gold=50,craft_ingot_def="ingot_purple",craft_ingot_n=ingots or 560,craft_tesseract_n=0}
  sheet={equipment={},inventory={"ingot_purple","fodder"},inventory_counts={1000,1},learned_recipes={"recipe"},first_recipe_received=true,workshop_slots={}}
- Inventory.normalize(sheet);for i=1,8 do sheet.workshop_slots[i]={output_def_id="",ends_at=0}end
+ Inventory.normalize(sheet);for i=1,#slots do sheet.workshop_slots[i]={output_def_id="",ends_at=0}end
  progress={gold=100000,ore=100000,energy=0};writes,inits,reads,fail_write=0,0,0,false
 end
 local function request(expected)
@@ -72,6 +73,23 @@ check("matching displayed quote allows actual new560 price with one atomic debit
  assert(request(560).ok and writes==1 and count(sheet,"ingot_purple")==440 and count(sheet,"fodder")==0)
  assert(progress.ore==99930 and progress.gold==99950 and sheet.workshop_slots[slot_index].output_def_id==current_id)
  assert(request(560).err=="workshop_busy" and writes==1 and count(sheet,"ingot_purple")==440)
+end)
+check("a running craft in any other slot blocks starting without any material or wallet write", function()
+ sheet.workshop_slots[9]={output_def_id="relic_capacitor_green",ends_at=os.time()+3600}
+ local original,wallet=copy(sheet),copy(progress)
+ assert(request(560).err=="workshop_busy" and writes==0 and same(sheet,original) and same(progress,wallet))
+end)
+check("previous pending-ready items are preserved and do not occupy an in-progress craft", function()
+ sheet.workshop_slots[9]={output_def_id="relic_capacitor_green",ends_at=os.time()-1}
+ local ready=copy(sheet.workshop_slots[9])
+ assert(request(560).ok and writes==1 and same(sheet.workshop_slots[9],ready))
+end)
+check("legacy overlapping active crafts can be collected individually before a new craft starts", function()
+ sheet.workshop_slots[1]={output_def_id=current_id,ends_at=os.time()-1}
+ sheet.workshop_slots[9]={output_def_id="relic_capacitor_green",ends_at=os.time()+3600}
+ assert(Rpc.duel_workshop_craft_claim({user_id="temporary"},{session_epoch=7,slot_index=0}).ok)
+ assert(sheet.workshop_slots[1].output_def_id=="" and sheet.workshop_slots[9].output_def_id=="relic_capacitor_green")
+ assert(request(560).err=="workshop_busy" and writes==1)
 end)
 check("wrong quote returns actual replacement quote without touching resources or job",function()
  local before,wallet=copy(sheet),copy(progress);local result=request(180)
@@ -106,5 +124,81 @@ check("legacy existing changed-price job can still be rushed without an ingot qu
  local ending=os.time()+10000;sheet.workshop_slots[slot_index]={output_def_id=current_id,ends_at=ending}
  local result=Rpc.duel_workshop_craft_rush({user_id="temporary"},{session_epoch=7,slot_index=slot_index-1})
  assert(result.ok and sheet.workshop_slots[slot_index].ends_at==ending-CFG.WORKSHOP_CRAFT_RUSH_SECONDS and count(sheet,"ingot_purple")==1000)
+end)
+local function rush2(id, boost, ending, slot, output)
+ return Rpc.duel_workshop_craft_rush_v2({user_id="temporary"},
+   {session_epoch=7,slot_index=slot or slot_index-1,boost_def_id=boost,request_id=id,
+    expected_workshop_ends_at=ending,expected_output_def_id=output or current_id})
+end
+check("each mine boss awards its own boost, 1/2/3 by difficulty and never on other floors",function()
+ local ids={[4]="craft_boost_15",[8]="craft_boost_30",[12]="craft_boost_60"}
+ for n,difficulty in ipairs({"easy","medium","hard"}) do
+  for floor=1,12 do
+   local id,qty=Boosts.drop(floor,true,difficulty)
+   assert(id==ids[floor] and qty==(id and n or nil))
+   assert(Boosts.drop(floor,false,difficulty)==nil)
+  end
+ end
+end)
+check("three boosters each subtract their authoritative duration and never charge gold",function()
+ for i, id in ipairs({"craft_boost_15","craft_boost_30","craft_boost_60"}) do
+  reset(); Boosts.merge_defs(defs)
+  assert(Inventory.try_add(sheet,id,2,defs))
+  local minutes=360
+  defs[current_id].craft_minutes=minutes
+  local started_at=os.time()
+  assert(request(560).ok)
+  local ending=sheet.workshop_slots[slot_index].ends_at
+  assert(ending>=started_at+minutes*60 and ending<=os.time()+minutes*60)
+  writes=0
+  assert(rush2("trial-boost-"..i,id,ending).ok)
+  assert(sheet.workshop_slots[slot_index].ends_at==ending-({900,1800,3600})[i] and sheet.workshop_slots[slot_index].duration_seconds==minutes*60)
+  assert(writes==1 and count(sheet,id)==1 and progress.gold==99950)
+  assert(rush2("trial-boost-"..i,id,ending).ok and writes==1 and count(sheet,id)==1)
+  assert(rush2("trial-boost-"..i,"craft_boost_60",ending+1).err=="request_id_reused")
+  assert(rush2("trial-new-"..i,id,ending).err=="workshop_slot_changed" and writes==1 and count(sheet,id)==1)
+ end
+end)
+check("guarded gold rush has a receipt, old route will not accept boost fields, and stale quotes cannot charge",function()
+ local ending=os.time()+7200
+ sheet.workshop_slots[slot_index]={output_def_id=current_id,ends_at=ending}
+ local invalid=Rpc.duel_workshop_craft_rush({user_id="temporary"},{session_epoch=7,slot_index=slot_index-1,
+   boost_def_id="craft_boost_15",request_id="request-15",expected_workshop_ends_at=ending})
+ assert(invalid.err=="bad_rush_request" and writes==0)
+ assert(rush2("gold-rush-test",nil,ending-1).err=="workshop_slot_changed" and writes==0)
+ assert(rush2("gold-rush-test",nil,ending,nil,"different-output").err=="workshop_slot_changed" and writes==0)
+ assert(rush2("gold-rush-test",nil,ending).ok and progress.gold==100000-CFG.WORKSHOP_CRAFT_RUSH_GOLD)
+ assert(rush2("gold-rush-test",nil,ending).ok and writes==1)
+end)
+check("boosting a nearly finished job stops at ready and a missing item or failed write does not charge",function()
+ Boosts.merge_defs(defs)
+ local boost="craft_boost_60"
+ local ending=os.time()+45
+ sheet.workshop_slots[slot_index]={output_def_id=current_id,ends_at=ending}
+ assert(rush2("test-empty",boost,ending).err=="not_enough_boost" and writes==0 and progress.gold==100000)
+ assert(Inventory.try_add(sheet,boost,1,defs))
+ fail_write=true
+ assert(not rush2("test-cas-fail",boost,ending).ok and writes==0 and count(sheet,boost)==1)
+ assert(sheet.workshop_slots[slot_index].ends_at==ending)
+ fail_write=false
+ local now=os.time()
+ assert(rush2("test-short",boost,ending).ok and writes==1 and count(sheet,boost)==0)
+ assert(sheet.workshop_slots[slot_index].ends_at>=now and sheet.workshop_slots[slot_index].ends_at<=os.time())
+end)
+check("ninth workshop slot starts and claims each relic quality using its configured duration", function()
+ for index, quality in ipairs({"normal", "rare", "epic", "legendary"}) do
+  reset("relic_capacitor", 45, quality, "Relic")
+  local minutes = ({720, 960, 1440, 2880})[index]
+  defs[current_id].craft_minutes = minutes
+  local started_at = os.time()
+  assert(request(45).ok and count(sheet,"ingot_purple") == 955 and count(sheet,"fodder") == 0)
+  local slot = sheet.workshop_slots[9]
+  assert(slot.output_def_id == current_id and slot.ends_at >= started_at + minutes * 60 and slot.ends_at <= os.time() + minutes * 60)
+  local payload = {session_epoch=7,slot_index=8}
+  assert(Rpc.duel_workshop_craft_claim({user_id="temporary"},payload).err == "craft_not_ready")
+  slot.ends_at = started_at - 1
+  assert(Rpc.duel_workshop_craft_claim({user_id="temporary"},payload).ok and count(sheet,current_id) == 1)
+  assert(sheet.workshop_slots[9].output_def_id == "" and sheet.workshop_slots[9].duration_seconds == nil)
+ end
 end)
 print("Workshop quote safety: "..passed.." actual RPC/cost cases passed")

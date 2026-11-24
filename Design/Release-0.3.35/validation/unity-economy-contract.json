@@ -1,0 +1,19 @@
+{
+    "passed": true,
+    "networkActions": false,
+    "accountWrites": false,
+    "checks": [
+        "Energy gold offer uses the server price and grant, including affordability",
+        "Energy matter offer uses independent server terms",
+        "Energy quantities honor actual room using the configured grant",
+        "Workshop price and booster durations deserialize and drive the production lookup",
+        "Workshop production request binds exactly the displayed boost terms before spending",
+        "Mine reward preview rounds the configured multiplier exactly once",
+        "A legitimate zero reward multiplier is distinct from an older server missing terms",
+        "Mine summon quote retains free energy and configured gold",
+        "Barrier confirmation uses a copy of the authoritative server requirement, including empty key identity",
+        "Guidance accepts a locked server threshold above the old fixed ten wins",
+        "Guidance still rejects an eligibility flag that disagrees with the server threshold",
+        "Guidance accepts the configured zero-win threshold"
+    ]
+}

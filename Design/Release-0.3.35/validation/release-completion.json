@@ -1,0 +1,51 @@
+{
+  "version": "0.3.35",
+  "versionCode": 37,
+  "retainedVersions": [
+    "0.3.35",
+    "0.3.34"
+  ],
+  "retainedLocalVerification": [
+    {
+      "version": "0.3.35",
+      "apkSha256": "62026b4a8900f246581c126bbabd7eecc23fb823280cf1a0dda965e3d710dc23",
+      "symbolsSha256": "91fe512a963813895cfb198b93b208034432e3bf9d47bf00f8388e1187f0b068"
+    },
+    {
+      "version": "0.3.34",
+      "apkSha256": "fb3ec14eb0b9fd54993cd7a5177ff3ab8c6f4b5ddcb24105689fe34dc0d4e6f5",
+      "symbolsSha256": "b8ac373bce2a4a341e0251738fdaa5e560a4be20ee0585d6460e7017e17c0472"
+    }
+  ],
+  "verifiedDailyVpsBackups": 2,
+  "publicFiles": 32,
+  "previousFullApk": true,
+  "retiredLocalArtifacts": [
+    {
+      "path": "Builds/0.3.33/Escape-Expedition-0.3.33-20261117-210913.apk",
+      "bytes": 134948199,
+      "sha256": "3428b0e8400faacb3813e567f605602b42fc296210dde2b36dd9b2210f63ce55"
+    },
+    {
+      "path": "Builds/0.3.33/Escape-Expedition-0.3.33-20261117-210913.apk.sha256",
+      "bytes": 112,
+      "sha256": "944e5388c51829945669f5a37dbe577440c99db54967e92f814a1a664066a28b"
+    },
+    {
+      "path": "Builds/0.3.33/Escape-Expedition-0.3.33-20261117-210913.symbols.zip",
+      "bytes": 454707262,
+      "sha256": "526edf38fdac470eb6613354fff36b951bc00f268490acdb20d6a9ef9f6025c6"
+    },
+    {
+      "path": ".cache/release-work/0.3.33/editor/Builds/0.3.33/Escape-Expedition-0.3.33-20261117-210913.apk",
+      "bytes": 134948199,
+      "sha256": "3428b0e8400faacb3813e567f605602b42fc296210dde2b36dd9b2210f63ce55"
+    },
+    {
+      "path": ".cache/release-work/publication/escape0333-eeb96c5751744591bf1cb3ebbf7facb1.tar.gz",
+      "bytes": 135571657,
+      "sha256": "db5d5acc9129e503e374b2b50a9d7d2f444972cc1b4cc150363b03dc6e9c0f60"
+    }
+  ],
+  "cloneLibraryRemoved": true
+}

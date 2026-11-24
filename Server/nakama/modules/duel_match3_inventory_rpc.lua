@@ -19,10 +19,10 @@ return function(deps)
       Inventory.normalize(sheet)
       local status
       if buying then
-        local ok, why = Inventory.unlock_slot(sheet, progress, p.slot_index, p.request_id)
-        if not ok then return nk.json_encode({ ok = false, err = why }) end
+        local ok, why,price = Inventory.unlock_slot(sheet, progress, p.slot_index, p.request_id,p.expected_price)
+        if not ok then return nk.json_encode({ ok = false, err = why,inventory_slot_price_matter=price }) end
         status = why
-        if status == "purchased" then ResourceMedals.spent(progress, nil, nil, Inventory.SLOT_PRICE_MATTER) end
+        if status == "purchased" then ResourceMedals.spent(progress, nil, nil, price) end
       end
       local defs = deps.get_merged_item_defs()
       local drained = Inventory.drain(sheet, defs)

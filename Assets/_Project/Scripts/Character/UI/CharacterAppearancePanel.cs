@@ -13,8 +13,10 @@ namespace Project.Character.UI
     {
         private RectTransform _root, _viewport, _content, _detailsRoot, _detailsSheet, _detailsContent;
         private ScrollRect _scroll;
-        private Image _body, _portrait;
-        private TMP_Text _title, _description, _requirements, _reward, _collectionBonus, _status, _applyLabel, _catalogSummary;
+        private Image _body;
+        private ShelterOutfitIdle _bodyIdle;
+        private ShelterBookmakerIdle _bookmakerIdle;
+        private TMP_Text _title, _rarity, _description, _requirements, _reward, _collectionBonus, _status, _applyLabel, _catalogSummary;
         private Button _apply, _restore, _refresh;
         private readonly Button[] _cards = new Button[CharacterAppearance.Themes.Count];
         private readonly Image[] _cardPortraits = new Image[CharacterAppearance.Themes.Count];
@@ -35,15 +37,16 @@ namespace Project.Character.UI
             ExpeditionUi.Fill(backdrop.transform, "InnerWell", .018f, .01f, .982f, .99f, new Color32(8, 25, 30, 235));
             var heading = Text(_root, "AppearanceCatalogTitle", "ОБРАЗЫ ГЕРОЯ", 46, .045f, .924f, .955f, .98f, ExpeditionTheme.Ivory);
             heading.fontStyle = FontStyles.Bold;
-            _catalogSummary = Text(_root, "AppearanceCatalogSummary", "", 29, .045f, .862f, .955f, .925f, ExpeditionTheme.Muted);
-            _viewport = ExpeditionUi.Rect(_root, "AppearanceGridViewport", .035f, .105f, .952f, .85f);
+            _catalogSummary = Text(_root, "AppearanceCatalogSummary", "", 32, .045f, .878f, .955f, .922f, ExpeditionTheme.Muted);
+            _collectionBonus = Text(_root, "AppearanceCollectionBonus", "", 28, .045f, .794f, .955f, .873f, ExpeditionTheme.Ivory);
+            _viewport = ExpeditionUi.Rect(_root, "AppearanceGridViewport", .035f, .105f, .952f, .785f);
             _viewport.gameObject.AddComponent<RectMask2D>();
             var hit = _viewport.gameObject.AddComponent<Image>(); hit.color = new Color(0, 0, 0, .001f); hit.raycastTarget = true;
             _content = ExpeditionUi.Rect(_viewport, "AppearanceGridContent", 0, 0, 1, 1);
             _content.anchorMin = new Vector2(0, 1); _content.anchorMax = Vector2.one; _content.pivot = new Vector2(.5f, 1);
             _scroll = _viewport.gameObject.AddComponent<ScrollRect>(); _scroll.viewport = _viewport; _scroll.content = _content;
             _scroll.horizontal = false; _scroll.vertical = true; _scroll.movementType = ScrollRect.MovementType.Clamped; _scroll.scrollSensitivity = 55;
-            var track = ExpeditionUi.Panel(_root, "AppearanceGridScrollbar", .96f, .105f, .98f, .85f).rectTransform;
+            var track = ExpeditionUi.Panel(_root, "AppearanceGridScrollbar", .96f, .105f, .98f, .785f).rectTransform;
             var handle = ExpeditionUi.Panel(track, "Handle", .12f, 0, .88f, 1, ExpeditionTheme.Amber);
             var scrollbar = track.gameObject.AddComponent<Scrollbar>(); scrollbar.handleRect = handle.rectTransform; scrollbar.targetGraphic = handle;
             scrollbar.direction = Scrollbar.Direction.BottomToTop; _scroll.verticalScrollbar = scrollbar;
@@ -76,23 +79,26 @@ namespace Project.Character.UI
         private void BuildDetails()
         {
             _detailsRoot = ExpeditionUi.Rect(_root, "AppearanceDetailsModal", 0, 0, 1, 1);
-            var shade = ExpeditionUi.Fill(_detailsRoot, "Shade", 0, 0, 1, 1, new Color(0, 0, 0, .82f)); shade.raycastTarget = true;
+            var shade = ExpeditionUi.Fill(_detailsRoot, "Shade", 0, 0, 1, 1, new Color(0, 0, 0, .96f)); shade.raycastTarget = true;
             shade.gameObject.AddComponent<Button>().onClick.AddListener(CloseDetails);
             _detailsSheet = ExpeditionUi.Panel(_detailsRoot, "AppearanceDetailsSheet", .018f, .018f, .982f, .982f).rectTransform;
             _detailsSheet.GetComponent<Image>().raycastTarget = true;
-            _body = ExpeditionUi.Fill(_detailsSheet, "AppearanceBodyPreview", .04f, .755f, .30f, .90f, Color.white); _body.preserveAspect = true;
-            var frame = ExpeditionUi.Panel(_detailsSheet, "AppearancePortraitFrame", .82f, .79f, .95f, .89f);
-            _portrait = ExpeditionUi.Fill(frame.transform, "AppearanceAvatarPreview", .055f, .055f, .945f, .945f, Color.white); _portrait.preserveAspect = true;
-            _title = Text(_detailsSheet, "AppearanceTitle", "", 52, .05f, .907f, .90f, .978f, ExpeditionTheme.Ivory); _title.fontStyle = FontStyles.Bold;
-            _description = Text(_detailsSheet, "AppearanceDescription", "", 34, .325f, .765f, .80f, .90f, ExpeditionTheme.Muted);
-            _detailsContent = ExpeditionUi.Rect(_detailsSheet, "AppearanceDetailsContent", .05f, .165f, .95f, .746f);
+            _title = Text(_detailsSheet, "AppearanceTitle", "", 52, .12f, .934f, .88f, .99f, ExpeditionTheme.Ivory); _title.fontStyle = FontStyles.Bold;
+            _rarity = Text(_detailsSheet, "AppearanceRarity", "Легендарный образ", 28, .12f, .902f, .88f, .933f, ExpeditionTheme.Amber);
+            _body = ExpeditionUi.Fill(_detailsSheet, "AppearanceBodyPreview", .10f, .502f, .90f, .90f, Color.white); _body.preserveAspect = true;
+            _bodyIdle = _body.gameObject.AddComponent<ShelterOutfitIdle>();
+            _bodyIdle.UseDefaultHeroRig = false;
+            _bodyIdle.enabled = false;
+            _bookmakerIdle = _body.gameObject.AddComponent<ShelterBookmakerIdle>();
+            _bookmakerIdle.enabled = false;
+            _description = Text(_detailsSheet, "AppearanceDescription", "", 34, .07f, .428f, .93f, .497f, ExpeditionTheme.Muted);
+            _detailsContent = ExpeditionUi.Rect(_detailsSheet, "AppearanceDetailsContent", .065f, .147f, .935f, .414f);
             _requirements = DetailText("AppearanceRequirements", 36, ExpeditionTheme.Ivory); _requirements.richText = false;
             _reward = DetailText("AppearanceUnlockReward", 34, ExpeditionTheme.Amber);
             _status = DetailText("AppearanceStatus", 30, ExpeditionTheme.Muted);
-            _collectionBonus = DetailText("AppearanceCollectionBonus", 30, ExpeditionTheme.Ivory);
             _apply = ExpeditionUi.Button(_detailsSheet, "ApplyAppearance", "ПРИМЕНИТЬ ОБРАЗ", .05f, .052f, .95f, .125f, ApplyPreview, true, 46);
             _applyLabel = _apply.GetComponentInChildren<TMP_Text>();
-            ExpeditionUi.Button(_detailsSheet, "CloseAppearanceDetails", "×", .905f, .959f, .974f, .993f, CloseDetails, false, 40);
+            ExpeditionUi.Button(_detailsSheet, "CloseAppearanceDetails", "×", .905f, .93f, .974f, .985f, CloseDetails, false, 40);
             _detailsRoot.gameObject.SetActive(false);
         }
 
@@ -131,23 +137,34 @@ namespace Project.Character.UI
             var definition = CharacterAppearance.Themes[_theme];
             var state = CharacterAppearanceService.GetTheme(definition.Id);
             var known = AccountGender.IsLoaded;
+            var loaded = CharacterAppearanceService.IsLoaded;
+            var unavailable = loaded && state == null;
             _body.sprite = CharacterAppearance.Load(PreviewId, false); _body.enabled = known && _body.sprite != null;
-            _portrait.sprite = CharacterAppearance.Load(PreviewId, true); _portrait.enabled = known && _portrait.sprite != null;
-            _title.text = definition.Name; _description.text = definition.Description;
-            _requirements.text = Requirements(state);
-            _reward.text = state == null ? "Награды загружаются…" : state.id == "dawnwarden" ? "Начальный образ · без награды за открытие" :
-                (state.reward_granted ? "Получено: " : "За открытие: ") + CharacterAppearanceService.FormatThemeReward(state) +
-                "\n" + CharacterAppearanceService.FormatThemeBonus(state);
-            _collectionBonus.text = CharacterAppearanceService.FormatCollectionBonus();
+            if (definition.Id == "bookmaker")
+            {
+                _bodyIdle.enabled = false;
+                _bookmakerIdle.enabled = _body.enabled;
+            }
+            else
+            {
+                _bookmakerIdle.enabled = false;
+                _bodyIdle.enabled = _body.enabled;
+            }
+            _title.text = definition.Name;
+            _title.color = definition.IsLegendary ? ExpeditionTheme.Amber : ExpeditionTheme.Ivory;
+            _rarity.enabled = definition.IsLegendary;
+            _description.text = definition.Description;
+            _requirements.text = unavailable ? "Данные об условиях открытия пока недоступны" : Requirements(state);
+            _reward.text = unavailable ? "" : Reward(state);
             var applied = CharacterAppearance.BodyId == PreviewId;
             var unlocked = state?.unlocked == true;
-            var artReady = _body.sprite != null && _portrait.sprite != null;
+            var artReady = _body.sprite != null && CharacterAppearance.Load(PreviewId, true) != null;
             var error = CharacterAppearanceService.LastError;
-            _status.text = !known ? "Загружаем героя…" : !CharacterAppearanceService.IsLoaded ? error ?? "Загружаем условия открытия…" :
+            _status.text = !known ? "Загружаем героя…" : !loaded ? error ?? "Загружаем условия открытия…" :
                 CharacterAppearanceService.IsSaving ? "Применяем образ…" : !string.IsNullOrEmpty(error) ? error :
-                applied ? "Выбрано · аватарка соответствует образу" : unlocked ? "Образ открыт · аватарка изменится автоматически" : "Выполните все условия открытия";
+                unavailable ? "" : applied ? "Выбрано · аватарка соответствует образу" : unlocked ? "Образ открыт · аватарка изменится автоматически" : "Выполните все условия открытия";
             _apply.interactable = CharacterAppearance.CanSave && unlocked && artReady && !applied;
-            _applyLabel.text = applied ? "ВЫБРАНО" : !unlocked ? "ОБРАЗ ЗАКРЫТ" : "ПРИМЕНИТЬ ОБРАЗ";
+            _applyLabel.text = unavailable ? "ОБРАЗ НЕДОСТУПЕН" : applied ? "ВЫБРАНО" : !unlocked ? "ОБРАЗ ЗАКРЫТ" : "ПРИМЕНИТЬ ОБРАЗ";
             _restore.interactable = CharacterAppearance.CanSave; _refresh.interactable = !CharacterAppearanceService.IsSaving;
             var opened = 0;
             for (var i = 0; i < _cards.Length; i++)
@@ -159,11 +176,22 @@ namespace Project.Character.UI
                 _cards[i].interactable = known; ExpeditionUi.StyleButton(_cards[i], i == _theme, 32);
                 var completed = 0; if (row?.requirements != null) foreach (var requirement in row.requirements) if (requirement.met) completed++;
                 if (row?.unlocked == true) opened++;
-                _cardProgress[i].text = row == null ? "Загрузка…" : row.unlocked ? "Открыт" : completed + "/" + row.requirements.Length + " условий";
+                _cardProgress[i].text = row == null ? loaded ? "Недоступен" : "Загрузка…" : row.unlocked ? "Открыт" : completed + "/" + row.requirements.Length + " условий";
                 _cardProgress[i].color = i == _theme ? ExpeditionTheme.Panel : row?.unlocked == true ? ExpeditionTheme.Amber : ExpeditionTheme.Muted;
             }
-            _catalogSummary.text = CharacterAppearanceService.IsLoaded ? "Открыто " + opened + " / " + _cards.Length + " · нажмите на образ, чтобы узнать больше" : "Загружаем коллекцию…";
+            _catalogSummary.text = loaded ? "Открыто " + opened + "/" + _cards.Length : "Загружаем коллекцию…";
+            _collectionBonus.text = loaded ? CharacterAppearanceService.FormatCollectionBonus() : "";
             RefreshGridLayout(); RefreshDetailsLayout();
+        }
+
+        private static string Reward(CharacterAppearanceService.ThemeState state)
+        {
+            if (state == null) return "Награды загружаются…";
+            if (state.id == "dawnwarden") return "Начальный образ · без награды за открытие";
+            var currency = CharacterAppearanceService.FormatThemeReward(state);
+            var bonus = CharacterAppearanceService.FormatThemeBonus(state);
+            return (state.reward_granted ? "Получено: " : "За открытие: ") +
+                (string.IsNullOrEmpty(currency) ? bonus : currency + "\n" + bonus);
         }
 
         private static string Requirements(CharacterAppearanceService.ThemeState state)
@@ -227,8 +255,8 @@ namespace Project.Character.UI
         {
             if (_detailsContent == null) return;
             _detailsContent.ForceUpdateRectTransforms(); _lastDetailsSize = _detailsContent.rect.size;
-            var texts = new[] { _requirements, _reward, _status, _collectionBonus };
-            var sizes = new[] { 36f, 34f, 30f, 30f };
+            var texts = new[] { _requirements, _reward, _status };
+            var sizes = new[] { 36f, 34f, 30f };
             var width = Mathf.Max(1, _detailsContent.rect.width); var available = _detailsContent.rect.height;
             var heights = new float[texts.Length]; const float gap = 14;
             for (var pass = 0; pass <= 16; pass++)

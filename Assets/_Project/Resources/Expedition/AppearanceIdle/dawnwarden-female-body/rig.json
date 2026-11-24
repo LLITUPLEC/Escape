@@ -1,0 +1,115 @@
+{
+  "duration": 2.8,
+  "patches": [
+    {
+      "id": "turn",
+      "x": 227,
+      "y": 0,
+      "w": 567,
+      "h": 591,
+      "pivotX": 459,
+      "pivotY": 422,
+      "dx": -11,
+      "dy": 5,
+      "angle": -3.0,
+      "keys": [
+        {
+          "t": 0,
+          "value": 0
+        },
+        {
+          "t": 0.18,
+          "value": -0.13
+        },
+        {
+          "t": 0.37,
+          "value": 0.87
+        },
+        {
+          "t": 0.53,
+          "value": 1
+        },
+        {
+          "t": 0.63,
+          "value": 0.89
+        },
+        {
+          "t": 0.83,
+          "value": -0.11
+        },
+        {
+          "t": 1,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "coat",
+      "x": 643,
+      "y": 601,
+      "w": 298,
+      "h": 466,
+      "pivotX": 729,
+      "pivotY": 634,
+      "dx": 8,
+      "dy": 1,
+      "angle": -1.8,
+      "keys": [
+        {
+          "t": 0,
+          "value": 0
+        },
+        {
+          "t": 0.29,
+          "value": 0
+        },
+        {
+          "t": 0.51,
+          "value": 0.8
+        },
+        {
+          "t": 0.63,
+          "value": 1
+        },
+        {
+          "t": 0.8,
+          "value": -0.13
+        },
+        {
+          "t": 1,
+          "value": 0
+        }
+      ]
+    }
+  ],
+  "effects": [
+    {
+      "kind": "glow",
+      "x": 433,
+      "y": 366,
+      "radius": 60,
+      "color": "FFAA51AD",
+      "behind": false,
+      "start": 0.24,
+      "peak": 0.42,
+      "end": 0.53,
+      "followPatch": "turn"
+    },
+    {
+      "kind": "ring",
+      "x": 433,
+      "y": 366,
+      "radius": 66,
+      "color": "FFD296A8",
+      "behind": false,
+      "start": 0.28,
+      "peak": 0.44,
+      "end": 0.62,
+      "followPatch": "turn"
+    },
+    {
+      "kind": "glow", "x": 433, "y": 366, "radius": 45, "color": "FFE1ACCC",
+      "start": 0.52, "peak": 0.61, "end": 0.75, "followPatch": "turn"
+    }
+  ]
+}

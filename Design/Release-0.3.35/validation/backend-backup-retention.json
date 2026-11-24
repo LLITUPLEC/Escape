@@ -1,0 +1,160 @@
+{
+  "schema": 1,
+  "checkedUtc": "2026-11-18T20:24:06.753844+00:00",
+  "status": "complete",
+  "retained": [
+    {
+      "path": "/opt/escape/backups/runtime-release-20261117T210640Z",
+      "createdUtc": "2026-11-17T21:06:41.273702+00:00",
+      "manifestSha256": "4b526138feb33100929059597f414a00fd3f8f2a5592dfae61ce7bbace3e2592",
+      "allFilesSha256Verified": true,
+      "verifiedFiles": 105,
+      "runtimeSha256": "33b51334aa7394086458e11d29bee09e56127214498f0811b0d3fb17afb63722",
+      "runtimeFiles": 80,
+      "pgRestoreListVerified": true
+    },
+    {
+      "path": "/opt/escape/backups/runtime-release-20261118T201920Z",
+      "createdUtc": "2026-11-18T20:19:22.015901+00:00",
+      "manifestSha256": "a3815b2d09bbea4dfabe12092431872a65f1949884f104be94fc777e933cdcc2",
+      "allFilesSha256Verified": true,
+      "verifiedFiles": 109,
+      "runtimeSha256": "6429fdecef54c4662020a67bb56ebad73be7fb30d09b44250d5570769123ba92",
+      "runtimeFiles": 82,
+      "pgRestoreListVerified": true
+    }
+  ],
+  "obsoleteBackups": [
+    {
+      "path": "/opt/escape/backups/runtime-release-20261112T195045Z",
+      "createdUtc": "2026-11-12T19:50:46.323737+00:00",
+      "manifestSha256": "0d318a8e6cce5eb3f12004a4ed51427b4c7667222b8518d554dfd158b9c7a14c",
+      "historicalRuntimeSha256": "43beef2497bc73595e10459fe7792c1ceecc25322948cd05b4bbe8269a06b2e4",
+      "historicalManifestFiles": 90,
+      "historicalPgRestoreListVerified": true,
+      "bytes": 1146398
+    },
+    {
+      "path": "/opt/escape/backups/runtime-release-20261113T151539Z",
+      "createdUtc": "2026-11-13T15:15:39.909216+00:00",
+      "manifestSha256": "42268746516e8e158cc50ec860814d6860db2941c46bd2e34a7339ebaf6086c1",
+      "historicalRuntimeSha256": "a1d04fd442a18bf5b2e2ff765c10b2e4c6df78c19976b4f7985440676299cbbd",
+      "historicalManifestFiles": 93,
+      "historicalPgRestoreListVerified": true,
+      "bytes": 1170213
+    },
+    {
+      "path": "/opt/escape/backups/runtime-release-20261114T094518Z",
+      "createdUtc": "2026-11-14T09:45:18.906162+00:00",
+      "manifestSha256": "875b734c855564c57c392816dc63dabacdedebf1b1547331400b4d427e81a72e",
+      "historicalRuntimeSha256": "74ca0b85280ba96c1d57abcbbc12ce05411031c126d614ea6b10d7f4622c0986",
+      "historicalManifestFiles": 94,
+      "historicalPgRestoreListVerified": true,
+      "bytes": 1180266
+    },
+    {
+      "path": "/opt/escape/backups/runtime-release-20261114T144825Z",
+      "createdUtc": "2026-11-14T14:48:26.597582+00:00",
+      "manifestSha256": "69dcf2214c952d6105f4a3cc838f2dbb3e7d8d051df7a14091fee8fe6cc9c974",
+      "historicalRuntimeSha256": "773698c57beefa64531af0cbdfbd29db06a41c2d8dfa8793f78ee1c2269c1ba2",
+      "historicalManifestFiles": 94,
+      "historicalPgRestoreListVerified": true,
+      "bytes": 1229522
+    },
+    {
+      "path": "/opt/escape/backups/runtime-release-20261115T200157Z",
+      "createdUtc": "2026-11-15T20:01:58.036298+00:00",
+      "manifestSha256": "1ec4b77b78a5d0898e1f72f0d5ca1ddb0b30da104aa90ad06b560a60ed757563",
+      "historicalRuntimeSha256": "edebe17370eff4544fcc54d4b7150ad597b1bc340988ce31332fcc677cce799d",
+      "historicalManifestFiles": 95,
+      "historicalPgRestoreListVerified": true,
+      "bytes": 1253599
+    },
+    {
+      "path": "/opt/escape/backups/runtime-release-20261115T205603Z",
+      "createdUtc": "2026-11-15T20:56:04.190304+00:00",
+      "manifestSha256": "3e59ff171f0fcdc1c61151e64abdf3406b57269c60fe4ff7a1e49925919d1471",
+      "historicalRuntimeSha256": "05e9933f187dac74a84a6cb67671b48dcd872fbb04745cfef7764ef405bc6f5e",
+      "historicalManifestFiles": 95,
+      "historicalPgRestoreListVerified": true,
+      "bytes": 1261034
+    },
+    {
+      "path": "/opt/escape/backups/runtime-release-20261116T183514Z",
+      "createdUtc": "2026-11-16T18:35:15.891950+00:00",
+      "manifestSha256": "45572ee8e92e7f74092f89e5197e7c71873ca17cf9d98218c571565d49b49c47",
+      "historicalRuntimeSha256": "10ba083049ff03cc81dcd9fdb15be735d371dbee92594c3e8597348bb5cc6cbd",
+      "historicalManifestFiles": 95,
+      "historicalPgRestoreListVerified": true,
+      "bytes": 1263046
+    },
+    {
+      "path": "/opt/escape/backups/runtime-release-20261116T203522Z",
+      "createdUtc": "2026-11-16T20:35:22.991002+00:00",
+      "manifestSha256": "6719a29dc56faad3cc45f57753ee9853d9bb9cab71786d4b29590b6a95e03a79",
+      "historicalRuntimeSha256": "52acc80ca0f1ca89c006e4fef3a15722c6f0545742e3cbb5e85289fba3f9971f",
+      "historicalManifestFiles": 95,
+      "historicalPgRestoreListVerified": true,
+      "bytes": 1264650
+    },
+    {
+      "path": "/opt/escape/backups/runtime-release-20261117T050844Z",
+      "createdUtc": "2026-11-17T05:08:45.715600+00:00",
+      "manifestSha256": "e86e753fb0a412040125cf90b0faf57394443247b6ed08f8ac25c711c652a84b",
+      "historicalRuntimeSha256": "3b1b26358126aebe2b5556b8672e11710270c65d5564ec7113a54835642e3f2b",
+      "historicalManifestFiles": 103,
+      "historicalPgRestoreListVerified": true,
+      "bytes": 1313016
+    }
+  ],
+  "sourceCoverage": {
+    "activeCandidateArchiveVerified": true,
+    "currentReleaseRuntimeSha256": "d26b579bb43502d004ae377d41ef2b41dcdfba028c14be14c9ab727827c09137",
+    "previousRuntimeSourceRetained": true,
+    "olderRollbackSourceRetained": true,
+    "historicalValidationDirectoriesRetained": 13,
+    "requiredSourceInputsDeleted": false
+  },
+  "excludedBackupNames": [
+    "Caddyfile.before-escape",
+    "aura-schedule-20261114T094548-94de51db7192",
+    "aura-schedule-20261114T143549-33ad41abfa3a",
+    "env.before-gateway-20261111T213008440344Z"
+  ],
+  "encryptedDailyBackupsTouched": false,
+  "dockerVolumesTouched": false,
+  "otherProjectsTouched": false,
+  "historicalDeploymentMetadataPreservedBeforeDeletion": true,
+  "deletionAllowlist": [
+    "runtime-release-20261112T195045Z",
+    "runtime-release-20261113T151539Z",
+    "runtime-release-20261114T094518Z",
+    "runtime-release-20261114T144825Z",
+    "runtime-release-20261115T200157Z",
+    "runtime-release-20261115T205603Z",
+    "runtime-release-20261116T183514Z",
+    "runtime-release-20261116T203522Z",
+    "runtime-release-20261117T050844Z"
+  ],
+  "deletionsPerformed": true,
+  "durablePreDeletionRecordSha256": "97de76aaf635db537d1fa118ada8532922698a83543e5adc4e75b33053533885",
+  "deletedPaths": [
+    "/opt/escape/backups/runtime-release-20261112T195045Z",
+    "/opt/escape/backups/runtime-release-20261113T151539Z",
+    "/opt/escape/backups/runtime-release-20261114T094518Z",
+    "/opt/escape/backups/runtime-release-20261114T144825Z",
+    "/opt/escape/backups/runtime-release-20261115T200157Z",
+    "/opt/escape/backups/runtime-release-20261115T205603Z",
+    "/opt/escape/backups/runtime-release-20261116T183514Z",
+    "/opt/escape/backups/runtime-release-20261116T203522Z",
+    "/opt/escape/backups/runtime-release-20261117T050844Z"
+  ],
+  "completedUtc": "2026-11-18T20:25:01.771241+00:00",
+  "deletedDirectories": 9,
+  "deletedLogicalFileBytes": 11081744,
+  "retainedReverifiedAfterDeletion": true,
+  "remainingRuntimeBackupDirectories": [
+    "runtime-release-20261117T210640Z",
+    "runtime-release-20261118T201920Z"
+  ]
+}

@@ -20,6 +20,7 @@ namespace Project.Nakama
     public sealed class NakamaBootstrap : MonoBehaviour
     {
         public static NakamaBootstrap Instance { get; private set; }
+        internal static event Action FriendshipChanged;
 
         /// <summary>
         /// Создаёт bootstrap при открытии сцены без главного меню; конфиг подгружается из Resources в <see cref="Start"/>.
@@ -51,12 +52,17 @@ namespace Project.Nakama
         public bool IsReady => Socket != null && Socket.IsConnected && Session is { IsExpired: false };
         internal bool EmailReauthenticationRequired => _emailReauthenticationRequired;
         internal bool GameplaySessionAllowed => !_sessionReplacedFlowActive && !_skipOnlineHeartbeat && !EmailReauthenticationRequired;
-        internal void AcceptGameplayPing(string payload) => TryConsumePingPayloadForSessionEpoch(payload);
+        private readonly GameplayReconnectBackoff _socketBackoff = new();
+        private static double ReconnectClock => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
+        internal double DelayGameplayReconnect() => _socketBackoff.Fail(ReconnectClock, AuthenticationGeneration,
+            (uint)Guid.NewGuid().GetHashCode() / ((double)uint.MaxValue + 1));
+        internal void ConfirmGameplayTransport() => _socketBackoff.Confirm(AuthenticationGeneration);
+        private Task _closingGameplaySocket = Task.CompletedTask;
         internal void InvalidateGameplaySocket(ISocket expected)
         {
             if (expected == null || !ReferenceEquals(Socket, expected)) return;
             Socket = null; _socketBoundAuthToken = null;
-            _ = CloseStaleGameplaySocketAsync(expected);
+            Volatile.Write(ref _closingGameplaySocket, CloseStaleGameplaySocketAsync(expected));
         }
         private static async Task CloseStaleGameplaySocketAsync(ISocket socket) { try { await socket.CloseAsync(); } catch { } }
 
@@ -66,7 +72,6 @@ namespace Project.Nakama
         public Task<bool> UsesEmailSessionPersistenceAsync() =>
             MainThreadDispatcher.RunAsync(() => NakamaCredentialStore.UsesEmail);
 
-        private const string RpcOnlinePingAndCount = "duel_online_ping_and_count";
         private const string RpcSessionEpochGet = "duel_session_epoch_get";
         /// <summary>Захват single-device сессии без AuthenticateEmail (silent restore / reconnect).</summary>
         private const string RpcSessionClaim = "duel_session_claim";
@@ -90,9 +95,6 @@ namespace Project.Nakama
         /// </summary>
         private static readonly TimeSpan SessionRefreshSkew = TimeSpan.FromMinutes(10);
 
-        [SerializeField] private bool keepOnlineHeartbeat = true;
-        [SerializeField] private float onlineHeartbeatSeconds = 5f;
-
         /// <summary>Старт меню вызывает EnsureConnectedAsync из нескольких async-цепочек сразу; без блокировки каждая создаёт сокет и даёт несколько «Socket connected».</summary>
         private readonly SemaphoreSlim _ensureConnectedGate = new(1, 1);
 
@@ -101,17 +103,39 @@ namespace Project.Nakama
         private volatile bool _emailReauthenticationRequired;
         private bool _sessionReplacedFlowActive;
         private string _socketBoundAuthToken;
+        private volatile GameEntry _gameEntry;
         private bool _initialSetupRunning, _initialSetupCompleted, _initialSetupFailed;
         public bool InitialSetupCompleted => _initialSetupCompleted;
         public bool InitialSetupFailed => _initialSetupFailed;
 
-        [Serializable]
-        private sealed class OnlinePingRpcResponse
+        private sealed class GameEntry
         {
-            public bool ok;
-            public int count;
-            public int session_epoch;
-            public string err;
+            public readonly string UserId;
+            public readonly string Id;
+            public readonly string HeartbeatPayload;
+            public volatile bool Reported;
+
+            public GameEntry(string userId, string id = null)
+            {
+                UserId = userId;
+                Id = id ?? Guid.NewGuid().ToString("D");
+                HeartbeatPayload = "{\"entry_id\":\"" + Id + "\"}";
+            }
+        }
+
+        internal string GameEntryHeartbeatPayload(ISession session)
+        {
+            var entry = _gameEntry;
+            return entry != null && entry.UserId == session.UserId && !entry.Reported
+                ? entry.HeartbeatPayload
+                : "{}";
+        }
+
+        internal void AcknowledgeGameEntry(ISession session, string entryId)
+        {
+            var entry = _gameEntry;
+            if (entry != null && entry.UserId == session.UserId && entry.Id == entryId)
+                entry.Reported = true;
         }
 
         [Serializable]
@@ -210,7 +234,7 @@ namespace Project.Nakama
                 {
                     await AuthSetupGate.ShowAndWaitAsync(this, ct);
                     if (SceneManager.GetActiveScene().name == "DuelMatch3")
-                        SceneManager.LoadScene("MainMenu"); // The cold recovery coordinator checks the new authentication lifetime.
+                        ExpeditionSceneTransition.Load("MainMenu"); // The cold recovery coordinator checks the new authentication lifetime.
                 }
                 _initialSetupCompleted = true;
                 _ = AchievementCatalogService.RefreshOnLoginAsync(ct);
@@ -223,43 +247,6 @@ namespace Project.Nakama
                 throw;
             }
             finally { _initialSetupRunning = false; }
-        }
-
-        private async Task OnlineHeartbeatLoopAsync(CancellationToken ct)
-        {
-            while (!ct.IsCancellationRequested)
-            {
-                try
-                {
-                    if (_skipOnlineHeartbeat)
-                    {
-                        await Task.Delay(TimeSpan.FromSeconds(Mathf.Max(2f, onlineHeartbeatSeconds)), ct);
-                        continue;
-                    }
-
-                    if (IsReady && Client != null && Session != null)
-                    {
-                        var rpc = await Client.RpcAsync(Session, RpcOnlinePingAndCount, "{}");
-                        var payload = rpc?.Payload;
-                        if (!string.IsNullOrEmpty(payload))
-                            await MainThreadDispatcher.RunAsync(() => TryConsumePingPayloadForSessionEpoch(payload))
-                                .ConfigureAwait(false);
-                    }
-                }
-                catch
-                {
-                    // Best-effort heartbeat. Errors are ignored.
-                }
-
-                try
-                {
-                    await Task.Delay(TimeSpan.FromSeconds(Mathf.Max(2f, onlineHeartbeatSeconds)), ct);
-                }
-                catch (TaskCanceledException)
-                {
-                    return;
-                }
-            }
         }
 
         private void OnDestroy()
@@ -299,7 +286,15 @@ namespace Project.Nakama
 
         private async Task EnsureConnectedAsync(CancellationToken ct, ISession rejectedSession)
         {
-            await _ensureConnectedGate.WaitAsync(ct).ConfigureAwait(false);
+            while (true)
+            {
+                await _ensureConnectedGate.WaitAsync(ct).ConfigureAwait(false);
+                var cooldown = _socketBackoff.Remaining(ReconnectClock, AuthenticationGeneration);
+                if (IsReady || cooldown <= 0 || EmailReauthenticationRequired || rejectedSession != null) break;
+                // Waiting for the next permitted socket must not delay an explicit account change or logout.
+                _ensureConnectedGate.Release();
+                await Task.Delay(TimeSpan.FromSeconds(cooldown), ct).ConfigureAwait(false);
+            }
             try
             {
                 if (config == null)
@@ -353,7 +348,11 @@ namespace Project.Nakama
             var session = Session ?? throw new InvalidOperationException("Не удалось получить сессию Nakama.");
             if (IsReady && string.Equals(_socketBoundAuthToken, session.AuthToken, StringComparison.Ordinal)) return;
 
+            ct.ThrowIfCancellationRequested();
             InvalidateGameplaySocket(Socket);
+            var closing = Volatile.Read(ref _closingGameplaySocket);
+            if (!closing.IsCompleted) await Task.WhenAny(closing, Task.Delay(2000, ct)).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
             await ClaimEmailSessionOwnershipAsync(ct).ConfigureAwait(false);
             await SyncSessionEpochFromServerAsync(ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
@@ -364,17 +363,21 @@ namespace Project.Nakama
                 await socket.ConnectAsync(session, appearOnline: true, connectTimeout: 10).ConfigureAwait(false);
                 ct.ThrowIfCancellationRequested();
                 if (!socket.IsConnected) throw new InvalidOperationException("Не удалось подключить игровой сокет.");
+                if (_gameEntry?.UserId != session.UserId)
+                    _gameEntry = new GameEntry(session.UserId);
                 Socket = socket;
                 _socketBoundAuthToken = session.AuthToken;
             }
-            catch
+            catch (Exception error)
             {
+                if (!ct.IsCancellationRequested && error is not ApiResponseException { StatusCode: 401 or 403 })
+                    DelayGameplayReconnect();
                 _ = CloseStaleGameplaySocketAsync(socket);
                 throw;
             }
         }
 
-        /// <summary>Привязать e-mail к текущему user_id и сохранить вход по e-mail (+ привязать device id).</summary>
+        /// <summary>Привязать e-mail к текущему user_id и войти по паролю.</summary>
         public async Task LinkEmailAsync(string email, string password, CancellationToken ct, bool? female = null)
         {
             await EnsureConnectedAsync(ct).ConfigureAwait(false);
@@ -383,12 +386,16 @@ namespace Project.Nakama
             if (female.HasValue)
                 await Project.Character.AccountGender.RegisterAsync(female.Value, ct).ConfigureAwait(false);
             await Client.LinkEmailAsync(Session, email, password, canceller: ct).ConfigureAwait(false);
-            // Переключаем локальную сессию на email-токены и линкуем device → тот же user_id на новых телефонах.
-            await LoginWithEmailAsync(email, password, create: false, ct).ConfigureAwait(false);
+            // A registered account uses email credentials for subsequent sign-ins.
+            await LoginWithEmailAsync(email, password, create: false, ct, female: null, preserveGameEntry: true).ConfigureAwait(false);
         }
 
-        /// <summary>Вход по e-mail (другой телефон или сброс). Сохраняет токены и привязывает device id текущего телефона.</summary>
-        public async Task LoginWithEmailAsync(string email, string password, bool create, CancellationToken ct, bool? female = null)
+        /// <summary>Войти по e-mail и сохранить выданные токены.</summary>
+        public Task LoginWithEmailAsync(string email, string password, bool create, CancellationToken ct, bool? female = null)
+            => LoginWithEmailAsync(email, password, create, ct, female, preserveGameEntry: false);
+
+        private async Task LoginWithEmailAsync(string email, string password, bool create, CancellationToken ct,
+            bool? female, bool preserveGameEntry)
         {
             await _ensureConnectedGate.WaitAsync(ct).ConfigureAwait(false);
             try
@@ -418,11 +425,15 @@ namespace Project.Nakama
                     PlayerPrefs.DeleteKey(PrefForceEmailSetup);
                     PlayerPrefs.Save();
                     Session = authenticated;
+                    var previousEntry = _gameEntry;
+                    var previousEntryId = preserveGameEntry && previousEntry?.UserId == authenticated.UserId
+                        ? previousEntry.Id
+                        : null;
+                    _gameEntry = new GameEntry(authenticated.UserId, previousEntryId);
                     // AuthenticateEmail already advances the authoritative ownership epoch.
                     _ownershipClaim.Acknowledge(authenticated.UserId, authenticationGeneration);
                 }).ConfigureAwait(false);
 
-                await TryLinkCurrentDeviceAsync(ct).ConfigureAwait(false);
                 await ConnectCurrentSessionAsync(ct).ConfigureAwait(false);
                 _emailReauthenticationRequired = false;
                 await Project.Character.AccountGender.RefreshAsync(ct, force: true).ConfigureAwait(false);
@@ -434,33 +445,8 @@ namespace Project.Nakama
             _ = AchievementCatalogService.RefreshOnLoginAsync(ct);
         }
 
-        /// <summary>
-        /// Привязать текущий device id к аккаунту сессии.
-        /// После этого AuthenticateDevice на этом телефоне вернёт тот же user_id, что и email (а не «гостя»).
-        /// </summary>
-        private async Task TryLinkCurrentDeviceAsync(CancellationToken ct)
-        {
-            if (Session == null || Client == null) return;
-            try
-            {
-                var deviceId = await MainThreadDispatcher.RunAsync(GetDeviceId).ConfigureAwait(false);
-                if (string.IsNullOrEmpty(deviceId)) return;
-                await Client.LinkDeviceAsync(Session, deviceId, canceller: ct).ConfigureAwait(false);
-            }
-            catch (CredentialStorageException) { throw; }
-            catch (Exception e)
-            {
-                // Уже привязан / конфликт — не критично: email-сессия всё равно сохранена.
-                if (config != null && config.verboseLogging)
-                    Debug.LogWarning("[Nakama] LinkDevice: " + e.Message);
-            }
-        }
-
-        /// <summary>
-        /// Сброс локально сохранённого входа по e-mail (токены + почта/пароль).
-        /// В консоли Nakama привязка почты к user_id не удаляется.
-        /// </summary>
-        public async Task ClearEmailPersistenceAndReconnectAsync(CancellationToken ct)
+        /// <summary>Завершить серверную сессию и удалить локальные токены.</summary>
+        public async Task LogoutAsync(CancellationToken ct)
         {
             await _ensureConnectedGate.WaitAsync(ct).ConfigureAwait(false);
             try
@@ -471,20 +457,33 @@ namespace Project.Nakama
                     throw new InvalidOperationException("NakamaConnectionConfig не найден.");
 
                 await ApplyAuthEndpointScopeAsync().ConfigureAwait(false);
+                var saved = await MainThreadDispatcher.RunAsync(NakamaCredentialStore.Snapshot).ConfigureAwait(false);
+                var session = Session;
+                if (session == null && !string.IsNullOrEmpty(saved.authToken))
+                    session = TryRestoreSavedSession(saved.authToken, saved.refreshToken);
+                if (session != null)
+                {
+                    Client ??= new Client(config.GetScheme(), config.host, config.port, config.serverKey) { Timeout = 10 };
+                    try { await Client.SessionLogoutAsync(session, canceller: ct).ConfigureAwait(false); }
+                    catch (ApiResponseException e) when (e.StatusCode == 401)
+                    {
+                        // Confirm an expired access token cannot still refresh before discarding it.
+                        var refreshed = await TryRefreshSessionAsync(session, persist: false, ct).ConfigureAwait(false);
+                        if (refreshed != null)
+                            await Client.SessionLogoutAsync(refreshed, canceller: ct).ConfigureAwait(false);
+                    }
+                }
                 _ownershipClaim.BeginAuthentication();
-                await MainThreadDispatcher.RunAsync(ClearAllEmailPersistenceSync).ConfigureAwait(false);
-                _emailReauthenticationRequired = false;
+                await MainThreadDispatcher.RunAsync(ClearEmailTokenPrefsSync).ConfigureAwait(false);
+                _emailReauthenticationRequired = saved.useEmail || !string.IsNullOrWhiteSpace(saved.knownEmail);
                 Session = null;
                 InvalidateGameplaySocket(Socket);
-                Client ??= new Client(config.GetScheme(), config.host, config.port, config.serverKey) { Timeout = 10 };
-                Session = await ResolveSessionAsync(ct).ConfigureAwait(false);
-                await ConnectCurrentSessionAsync(ct).ConfigureAwait(false);
+                _gameEntry = null;
             }
             finally
             {
                 _ensureConnectedGate.Release();
             }
-            _ = AchievementCatalogService.RefreshOnLoginAsync(ct);
         }
 
         /// <summary>
@@ -622,13 +621,25 @@ namespace Project.Nakama
             // useMainThread: false — без UnitySocket: его Create() делает new GameObject только с главного потока,
             // а EnsureConnectedAsync после await часто продолжается с thread pool.
             // События матча в проекте уже прокидываются в main thread через MainThreadDispatcher где нужно.
-            var socket = Client.NewSocket(useMainThread: false, defaultAdapter: new WebSocketAdapter());
+            // NewSocket hard-codes a ten-second response deadline in the SDK. Preserve the same adapters and logger
+            // while allowing an outstanding heartbeat its full twelve seconds. HTTP retains its own timeout.
+#if UNITY_WEBGL && !UNITY_EDITOR
+            ISocketAdapter adapter = new JsWebSocketAdapter();
+#else
+            ISocketAdapter adapter = new WebSocketAdapter();
+#endif
+            var scheme = string.Equals(Client.Scheme, "http", StringComparison.OrdinalIgnoreCase) ? "ws" : "wss";
+            var socket = new global::Nakama.Socket(scheme, Client.Host, Client.Port, adapter, ServerConnectionLease.ProbeTimeoutMilliseconds / 1000)
+            {
+                Logger = Client.Logger,
+            };
             socket.Connected += () =>
             {
                 if (config.verboseLogging) Debug.Log("[Nakama] Socket connected");
             };
             socket.Closed += reason =>
             {
+                if (ReferenceEquals(Socket, socket)) DelayGameplayReconnect();
                 if (config.verboseLogging) Debug.Log($"[Nakama] Socket closed: {reason}");
             };
             socket.ReceivedError += e =>
@@ -642,6 +653,15 @@ namespace Project.Nakama
         private void OnSocketReceivedNotification(ISocket socket, IApiNotification notification)
         {
             if (notification == null || !ReferenceEquals(Socket, socket)) return;
+
+            if (notification.Code == -2 || notification.Code == -3) // Nakama friend request / acceptance.
+            {
+                MainThreadDispatcher.Enqueue(() =>
+                {
+                    if (ReferenceEquals(Socket, socket)) FriendshipChanged?.Invoke();
+                });
+                return;
+            }
 
             if (notification.Code == NotificationCodeFriendsRaceInvite
                 || notification.Code == NotificationCodeFriendsRaceUpdate)
@@ -752,32 +772,17 @@ namespace Project.Nakama
             PlayerPrefs.Save();
         }
 
-        private void TryConsumePingPayloadForSessionEpoch(string payload)
+        internal void AcceptGameplayPing(int serverEpoch)
         {
-            if (string.IsNullOrEmpty(payload) || _sessionReplacedFlowActive) return;
-            try
+            if (_sessionReplacedFlowActive) return;
+            if (!PlayerPrefs.HasKey(SessionEpochLocalPrefKey))
             {
-                var m = JsonUtility.FromJson<OnlinePingRpcResponse>(payload);
-                if (m == null || !m.ok) return;
-                if (!PlayerPrefs.HasKey(SessionEpochLocalPrefKey))
-                {
-                    PersistLocalSessionEpochSync(m.session_epoch);
-                    return;
-                }
-
-                var local = GetLocalSessionEpoch();
-                if (m.session_epoch > local)
-                {
-                    BeginSessionReplacedFlow();
-                    return;
-                }
-
-                if (m.session_epoch != local) PersistLocalSessionEpochSync(m.session_epoch);
+                PersistLocalSessionEpochSync(serverEpoch);
+                return;
             }
-            catch
-            {
-                // ignore
-            }
+            var local = GetLocalSessionEpoch();
+            if (serverEpoch > local) BeginSessionReplacedFlow();
+            else if (serverEpoch < local) PersistLocalSessionEpochSync(serverEpoch);
         }
 
         private void ConsiderSessionReplacedIfEpochNewer(int serverEpoch)
@@ -799,6 +804,7 @@ namespace Project.Nakama
             _ownershipClaim.BeginAuthentication();
             _sessionReplacedFlowActive = true;
             _skipOnlineHeartbeat = true;
+            InvalidateGameplaySocket(Socket);
 
             SessionReplacedModal.Show(
                 "Под вашим аккаунтом выполнили вход на другом устройстве.\n\n" +
@@ -895,12 +901,12 @@ namespace Project.Nakama
         {
             var saved = await MainThreadDispatcher.RunAsync(NakamaCredentialStore.Snapshot).ConfigureAwait(false);
             var useEmail = saved.useEmail || !string.IsNullOrWhiteSpace(saved.knownEmail);
-            var knownEmail = saved.knownEmail;
             var expectedUserId = saved.userId;
 
-            if (useEmail && !string.IsNullOrEmpty(saved.authToken))
+            if (useEmail)
             {
-                var restored = TryRestoreSavedSession(saved.authToken, saved.refreshToken);
+                var restored = string.IsNullOrEmpty(saved.authToken)
+                    ? null : TryRestoreSavedSession(saved.authToken, saved.refreshToken);
                 if (restored != null)
                 {
                     if (string.IsNullOrEmpty(expectedUserId))
@@ -918,45 +924,31 @@ namespace Project.Nakama
                     if (refreshed != null) return refreshed;
                 }
                 await MainThreadDispatcher.RunAsync(ClearEmailTokenPrefsSync).ConfigureAwait(false);
-            }
-
-            var deviceId = await MainThreadDispatcher.RunAsync(GetDeviceId).ConfigureAwait(false);
-            // Для известного email-аккаунта отсутствие linked device требует ручного входа,
-            // а не создания нового гостевого профиля под свежим device id.
-            ISession deviceSession;
-            try
-            {
-                deviceSession = await AuthenticateDeviceWithGeneratedUsernameAsync(deviceId, create: !useEmail, ct)
-                    .ConfigureAwait(false);
-            }
-            catch (ApiResponseException e) when (useEmail && e.StatusCode == 404)
-            {
                 throw new EmailReauthenticationRequiredException();
             }
-            // Device, привязанный через LinkDevice, вернёт тот же user_id; сохраняем свежие токены,
-            // только если на устройстве уже был сохранённый email-вход (не помечаем чистого гостя).
-            if (useEmail)
+
+            var (deviceId, canCreate) = await MainThreadDispatcher.RunAsync(() =>
+                (GetDeviceId(), saved.deviceRegistrationPending || string.IsNullOrWhiteSpace(saved.deviceId) ||
+                    PlayerPrefs.GetInt(PrefForceEmailSetup, 0) != 0)).ConfigureAwait(false);
+            try
             {
-                // LinkDevice может завершиться конфликтом с прежним guest-профилем.
-                // Такой device нельзя молча принять за ранее выбранный email-аккаунт.
-                var sameAccount = !string.IsNullOrEmpty(expectedUserId)
-                    && string.Equals(deviceSession.UserId, expectedUserId, StringComparison.Ordinal);
-                if (string.IsNullOrEmpty(expectedUserId) && !string.IsNullOrWhiteSpace(knownEmail))
-                {
-                    var account = await Client.GetAccountAsync(deviceSession, canceller: ct).ConfigureAwait(false);
-                    sameAccount = string.Equals(account?.Email?.Trim(), knownEmail.Trim(), StringComparison.OrdinalIgnoreCase);
-                }
-                if (!sameAccount)
+                var device = await AuthenticateDeviceWithGeneratedUsernameAsync(deviceId, create: canCreate, ct).ConfigureAwait(false);
+                if (device == null || !string.IsNullOrEmpty(expectedUserId) && expectedUserId != device.UserId)
                     throw new EmailReauthenticationRequiredException();
-                await MainThreadDispatcher.RunAsync(() => PersistEmailSessionSync(deviceSession)).ConfigureAwait(false);
+                await MainThreadDispatcher.RunAsync(() => NakamaCredentialStore.ConfirmDeviceSession(deviceId, device.UserId))
+                    .ConfigureAwait(false);
+                return device;
             }
-            return deviceSession;
+            catch (ApiResponseException e) when (!canCreate && e.StatusCode == 404 ||
+                e.StatusCode == 401 && e.Message.IndexOf("session_reauthentication_required", StringComparison.Ordinal) >= 0)
+            {
+                // Older installations may still have a device linked before
+                // this protection, even without a local record of its email.
+                throw new EmailReauthenticationRequiredException();
+            }
         }
 
-        /// <summary>
-        /// После сбоя AutoRefresh («Refresh token invalid») — сброс JWT и переподключение
-        /// через ранее привязанный device id.
-        /// </summary>
+        /// <summary>Восстановить соединение или запросить новый вход после отказа refresh.</summary>
         public Task RecoverSessionAfterRefreshFailureAsync(CancellationToken ct)
             => EnsureConnectedAsync(ct, Session);
 
@@ -1081,6 +1073,7 @@ namespace Project.Nakama
             Session = null;
             Client = null;
             _socketBoundAuthToken = null;
+            _gameEntry = null;
             if (Socket != null)
             {
                 try

@@ -35,11 +35,30 @@ namespace Project.Character.UI
             if(_armed==null)return;
             var id=_status?.armed_item_id;
             _armedIcon.sprite=ConsumablePresentation.Icon(id);_armedIcon.enabled=_armedIcon.sprite!=null;
-            _armed.text=string.IsNullOrEmpty(id)?"Эликсир не подготовлен":"<color=#EDAA53>"+ConsumablePresentation.Name(id)+"</color>\nСледующий PvE / Дуэль Pro";
-            var remaining=_status==null?0:System.Math.Max(0,_status.bounty_ends_at-ConsumablePresentation.ServerNow(_status));
-            var active=_status?.bounty_active==true&&remaining>0;
-            _bountyIcon.sprite=ConsumablePresentation.Icon(ConsumablePresentation.Bounty);_bountyIcon.enabled=active;
-            _bounty.text=active?"<color=#EDAA53>PvE: золото и руда ×1,5</color>\n"+(remaining/60)+":"+(remaining%60).ToString("00")+" до окончания":"Свиток не действует";
+            var armed = string.IsNullOrEmpty(id) ? "" : "<color=#EDAA53>" + ConsumablePresentation.Name(id) + "</color>\n"
+                + (id == ConsumablePresentation.Avicenna ? "Следующий бой PvE" : "Следующий PvE / Дуэль Pro");
+            if (_status?.mead_armed == true)
+            {
+                if (_armedIcon.sprite == null)
+                {
+                    _armedIcon.sprite = ConsumablePresentation.Icon(ConsumablePresentation.Mead);
+                    _armedIcon.enabled = true;
+                }
+                armed += (armed.Length > 0 ? "\n" : "") + "Медок: следующий турнир";
+            }
+            _armed.text = armed.Length == 0 ? "Припас не подготовлен" : armed;
+            var now = ConsumablePresentation.ServerNow(_status);
+            var bountyRemaining = System.Math.Max(0, (_status?.bounty_ends_at ?? 0) - now);
+            var frenzyRemaining = System.Math.Max(0, (_status?.frenzy_ends_at ?? 0) - now);
+            var active = _status?.bounty_active == true && bountyRemaining > 0;
+            _bountyIcon.sprite = ConsumablePresentation.Icon(frenzyRemaining > 0 ? ConsumablePresentation.Frenzy : ConsumablePresentation.Bounty);
+            _bountyIcon.enabled = active || frenzyRemaining > 0;
+            var multiplier=_status?.bounty_multiplier>0?_status.bounty_multiplier:1.5f;
+            var timed = active ? "Золото и руда ×"+multiplier.ToString("0.##",System.Globalization.CultureInfo.GetCultureInfo("ru-RU"))+" · " + TimeLeft(bountyRemaining) : "";
+            if (frenzyRemaining > 0)
+                timed += (timed.Length > 0 ? "\n" : "") + "Бешенство · " + TimeLeft(frenzyRemaining);
+            _bounty.text = timed.Length == 0 ? "Свиток не действует" : timed;
         }
+        private static string TimeLeft(long seconds) => (seconds / 60) + ":" + (seconds % 60).ToString("00");
     }
 }

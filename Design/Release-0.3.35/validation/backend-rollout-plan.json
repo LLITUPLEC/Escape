@@ -1,0 +1,37 @@
+{
+  "checkedUtc": "2026-11-18T20:15:31.438550+00:00",
+  "readOnly": true,
+  "idle": true,
+  "activeMatches": 0,
+  "activeTournaments": 0,
+  "queuedHumans": 0,
+  "connectedSessions": 0,
+  "settingsVersion": "1979a9e1927a131f2442d74b59c667ab",
+  "settingsSha256": "67c4b62857ab897d9f0fe9e4b47b7d82cba22ab6a0e55271865dc6261ce50f64",
+  "settingsFields": 8,
+  "productionRuntimeSha256": "6429fdecef54c4662020a67bb56ebad73be7fb30d09b44250d5570769123ba92",
+  "testedRuntimeSha256": "d26b579bb43502d004ae377d41ef2b41dcdfba028c14be14c9ab727827c09137",
+  "installerSha256": "31383f129ea9f88dadfcf728fcd4399cb7bd8e1ebc8aed85bb5d2a88a0814d41",
+  "candidateSha256": "e9b1ed5009e690c25ac4b71fe637acb79c0940635ac2693b84372bb7ebe82c83",
+  "stage": "release0335-validation-e0f49e186655",
+  "originalBroadChecks": 842,
+  "originalBroadPassed": 834,
+  "originalBroadFailed": 8,
+  "allOriginalFailuresResolved": true,
+  "focusedChecks": 97,
+  "adminChecks": 58,
+  "recoveryChecks": 64,
+  "dryRunPassed": true,
+  "applyCommand": "python3 /opt/escape/release0335-validation-e0f49e186655/candidate/deploy_runtime.py --staged-directory /opt/escape/release0335-validation-e0f49e186655 --expected-runtime-sha256 6429fdecef54c4662020a67bb56ebad73be7fb30d09b44250d5570769123ba92 --expected-tested-sha256 d26b579bb43502d004ae377d41ef2b41dcdfba028c14be14c9ab727827c09137 --apply",
+  "technicalSmokeAccount": {
+    "created": 1,
+    "deleted": 1,
+    "anonymousRegistrationMetricDelta": 1
+  },
+  "postchecks": [
+    "standard installer security and dashboard smoke",
+    "installed runtime hash equals tested manifest",
+    "private settings schema235fields and unchanged stored settings fingerprint"
+  ],
+  "productionRestartPerformed": false
+}

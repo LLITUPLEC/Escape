@@ -1,6 +1,5 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem.UI;
@@ -291,7 +290,7 @@ namespace Project.Mine3D
             go.GetComponent<Image>().color = new Color(0.18f, 0.18f, 0.22f, 0.95f);
             CreateUiText(go.transform, "Label", "Назад", 30, Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);
             var btn = go.GetComponent<Button>();
-            btn.onClick.AddListener(() => SceneManager.LoadScene("MainMenu"));
+            btn.onClick.AddListener(() => Project.UI.ExpeditionSceneTransition.Load("MainMenu"));
         }
 
         private static RectTransform CreateUiPanel(Transform parent, string name, Color color, Vector2 aMin, Vector2 aMax)

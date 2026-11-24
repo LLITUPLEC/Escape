@@ -1,0 +1,122 @@
+{
+  "duration": 2.85,
+  "interval": 4.3,
+  "patches": [
+    {
+      "id": "full-body",
+      "x": 0,
+      "y": 0,
+      "w": 1024,
+      "h": 1536,
+      "pivotX": 512,
+      "pivotY": 1476,
+      "dx": -27,
+      "dy": -11,
+      "angle": 0.83,
+      "grounded": true,
+      "keys": [
+        {
+          "t": 0.12,
+          "value": 0
+        },
+        {
+          "t": 0.31,
+          "value": 0.92
+        },
+        {
+          "t": 0.44,
+          "value": 1
+        },
+        {
+          "t": 0.62,
+          "value": -0.5
+        },
+        {
+          "t": 0.77,
+          "value": -0.22
+        },
+        {
+          "t": 1,
+          "value": 0
+        }
+      ]
+    }
+  ],
+  "effects": [
+    {
+      "kind": "rift",
+      "color": "#B47BFF",
+      "x": 931,
+      "y": 1280,
+      "radius": 1190,
+      "dx": -350,
+      "dy": -982,
+      "start": 0.1,
+      "peak": 0.37,
+      "end": 0.76,
+      "behind": true
+    },
+    {
+      "kind": "rift",
+      "color": "#87E9FF",
+      "x": 93,
+      "y": 1213,
+      "radius": 1100,
+      "dx": 298,
+      "dy": -958,
+      "start": 0.24,
+      "peak": 0.57,
+      "end": 0.96,
+      "behind": true
+    },
+    {
+      "kind": "rift",
+      "color": "#9BF4FF",
+      "x": 890,
+      "y": 935,
+      "radius": 767,
+      "dx": -648,
+      "dy": -459,
+      "start": 0.3,
+      "peak": 0.49,
+      "end": 0.73
+    },
+    {
+      "kind": "rift",
+      "color": "#C599FF",
+      "x": 196,
+      "y": 781,
+      "radius": 410,
+      "dx": 200,
+      "dy": 596,
+      "start": 0.46,
+      "peak": 0.64,
+      "end": 0.88
+    },
+    {
+      "kind": "sparks",
+      "color": "#97E8FF",
+      "x": 612,
+      "y": 930,
+      "radius": 328,
+      "dx": -48,
+      "dy": -494,
+      "start": 0.28,
+      "peak": 0.57,
+      "end": 0.9
+    },
+    {
+      "kind": "glow",
+      "color": "#925EFF",
+      "x": 471,
+      "y": 433,
+      "radius": 346,
+      "dx": 0,
+      "dy": -130,
+      "start": 0.15,
+      "peak": 0.46,
+      "end": 0.82,
+      "behind": true
+    }
+  ]
+}

@@ -33,13 +33,14 @@ def validate_bundle(staging, expected_version=None):
     """Pure local validation, also usable by release fixtures without deployment."""
     staging = staging.resolve(strict=True)
     release = json.loads((staging / "release.json").read_text(encoding="utf-8-sig"))
-    allowed_keys = {"version", "date", "filename", "bytes", "sha256", "url", "signature_verified", "architecture"}
+    android_identity_keys = {"version_code", "package_id", "signer_sha256"}
+    allowed_keys = {"version", "date", "filename", "bytes", "sha256", "url", "signature_verified", "architecture"} | android_identity_keys
     if set(release) - allowed_keys:
         raise SystemExit("Unexpected fields in the public release manifest")
     version = release["version"]
     checksum = release["sha256"]
     if (not isinstance(version, str) or len(version) > 32 or
-            not re.fullmatch(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", version) or
+            not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) or
             not isinstance(checksum, str) or not re.fullmatch(r"[0-9a-f]{64}", checksum)):
         raise SystemExit("Invalid release identity")
     if expected_version is not None and version != expected_version:
@@ -54,6 +55,15 @@ def validate_bundle(staging, expected_version=None):
         raise SystemExit("Invalid public release date")
     if "signature_verified" in release and release["signature_verified"] is not True:
         raise SystemExit("Unexpected signature verification value")
+    if android_identity_keys & release.keys():
+        package_id = release.get("package_id")
+        signer = release.get("signer_sha256")
+        version_code = release.get("version_code")
+        if (release.get("signature_verified") is not True or type(version_code) is not int or
+                not 0 < version_code <= 2**31 - 1 or not isinstance(package_id, str) or
+                not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+", package_id) or
+                not isinstance(signer, str) or not re.fullmatch(r"[0-9a-f]{64}", signer)):
+            raise SystemExit("Invalid Android signing identity in the public release manifest")
     if "architecture" in release and (not isinstance(release["architecture"], list) or
             len(release["architecture"]) != 2 or set(release["architecture"]) != {"arm64-v8a", "armeabi-v7a"}):
         raise SystemExit("Unexpected native architecture declaration")

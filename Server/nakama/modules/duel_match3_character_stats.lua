@@ -9,6 +9,8 @@ local function runtime_lua_require_nested(name_nested, name_root)
 end
 
 local CombatBon = runtime_lua_require_nested("modules.duel_match3_combat_bonuses", "duel_match3_combat_bonuses")
+local CosmeticRewards = runtime_lua_require_nested("modules.duel_cosmetics_rewards", "duel_cosmetics_rewards")
+local max_cosmetic_bonuses = CosmeticRewards.max_bonuses()
 
 local M = {}
 local deps = {}
@@ -78,7 +80,7 @@ local function merged_stats_for_user(user_id, read_only, accepted_sheet)
     local bonus;bonus,inventory_changed=cosmetics(user_id)
     -- Keep the previous scalar dependency usable for integrations migrating from v1.
     if type(bonus)~="table"then bonus={hp=tonumber(bonus)or 0}end
-    for key,limit in pairs({hp=.12,armor=.09,damage=.06,healing=.07,crit_chance=.01,healing_flat=300})do
+    for key,limit in pairs(max_cosmetic_bonuses)do
       local n=bonus[key]or 0
       assert(type(n)=="number"and n==n and n>=0 and n<=limit,"invalid_cosmetics_"..key.."_bonus")
     end
@@ -88,7 +90,7 @@ local function merged_stats_for_user(user_id, read_only, accepted_sheet)
     stats.healing=stats.healing+(bonus.healing_flat or 0)
     stats.crit_chance=math.max(0,math.min(1,(tonumber(stats.crit_chance)or 0)+(bonus.crit_chance or 0)))
   end
-  return stats,inventory_changed==true
+  return stats,inventory_changed==true,sheet
 end
 
 --- Итоговые статы для экрана персонажа / RPC (без боевой ауры PvE).
@@ -118,8 +120,11 @@ function M.apply_player_combat_stats_from_sheet(actor, user_id, opts)
   if actor == nil or user_id == nil or user_id == "" then return end
   local is_human = deps.is_human
   if type(is_human) == "function" and not is_human(user_id) then return end
-  local merged = merged_stats_for_user(user_id, opts and opts.read_only==true)
+  local merged, _, sheet = merged_stats_for_user(user_id, opts and opts.read_only==true)
   M.apply_merged_combat_stats_to_actor(actor, merged)
+  if opts and opts.relic and sheet and deps.relic_for_sheet then
+    actor.relic = deps.relic_for_sheet(sheet)
+  end
   if opts ~= nil and opts.aura ~= nil then
     local aura_fn = deps.aura_apply_to_pve_player_stats
     if type(aura_fn) == "function" then

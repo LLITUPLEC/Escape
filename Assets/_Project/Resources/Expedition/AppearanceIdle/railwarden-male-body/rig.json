@@ -1,0 +1,113 @@
+{
+  "duration": 2.9,
+  "patches": [
+    {
+      "id": "helmet",
+      "x": 296,
+      "y": 38,
+      "w": 360,
+      "h": 389,
+      "pivotX": 479,
+      "pivotY": 322,
+      "dx": -6,
+      "dy": -5,
+      "angle": -4,
+      "keys": [
+        {
+          "t": 0,
+          "value": 0
+        },
+        {
+          "t": 0.15,
+          "value": -0.24
+        },
+        {
+          "t": 0.36,
+          "value": 1
+        },
+        {
+          "t": 0.51,
+          "value": 0.91
+        },
+        {
+          "t": 0.7,
+          "value": -0.35
+        },
+        {
+          "t": 0.85,
+          "value": 0.08
+        },
+        {
+          "t": 1,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "braced-bow",
+      "x": 17,
+      "y": 445,
+      "w": 757,
+      "h": 383,
+      "pivotX": 567,
+      "pivotY": 503,
+      "dx": 1,
+      "dy": -6,
+      "angle": -1.0,
+      "keys": [
+        {
+          "t": 0,
+          "value": 0
+        },
+        {
+          "t": 0.19,
+          "value": 0
+        },
+        {
+          "t": 0.37,
+          "value": 1
+        },
+        {
+          "t": 0.5,
+          "value": 0.94
+        },
+        {
+          "t": 0.72,
+          "value": -0.12
+        },
+        {
+          "t": 1,
+          "value": 0
+        }
+      ]
+    }
+  ],
+  "effects": [
+    {
+      "kind": "glow",
+      "x": 376,
+      "y": 190,
+      "radius": 49,
+      "color": "FFCE7EC4",
+      "behind": false,
+      "start": 0.17,
+      "peak": 0.39,
+      "end": 0.76,
+      "followPatch": "helmet"
+    },
+    {
+      "kind": "sweep",
+      "x": 376,
+      "y": 190,
+      "radius": 321,
+      "color": "FFE6AA77",
+      "behind": false,
+      "start": 0.24,
+      "peak": 0.42,
+      "end": 0.76,
+      "dx": -279,
+      "dy": 147,
+      "followPatch": "helmet"
+    }
+  ]
+}

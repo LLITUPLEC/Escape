@@ -1,0 +1,1018 @@
+{
+  "version": "0.3.31",
+  "passed": true,
+  "checkedUtc": "2026-11-16T21:06:27.941720+00:00",
+  "unityPyVersion": "1.25.4",
+  "androidDeviceTested": false,
+  "apkSha256": "b0b070c085eb5636ce5fbee53d0905960f2d12d93095f6bbc0c4c54e76baa946",
+  "apkName": "Escape-Expedition-0.3.31-20261116-205949.apk",
+  "apkBytes": 135151955,
+  "unityVersion": "6000.3.9f1",
+  "itemCatalog": {
+    "name": "MainItemCatalog",
+    "entryCount": 100,
+    "serializedFile": "sharedassets0.assets",
+    "pathId": 364
+  },
+  "missingDefinitions": [],
+  "repeatedDefinitions": [],
+  "androidPhoenixPortrait": {
+    "name": "phoenix-male-avatar",
+    "resource": "expedition/appearance/phoenix-male-avatar",
+    "spriteLocation": {
+      "serializedFile": "resources.assets",
+      "pathId": 251
+    },
+    "textureLocation": {
+      "serializedFile": "resources.assets",
+      "pathId": 47
+    },
+    "width": 512,
+    "height": 512,
+    "textureFormatId": 50,
+    "textureBytes": 118336,
+    "decodedRgbaSha256": "74fda1f0b144db406df6a8a1289136711abafbc11bdb5286d9b0026f7eac4131"
+  },
+  "itemIcons": [
+    {
+      "name": "scroll_pve_frenzy",
+      "resource": "expedition/itemicons/scroll_pve_frenzy",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 215
+      },
+      "textureLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 84
+      },
+      "width": 512,
+      "height": 512,
+      "textureFormatId": 48,
+      "textureBytes": 262144,
+      "decodedRgbaSha256": "d23445c922f826d00c6e1c6577213e7d64ddb5ec3b80707cc98da5bc99177c03"
+    },
+    {
+      "name": "mead_tournament",
+      "resource": "expedition/itemicons/mead_tournament",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 190
+      },
+      "textureLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 63
+      },
+      "width": 512,
+      "height": 512,
+      "textureFormatId": 48,
+      "textureBytes": 262144,
+      "decodedRgbaSha256": "0f39fcfe44ec0aef91f526fc63f1c612c90355f446ef1569d42802650a5808b5"
+    },
+    {
+      "name": "avicenna_postulates",
+      "resource": "expedition/itemicons/avicenna_postulates",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 205
+      },
+      "textureLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 76
+      },
+      "width": 512,
+      "height": 512,
+      "textureFormatId": 48,
+      "textureBytes": 262144,
+      "decodedRgbaSha256": "df1b3bc57062c885d43038f111c27e74ac7ddca74ce6f15004eb33c90bacc854"
+    },
+    {
+      "name": "relic_capacitor",
+      "resource": "expedition/itemicons/relic_capacitor",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 243
+      },
+      "textureLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 112
+      },
+      "width": 512,
+      "height": 512,
+      "textureFormatId": 48,
+      "textureBytes": 262144,
+      "decodedRgbaSha256": "b04a899c1ccffe0c1a52ac387209adf8e318a2fc3b1c60fe1e3c6957e92925ea"
+    },
+    {
+      "name": "relic_capacitor_blue",
+      "resource": "expedition/itemicons/relic_capacitor_blue",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 207
+      },
+      "textureLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 78
+      },
+      "width": 512,
+      "height": 512,
+      "textureFormatId": 48,
+      "textureBytes": 262144,
+      "decodedRgbaSha256": "e4ac132c2a523c130de8929001d10094386541d98c330000413aa07266253a22"
+    },
+    {
+      "name": "relic_capacitor_purple",
+      "resource": "expedition/itemicons/relic_capacitor_purple",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 196
+      },
+      "textureLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 69
+      },
+      "width": 512,
+      "height": 512,
+      "textureFormatId": 48,
+      "textureBytes": 262144,
+      "decodedRgbaSha256": "660558733f2706e2818c649c9fbf09ef7230471de98c6ee08f4399ec3ff98cd9"
+    },
+    {
+      "name": "relic_capacitor_gold",
+      "resource": "expedition/itemicons/relic_capacitor_gold",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 240
+      },
+      "textureLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 110
+      },
+      "width": 512,
+      "height": 512,
+      "textureFormatId": 48,
+      "textureBytes": 262144,
+      "decodedRgbaSha256": "f492a201ccc7ea9866a50266652d1159a960f7b29ba9afa720057d88bfeffb61"
+    },
+    {
+      "name": "relic_bastion",
+      "resource": "expedition/itemicons/relic_bastion",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 127
+      },
+      "textureLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 14
+      },
+      "width": 512,
+      "height": 512,
+      "textureFormatId": 48,
+      "textureBytes": 262144,
+      "decodedRgbaSha256": "8e03e40ecb7e98a2754777e558416644008f4fede19bc42ce4ce677a8dca8502"
+    },
+    {
+      "name": "relic_bastion_blue",
+      "resource": "expedition/itemicons/relic_bastion_blue",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 167
+      },
+      "textureLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 44
+      },
+      "width": 512,
+      "height": 512,
+      "textureFormatId": 48,
+      "textureBytes": 262144,
+      "decodedRgbaSha256": "9072acab9f77292414370c9cf1798ea44ab2bb4d20c2addf6d1478e5a18b1004"
+    },
+    {
+      "name": "relic_bastion_purple",
+      "resource": "expedition/itemicons/relic_bastion_purple",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 184
+      },
+      "textureLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 59
+      },
+      "width": 512,
+      "height": 512,
+      "textureFormatId": 48,
+      "textureBytes": 262144,
+      "decodedRgbaSha256": "fc27310c38ec8716fa9d8d255157d64c4126dcbfb020afd59b64f43060575ce1"
+    },
+    {
+      "name": "relic_bastion_gold",
+      "resource": "expedition/itemicons/relic_bastion_gold",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 239
+      },
+      "textureLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 109
+      },
+      "width": 512,
+      "height": 512,
+      "textureFormatId": 48,
+      "textureBytes": 262144,
+      "decodedRgbaSha256": "11ab96d31b104c0ac0df7e3be700a30f8c4073b68b384f11707113b07e769229"
+    },
+    {
+      "name": "relic_echo",
+      "resource": "expedition/itemicons/relic_echo",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 229
+      },
+      "textureLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 98
+      },
+      "width": 512,
+      "height": 512,
+      "textureFormatId": 48,
+      "textureBytes": 262144,
+      "decodedRgbaSha256": "cb623e886e44df0d1f09d891e049cf9ef89021305861eb9d1ee112301336322c"
+    },
+    {
+      "name": "relic_echo_blue",
+      "resource": "expedition/itemicons/relic_echo_blue",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 191
+      },
+      "textureLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 64
+      },
+      "width": 512,
+      "height": 512,
+      "textureFormatId": 48,
+      "textureBytes": 262144,
+      "decodedRgbaSha256": "dd7c1e381dfc101b65064952561cc70a16bc364fbd4cf28351c0f6abab232f19"
+    },
+    {
+      "name": "relic_echo_purple",
+      "resource": "expedition/itemicons/relic_echo_purple",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 233
+      },
+      "textureLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 102
+      },
+      "width": 512,
+      "height": 512,
+      "textureFormatId": 48,
+      "textureBytes": 262144,
+      "decodedRgbaSha256": "5a58306755bc619197fd35d4e9e83c15ce1deeb2c677809126a2f9e41747580b"
+    },
+    {
+      "name": "relic_echo_gold",
+      "resource": "expedition/itemicons/relic_echo_gold",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 230
+      },
+      "textureLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 99
+      },
+      "width": 512,
+      "height": 512,
+      "textureFormatId": 48,
+      "textureBytes": 262144,
+      "decodedRgbaSha256": "5b0a274e5533f02808a8a11ac453b278e9d3bfc45df27a25fb959d759a0e27c2"
+    }
+  ],
+  "meadBonusPercent": 30,
+  "distinctRelicTierSprites": 12,
+  "updatedRelicDescriptions": 8,
+  "definitions": [
+    {
+      "itemId": "avicenna_postulates",
+      "displayName": "Постулаты Авиценны",
+      "description": "Лечение +1000 за ход при лечении капсулами. Следующий бой PvE. Несовместимы со Свитком бешенства.",
+      "kind": 4,
+      "tier": 1,
+      "quality": 2,
+      "equippable": false,
+      "equipmentSlot": 0,
+      "recipeTargetSlot": 0,
+      "craftRecipeId": "",
+      "craftMinutes": 0,
+      "craftOre": 0,
+      "craftGold": 0,
+      "craftIngotDef": "",
+      "craftIngotN": 0,
+      "craftTesseractN": 0,
+      "craftIngredientItemId": "",
+      "sprite": "avicenna_postulates",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 205
+      },
+      "serializedFile": "sharedassets0.assets",
+      "pathId": 365
+    },
+    {
+      "itemId": "mead_tournament",
+      "displayName": "Медовуха",
+      "description": "Следующий турнир. Награда за победу после прогнозов +30%. При поражении эффект пропадает.",
+      "kind": 4,
+      "tier": 1,
+      "quality": 1,
+      "equippable": false,
+      "equipmentSlot": 0,
+      "recipeTargetSlot": 0,
+      "craftRecipeId": "",
+      "craftMinutes": 0,
+      "craftOre": 0,
+      "craftGold": 0,
+      "craftIngotDef": "",
+      "craftIngotN": 0,
+      "craftTesseractN": 0,
+      "craftIngredientItemId": "",
+      "sprite": "mead_tournament",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 190
+      },
+      "serializedFile": "sharedassets0.assets",
+      "pathId": 405
+    },
+    {
+      "itemId": "recipe_relic_bastion_blue",
+      "displayName": "Рецепт «Печать бастиона II»",
+      "description": "Чертёж для реликвии «Печать бастиона II». Изучите его, чтобы открыть изготовление в мастерской.",
+      "kind": 2,
+      "tier": 1,
+      "quality": 1,
+      "equippable": false,
+      "equipmentSlot": 0,
+      "recipeTargetSlot": 8,
+      "craftRecipeId": "",
+      "craftMinutes": 0,
+      "craftOre": 0,
+      "craftGold": 0,
+      "craftIngotDef": "",
+      "craftIngotN": 0,
+      "craftTesseractN": 0,
+      "craftIngredientItemId": "",
+      "sprite": "blprint_blue",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 211
+      },
+      "serializedFile": "sharedassets0.assets",
+      "pathId": 438
+    },
+    {
+      "itemId": "recipe_relic_bastion_gold",
+      "displayName": "Рецепт «Печать бастиона IV»",
+      "description": "Чертёж для реликвии «Печать бастиона IV». Изучите его, чтобы открыть изготовление в мастерской.",
+      "kind": 2,
+      "tier": 1,
+      "quality": 3,
+      "equippable": false,
+      "equipmentSlot": 0,
+      "recipeTargetSlot": 8,
+      "craftRecipeId": "",
+      "craftMinutes": 0,
+      "craftOre": 0,
+      "craftGold": 0,
+      "craftIngotDef": "",
+      "craftIngotN": 0,
+      "craftTesseractN": 0,
+      "craftIngredientItemId": "",
+      "sprite": "blueprint_gold",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 141
+      },
+      "serializedFile": "sharedassets0.assets",
+      "pathId": 439
+    },
+    {
+      "itemId": "recipe_relic_bastion_green",
+      "displayName": "Рецепт «Печать бастиона I»",
+      "description": "Чертёж для реликвии «Печать бастиона I». Изучите его, чтобы открыть изготовление в мастерской.",
+      "kind": 2,
+      "tier": 1,
+      "quality": 0,
+      "equippable": false,
+      "equipmentSlot": 0,
+      "recipeTargetSlot": 8,
+      "craftRecipeId": "",
+      "craftMinutes": 0,
+      "craftOre": 0,
+      "craftGold": 0,
+      "craftIngotDef": "",
+      "craftIngotN": 0,
+      "craftTesseractN": 0,
+      "craftIngredientItemId": "",
+      "sprite": "blprint_green",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 226
+      },
+      "serializedFile": "sharedassets0.assets",
+      "pathId": 440
+    },
+    {
+      "itemId": "recipe_relic_bastion_purple",
+      "displayName": "Рецепт «Печать бастиона III»",
+      "description": "Чертёж для реликвии «Печать бастиона III». Изучите его, чтобы открыть изготовление в мастерской.",
+      "kind": 2,
+      "tier": 1,
+      "quality": 2,
+      "equippable": false,
+      "equipmentSlot": 0,
+      "recipeTargetSlot": 8,
+      "craftRecipeId": "",
+      "craftMinutes": 0,
+      "craftOre": 0,
+      "craftGold": 0,
+      "craftIngotDef": "",
+      "craftIngotN": 0,
+      "craftTesseractN": 0,
+      "craftIngredientItemId": "",
+      "sprite": "blprint_purple",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 189
+      },
+      "serializedFile": "sharedassets0.assets",
+      "pathId": 441
+    },
+    {
+      "itemId": "recipe_relic_capacitor_blue",
+      "displayName": "Рецепт «Конденсатор II»",
+      "description": "Чертёж для реликвии «Конденсатор II». Изучите его, чтобы открыть изготовление в мастерской.",
+      "kind": 2,
+      "tier": 1,
+      "quality": 1,
+      "equippable": false,
+      "equipmentSlot": 0,
+      "recipeTargetSlot": 8,
+      "craftRecipeId": "",
+      "craftMinutes": 0,
+      "craftOre": 0,
+      "craftGold": 0,
+      "craftIngotDef": "",
+      "craftIngotN": 0,
+      "craftTesseractN": 0,
+      "craftIngredientItemId": "",
+      "sprite": "blprint_blue",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 211
+      },
+      "serializedFile": "sharedassets0.assets",
+      "pathId": 442
+    },
+    {
+      "itemId": "recipe_relic_capacitor_gold",
+      "displayName": "Рецепт «Конденсатор IV»",
+      "description": "Чертёж для реликвии «Конденсатор IV». Изучите его, чтобы открыть изготовление в мастерской.",
+      "kind": 2,
+      "tier": 1,
+      "quality": 3,
+      "equippable": false,
+      "equipmentSlot": 0,
+      "recipeTargetSlot": 8,
+      "craftRecipeId": "",
+      "craftMinutes": 0,
+      "craftOre": 0,
+      "craftGold": 0,
+      "craftIngotDef": "",
+      "craftIngotN": 0,
+      "craftTesseractN": 0,
+      "craftIngredientItemId": "",
+      "sprite": "blueprint_gold",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 141
+      },
+      "serializedFile": "sharedassets0.assets",
+      "pathId": 443
+    },
+    {
+      "itemId": "recipe_relic_capacitor_green",
+      "displayName": "Рецепт «Конденсатор I»",
+      "description": "Чертёж для реликвии «Конденсатор I». Изучите его, чтобы открыть изготовление в мастерской.",
+      "kind": 2,
+      "tier": 1,
+      "quality": 0,
+      "equippable": false,
+      "equipmentSlot": 0,
+      "recipeTargetSlot": 8,
+      "craftRecipeId": "",
+      "craftMinutes": 0,
+      "craftOre": 0,
+      "craftGold": 0,
+      "craftIngotDef": "",
+      "craftIngotN": 0,
+      "craftTesseractN": 0,
+      "craftIngredientItemId": "",
+      "sprite": "blprint_green",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 226
+      },
+      "serializedFile": "sharedassets0.assets",
+      "pathId": 444
+    },
+    {
+      "itemId": "recipe_relic_capacitor_purple",
+      "displayName": "Рецепт «Конденсатор III»",
+      "description": "Чертёж для реликвии «Конденсатор III». Изучите его, чтобы открыть изготовление в мастерской.",
+      "kind": 2,
+      "tier": 1,
+      "quality": 2,
+      "equippable": false,
+      "equipmentSlot": 0,
+      "recipeTargetSlot": 8,
+      "craftRecipeId": "",
+      "craftMinutes": 0,
+      "craftOre": 0,
+      "craftGold": 0,
+      "craftIngotDef": "",
+      "craftIngotN": 0,
+      "craftTesseractN": 0,
+      "craftIngredientItemId": "",
+      "sprite": "blprint_purple",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 189
+      },
+      "serializedFile": "sharedassets0.assets",
+      "pathId": 445
+    },
+    {
+      "itemId": "recipe_relic_echo_blue",
+      "displayName": "Рецепт «Эхо жизни II»",
+      "description": "Чертёж для реликвии «Эхо жизни II». Изучите его, чтобы открыть изготовление в мастерской.",
+      "kind": 2,
+      "tier": 1,
+      "quality": 1,
+      "equippable": false,
+      "equipmentSlot": 0,
+      "recipeTargetSlot": 8,
+      "craftRecipeId": "",
+      "craftMinutes": 0,
+      "craftOre": 0,
+      "craftGold": 0,
+      "craftIngotDef": "",
+      "craftIngotN": 0,
+      "craftTesseractN": 0,
+      "craftIngredientItemId": "",
+      "sprite": "blprint_blue",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 211
+      },
+      "serializedFile": "sharedassets0.assets",
+      "pathId": 446
+    },
+    {
+      "itemId": "recipe_relic_echo_gold",
+      "displayName": "Рецепт «Эхо жизни IV»",
+      "description": "Чертёж для реликвии «Эхо жизни IV». Изучите его, чтобы открыть изготовление в мастерской.",
+      "kind": 2,
+      "tier": 1,
+      "quality": 3,
+      "equippable": false,
+      "equipmentSlot": 0,
+      "recipeTargetSlot": 8,
+      "craftRecipeId": "",
+      "craftMinutes": 0,
+      "craftOre": 0,
+      "craftGold": 0,
+      "craftIngotDef": "",
+      "craftIngotN": 0,
+      "craftTesseractN": 0,
+      "craftIngredientItemId": "",
+      "sprite": "blueprint_gold",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 141
+      },
+      "serializedFile": "sharedassets0.assets",
+      "pathId": 447
+    },
+    {
+      "itemId": "recipe_relic_echo_green",
+      "displayName": "Рецепт «Эхо жизни I»",
+      "description": "Чертёж для реликвии «Эхо жизни I». Изучите его, чтобы открыть изготовление в мастерской.",
+      "kind": 2,
+      "tier": 1,
+      "quality": 0,
+      "equippable": false,
+      "equipmentSlot": 0,
+      "recipeTargetSlot": 8,
+      "craftRecipeId": "",
+      "craftMinutes": 0,
+      "craftOre": 0,
+      "craftGold": 0,
+      "craftIngotDef": "",
+      "craftIngotN": 0,
+      "craftTesseractN": 0,
+      "craftIngredientItemId": "",
+      "sprite": "blprint_green",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 226
+      },
+      "serializedFile": "sharedassets0.assets",
+      "pathId": 448
+    },
+    {
+      "itemId": "recipe_relic_echo_purple",
+      "displayName": "Рецепт «Эхо жизни III»",
+      "description": "Чертёж для реликвии «Эхо жизни III». Изучите его, чтобы открыть изготовление в мастерской.",
+      "kind": 2,
+      "tier": 1,
+      "quality": 2,
+      "equippable": false,
+      "equipmentSlot": 0,
+      "recipeTargetSlot": 8,
+      "craftRecipeId": "",
+      "craftMinutes": 0,
+      "craftOre": 0,
+      "craftGold": 0,
+      "craftIngotDef": "",
+      "craftIngotN": 0,
+      "craftTesseractN": 0,
+      "craftIngredientItemId": "",
+      "sprite": "blprint_purple",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 189
+      },
+      "serializedFile": "sharedassets0.assets",
+      "pathId": 449
+    },
+    {
+      "itemId": "relic_bastion_blue",
+      "displayName": "Печать бастиона II",
+      "description": "Весь получаемый урон после учёта брони уменьшается на 15%. Работает в PvE и дуэли с экипировкой.",
+      "kind": 0,
+      "tier": 1,
+      "quality": 1,
+      "equippable": true,
+      "equipmentSlot": 8,
+      "recipeTargetSlot": 0,
+      "craftRecipeId": "recipe_relic_bastion_blue",
+      "craftMinutes": 960,
+      "craftOre": 4200,
+      "craftGold": 3600,
+      "craftIngotDef": "ingot_blue",
+      "craftIngotN": 90,
+      "craftTesseractN": 0,
+      "craftIngredientItemId": "relic_bastion_green",
+      "sprite": "relic_bastion_blue",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 167
+      },
+      "serializedFile": "sharedassets0.assets",
+      "pathId": 450
+    },
+    {
+      "itemId": "relic_bastion_gold",
+      "displayName": "Печать бастиона IV",
+      "description": "Весь получаемый урон после учёта брони уменьшается на 40%. Работает в PvE и дуэли с экипировкой.",
+      "kind": 0,
+      "tier": 1,
+      "quality": 3,
+      "equippable": true,
+      "equipmentSlot": 8,
+      "recipeTargetSlot": 0,
+      "craftRecipeId": "recipe_relic_bastion_gold",
+      "craftMinutes": 2880,
+      "craftOre": 14000,
+      "craftGold": 12000,
+      "craftIngotDef": "ingot_purple",
+      "craftIngotN": 100,
+      "craftTesseractN": 1,
+      "craftIngredientItemId": "relic_bastion_purple",
+      "sprite": "relic_bastion_gold",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 239
+      },
+      "serializedFile": "sharedassets0.assets",
+      "pathId": 451
+    },
+    {
+      "itemId": "relic_bastion_green",
+      "displayName": "Печать бастиона I",
+      "description": "Весь получаемый урон после учёта брони уменьшается на 10%. Работает в PvE и дуэли с экипировкой.",
+      "kind": 0,
+      "tier": 1,
+      "quality": 0,
+      "equippable": true,
+      "equipmentSlot": 8,
+      "recipeTargetSlot": 0,
+      "craftRecipeId": "recipe_relic_bastion_green",
+      "craftMinutes": 720,
+      "craftOre": 1800,
+      "craftGold": 1500,
+      "craftIngotDef": "ingot_green",
+      "craftIngotN": 45,
+      "craftTesseractN": 0,
+      "craftIngredientItemId": "",
+      "sprite": "relic_bastion",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 127
+      },
+      "serializedFile": "sharedassets0.assets",
+      "pathId": 452
+    },
+    {
+      "itemId": "relic_bastion_purple",
+      "displayName": "Печать бастиона III",
+      "description": "Весь получаемый урон после учёта брони уменьшается на 25%. Работает в PvE и дуэли с экипировкой.",
+      "kind": 0,
+      "tier": 1,
+      "quality": 2,
+      "equippable": true,
+      "equipmentSlot": 8,
+      "recipeTargetSlot": 0,
+      "craftRecipeId": "recipe_relic_bastion_purple",
+      "craftMinutes": 1440,
+      "craftOre": 8000,
+      "craftGold": 6500,
+      "craftIngotDef": "ingot_purple",
+      "craftIngotN": 160,
+      "craftTesseractN": 0,
+      "craftIngredientItemId": "relic_bastion_blue",
+      "sprite": "relic_bastion_purple",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 184
+      },
+      "serializedFile": "sharedassets0.assets",
+      "pathId": 453
+    },
+    {
+      "itemId": "relic_capacitor_blue",
+      "displayName": "Конденсатор II",
+      "description": "Если камни или способность принесли ману, в конце хода получите ещё 10 маны. Один бонус на весь ход, включая каскады. Работает в PvE и дуэли с экипировкой.",
+      "kind": 0,
+      "tier": 1,
+      "quality": 1,
+      "equippable": true,
+      "equipmentSlot": 8,
+      "recipeTargetSlot": 0,
+      "craftRecipeId": "recipe_relic_capacitor_blue",
+      "craftMinutes": 960,
+      "craftOre": 4200,
+      "craftGold": 3600,
+      "craftIngotDef": "ingot_blue",
+      "craftIngotN": 90,
+      "craftTesseractN": 0,
+      "craftIngredientItemId": "relic_capacitor_green",
+      "sprite": "relic_capacitor_blue",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 207
+      },
+      "serializedFile": "sharedassets0.assets",
+      "pathId": 454
+    },
+    {
+      "itemId": "relic_capacitor_gold",
+      "displayName": "Конденсатор IV",
+      "description": "Если камни или способность принесли ману, в конце хода получите ещё 30 маны. Один бонус на весь ход, включая каскады. Работает в PvE и дуэли с экипировкой.",
+      "kind": 0,
+      "tier": 1,
+      "quality": 3,
+      "equippable": true,
+      "equipmentSlot": 8,
+      "recipeTargetSlot": 0,
+      "craftRecipeId": "recipe_relic_capacitor_gold",
+      "craftMinutes": 2880,
+      "craftOre": 14000,
+      "craftGold": 12000,
+      "craftIngotDef": "ingot_purple",
+      "craftIngotN": 100,
+      "craftTesseractN": 1,
+      "craftIngredientItemId": "relic_capacitor_purple",
+      "sprite": "relic_capacitor_gold",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 240
+      },
+      "serializedFile": "sharedassets0.assets",
+      "pathId": 455
+    },
+    {
+      "itemId": "relic_capacitor_green",
+      "displayName": "Конденсатор I",
+      "description": "Если камни или способность принесли ману, в конце хода получите ещё 5 маны. Один бонус на весь ход, включая каскады. Работает в PvE и дуэли с экипировкой.",
+      "kind": 0,
+      "tier": 1,
+      "quality": 0,
+      "equippable": true,
+      "equipmentSlot": 8,
+      "recipeTargetSlot": 0,
+      "craftRecipeId": "recipe_relic_capacitor_green",
+      "craftMinutes": 720,
+      "craftOre": 1800,
+      "craftGold": 1500,
+      "craftIngotDef": "ingot_green",
+      "craftIngotN": 45,
+      "craftTesseractN": 0,
+      "craftIngredientItemId": "",
+      "sprite": "relic_capacitor",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 243
+      },
+      "serializedFile": "sharedassets0.assets",
+      "pathId": 456
+    },
+    {
+      "itemId": "relic_capacitor_purple",
+      "displayName": "Конденсатор III",
+      "description": "Если камни или способность принесли ману, в конце хода получите ещё 15 маны. Один бонус на весь ход, включая каскады. Работает в PvE и дуэли с экипировкой.",
+      "kind": 0,
+      "tier": 1,
+      "quality": 2,
+      "equippable": true,
+      "equipmentSlot": 8,
+      "recipeTargetSlot": 0,
+      "craftRecipeId": "recipe_relic_capacitor_purple",
+      "craftMinutes": 1440,
+      "craftOre": 8000,
+      "craftGold": 6500,
+      "craftIngotDef": "ingot_purple",
+      "craftIngotN": 160,
+      "craftTesseractN": 0,
+      "craftIngredientItemId": "relic_capacitor_blue",
+      "sprite": "relic_capacitor_purple",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 196
+      },
+      "serializedFile": "sharedassets0.assets",
+      "pathId": 457
+    },
+    {
+      "itemId": "relic_echo_blue",
+      "displayName": "Эхо жизни II",
+      "description": "Если за ход получено лечение, оно усиливается на 30% один раз за весь ход, включая каскады. Работает в PvE и дуэли с экипировкой.",
+      "kind": 0,
+      "tier": 1,
+      "quality": 1,
+      "equippable": true,
+      "equipmentSlot": 8,
+      "recipeTargetSlot": 0,
+      "craftRecipeId": "recipe_relic_echo_blue",
+      "craftMinutes": 960,
+      "craftOre": 4200,
+      "craftGold": 3600,
+      "craftIngotDef": "ingot_blue",
+      "craftIngotN": 90,
+      "craftTesseractN": 0,
+      "craftIngredientItemId": "relic_echo_green",
+      "sprite": "relic_echo_blue",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 191
+      },
+      "serializedFile": "sharedassets0.assets",
+      "pathId": 458
+    },
+    {
+      "itemId": "relic_echo_gold",
+      "displayName": "Эхо жизни IV",
+      "description": "Если за ход получено лечение, оно усиливается на 80% один раз за весь ход, включая каскады. Работает в PvE и дуэли с экипировкой.",
+      "kind": 0,
+      "tier": 1,
+      "quality": 3,
+      "equippable": true,
+      "equipmentSlot": 8,
+      "recipeTargetSlot": 0,
+      "craftRecipeId": "recipe_relic_echo_gold",
+      "craftMinutes": 2880,
+      "craftOre": 14000,
+      "craftGold": 12000,
+      "craftIngotDef": "ingot_purple",
+      "craftIngotN": 100,
+      "craftTesseractN": 1,
+      "craftIngredientItemId": "relic_echo_purple",
+      "sprite": "relic_echo_gold",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 230
+      },
+      "serializedFile": "sharedassets0.assets",
+      "pathId": 459
+    },
+    {
+      "itemId": "relic_echo_green",
+      "displayName": "Эхо жизни I",
+      "description": "Если за ход получено лечение, оно усиливается на 20% один раз за весь ход, включая каскады. Работает в PvE и дуэли с экипировкой.",
+      "kind": 0,
+      "tier": 1,
+      "quality": 0,
+      "equippable": true,
+      "equipmentSlot": 8,
+      "recipeTargetSlot": 0,
+      "craftRecipeId": "recipe_relic_echo_green",
+      "craftMinutes": 720,
+      "craftOre": 1800,
+      "craftGold": 1500,
+      "craftIngotDef": "ingot_green",
+      "craftIngotN": 45,
+      "craftTesseractN": 0,
+      "craftIngredientItemId": "",
+      "sprite": "relic_echo",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 229
+      },
+      "serializedFile": "sharedassets0.assets",
+      "pathId": 460
+    },
+    {
+      "itemId": "relic_echo_purple",
+      "displayName": "Эхо жизни III",
+      "description": "Если за ход получено лечение, оно усиливается на 40% один раз за весь ход, включая каскады. Работает в PvE и дуэли с экипировкой.",
+      "kind": 0,
+      "tier": 1,
+      "quality": 2,
+      "equippable": true,
+      "equipmentSlot": 8,
+      "recipeTargetSlot": 0,
+      "craftRecipeId": "recipe_relic_echo_purple",
+      "craftMinutes": 1440,
+      "craftOre": 8000,
+      "craftGold": 6500,
+      "craftIngotDef": "ingot_purple",
+      "craftIngotN": 160,
+      "craftTesseractN": 0,
+      "craftIngredientItemId": "relic_echo_blue",
+      "sprite": "relic_echo_purple",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 233
+      },
+      "serializedFile": "sharedassets0.assets",
+      "pathId": 461
+    },
+    {
+      "itemId": "scroll_pve_frenzy",
+      "displayName": "Свиток бешенства",
+      "description": "20 минут в PvE. Шанс крита +85 п.п., на ваш ход 5 секунд. Несовместим с Постулатами Авиценны.",
+      "kind": 4,
+      "tier": 1,
+      "quality": 2,
+      "equippable": false,
+      "equipmentSlot": 0,
+      "recipeTargetSlot": 0,
+      "craftRecipeId": "",
+      "craftMinutes": 0,
+      "craftOre": 0,
+      "craftGold": 0,
+      "craftIngotDef": "",
+      "craftIngotN": 0,
+      "craftTesseractN": 0,
+      "craftIngredientItemId": "",
+      "sprite": "scroll_pve_frenzy",
+      "spriteLocation": {
+        "serializedFile": "sharedassets0.assets",
+        "pathId": 215
+      },
+      "serializedFile": "sharedassets0.assets",
+      "pathId": 463
+    }
+  ],
+  "verifiedCounts": {
+    "icons": 15,
+    "consumables": 3,
+    "relics": 12,
+    "recipes": 12
+  },
+  "workshopTabsVerified": true,
+  "verifiedBuildLabels": [
+    "Верстак",
+    "Чертежи",
+    "Шлемы",
+    "Реликвии",
+    "Изготовление",
+    "Ускорить изготовление?",
+    "Награды не начислены",
+    "Энергия восстанавливается до ",
+    "Награда за победу в турнире +30%"
+  ]
+}

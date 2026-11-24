@@ -1,5 +1,7 @@
 -- Read-only proofs for the maintenance worker's versioned PvE receipt deletion.
 local nk = require("nakama")
+local mine_ok, MineStore = pcall(require, "modules.duel_mine_turn_store")
+if not mine_ok then MineStore = require("duel_mine_turn_store") end
 local M = { COLLECTION = "duel_pve_entry", GRACE_SECONDS = 120 }
 local JOURNAL = "duel_match3_journal"
 local SYSTEM = "00000000-0000-0000-0000-000000000000"
@@ -53,7 +55,7 @@ local function owner_controls(uid)
     { user_id = uid, collection = JOURNAL, key = "retention_v2" },
   })
   if type(rows) ~= "table" then return nil end
-  local controls = { credits = {}, pending = {}, open = {}, open_runs = {}, open_matches = {},
+  local controls = { uid=uid, credits = {}, pending = {}, open = {}, open_runs = {}, open_matches = {},
     probes = {}, probes_left = MATCH_PROBE_LIMIT }
   for _, row in ipairs(rows) do
     local value = decode(row)
@@ -116,7 +118,7 @@ local function settled(controls, receipt)
   if controls.probes[match_id] == nil then
     if controls.probes_left <= 0 then return false end
     controls.probes_left = controls.probes_left - 1
-    local ok, match, err = pcall(nk.match_get, match_id)
+    local ok, match, err = pcall(MineStore.is_id(match_id) and MineStore.probe or nk.match_get, match_id, controls.uid)
     controls.probes[match_id] = ok and match == nil and err == nil
   end
   return controls.probes[match_id]

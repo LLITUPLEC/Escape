@@ -63,16 +63,6 @@ namespace Project.UI
             adapter.RefreshGeometry();
         }
 
-        public static void ApplyEnergy(Transform root, UnityAction close)
-        {
-            var adapter = Ensure(root);
-            if (adapter == null) return;
-            if (!adapter._built) adapter.BuildEnergy(close);
-            adapter._sheetBounds = new Vector4(.055f, .24f, .945f, .79f);
-            if (adapter._sheet != null) SetSafeBounds(adapter._sheet, .055f, .24f, .945f, .79f);
-            adapter.RefreshGeometry();
-        }
-
         public static void UpdateTabs(Transform root)
         {
             var adapter = root != null ? root.GetComponent<ExpeditionMetaPanels>() : null;
@@ -324,7 +314,7 @@ namespace Project.UI
             Place(panel, "LinkButton", .07f, .305f, .93f, .381f);
             Place(panel, "LoginButton", .07f, .220f, .93f, .291f);
             Place(panel, "LogoutEmailButton", .07f, .134f, .93f, .205f);
-            Place(panel, "DeleteAccountButton", .07f, .042f, .93f, .109f);
+            Place(panel, "DeleteAccountButton", .605f, .042f, .93f, .109f);
             Place(panel, "CloseButton", .855f, .923f, .955f, .982f);
             foreach (var input in panel.GetComponentsInChildren<InputField>(true)) StyleInput(input);
             foreach (var button in panel.GetComponentsInChildren<Button>(true))
@@ -339,70 +329,6 @@ namespace Project.UI
                     button.colors = colors;
                 }
             }
-            _built = true;
-        }
-
-        private void BuildEnergy(UnityAction close)
-        {
-            _sheet = transform.Find("Panel") as RectTransform;
-            if (_sheet == null) return;
-            DisableLayout(_sheet);
-            StyleOpaqueSurface(_sheet, ExpeditionTheme.Panel);
-            Place(_sheet, "Title", .055f, .885f, .84f, .97f);
-            var title = _sheet.Find("Title")?.GetComponent<Text>();
-            if (title != null) { title.text = "ЗАПАС ЭНЕРГИИ"; LegacyText(title, 42, ExpeditionTheme.Ivory); }
-            ExpeditionUi.Button(_sheet, "ExpeditionCloseEnergy", "×", .86f, .89f, .96f, .975f, close, false, 42);
-            var choice = _sheet.Find("ChoiceBlock") as RectTransform;
-            if (choice != null)
-            {
-                DisableLayout(choice);
-                ExpeditionUi.SetRect(choice, .045f, .125f, .955f, .85f);
-                var rows = choice.GetComponentsInChildren<Button>(true);
-                var rowIndex = 0;
-                foreach (var button in rows)
-                {
-                    if (button.transform.parent != choice) continue;
-                    var row = button.transform as RectTransform;
-                    DisableLayout(row);
-                    ExpeditionUi.SetRect(row, 0, rowIndex == 0 ? .53f : .025f, 1, rowIndex == 0 ? .99f : .485f);
-                    ExpeditionUi.StyleButton(button, false, 36);
-                    var stepper = row.Find("Stepper") as RectTransform;
-                    if (stepper != null)
-                    {
-                        ExpeditionUi.SetRect(stepper, .025f, .15f, .175f, .84f);
-                        foreach (var step in stepper.GetComponentsInChildren<Button>(true)) ExpeditionUi.StyleButton(step, false, 38);
-                    }
-                    Place(row, "Cost", .29f, .4f, .5f, .76f);
-                    Place(row, "Eq", .51f, .4f, .57f, .76f);
-                    Place(row, "Gr", .72f, .4f, .95f, .76f);
-                    var iconIndex = 0;
-                    for (var i = 0; i < row.childCount; i++)
-                    {
-                        var child = row.GetChild(i);
-                        if (child.name != "Ic") continue;
-                        ExpeditionUi.SetRect(child as RectTransform, iconIndex == 0 ? .2f : .625f, .43f, iconIndex == 0 ? .29f : .715f, .74f);
-                        iconIndex++;
-                    }
-                    var caption = ExpeditionUi.Text(row, "ExpeditionOfferCaption", rowIndex == 0 ? "ЗА МАТЕРИЮ" : "ЗА ЗОЛОТО", 23, .2f, .77f, .95f, .94f);
-                    caption.color = ExpeditionTheme.Muted;
-                    var hint = ExpeditionUi.Text(row, "ExpeditionOfferAction", "ВЫБРАТЬ ОБМЕН  ›", 27, .22f, .08f, .95f, .29f, TextAlignmentOptions.Center);
-                    hint.color = ExpeditionTheme.Amber;
-                    rowIndex++;
-                }
-            }
-            var confirm = _sheet.Find("Confirm") as RectTransform;
-            if (confirm != null)
-            {
-                DisableLayout(confirm);
-                ExpeditionUi.SetRect(confirm, .06f, .15f, .94f, .83f);
-                Place(confirm, "Q", .03f, .45f, .97f, .93f);
-                var question = confirm.Find("Q")?.GetComponent<Text>();
-                if (question != null) { LegacyText(question, 40, ExpeditionTheme.Ivory); question.horizontalOverflow = HorizontalWrapMode.Wrap; }
-                Place(confirm, "YesNo", .03f, .12f, .97f, .34f);
-                foreach (var button in confirm.GetComponentsInChildren<Button>(true)) ExpeditionUi.StyleButton(button, button.name == "Да", 38);
-            }
-            var footer = ExpeditionUi.Text(_sheet, "ExpeditionEnergyHint", "КНОПКИ + / − МЕНЯЮТ КОЛИЧЕСТВО ПАКЕТОВ", 22, .06f, .03f, .94f, .09f, TextAlignmentOptions.Center);
-            footer.color = ExpeditionTheme.Muted;
             _built = true;
         }
 

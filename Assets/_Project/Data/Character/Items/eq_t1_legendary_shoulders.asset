@@ -28,7 +28,7 @@ MonoBehaviour:
   craftIngotN: 0
   craftTesseractN: 1
   craftItemId: eq_t1_epic_shoulders
-  craftMinutes: 300
+  craftMinutes: 570
   salePrice: 100
   icon: {fileID: 21300000, guid: 13c614c7378b55561bbf3e58acc40431, type: 3}
   equippable: 1

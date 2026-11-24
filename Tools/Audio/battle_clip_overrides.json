@@ -6,13 +6,15 @@
   },
   "extra_turn": {
     "cue_index": 6,
-    "file": "5+.wav",
-    "sha256": "0f2fd1132bb10479124a6e11e3fed1b5a8f28c60ea3f2f1d698d659bf59a228f"
+    "file": "5++.wav",
+    "sample_rate": 44100,
+    "sha256": "b8295a5198c19c685b77bfaf59ed8cdd066fb10715713e68f2d3d25c8eb4dd2c"
   },
   "match_ready": {
     "cue_index": 14,
-    "file": "start_battle_2.wav",
-    "sha256": "9def3b2dacf405e3a03059268511fad9393552c1f079b686ca9e9c37af1017cf"
+    "file": "start_battle.wav",
+    "sample_rate": 44100,
+    "sha256": "5e8b60b15a39e2989d503b083f7abd67f66479d763fea8263b362fec446b9090"
   },
   "tournament_countdown": {
     "cue_index": 19,

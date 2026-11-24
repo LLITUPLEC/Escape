@@ -204,6 +204,34 @@ internal static class CredentialSecurityTests
                     && NakamaCredentialStore.GetDeviceId(Profile) == "vault-device", "Stale preferences overwrote vault");
                 Check(!PlayerPrefs.HasKey("nakama.session.auth_token"), "Interrupted migration did not finish cleanup");
             });
+            Test("stock 0.3.35 Android records retain guest device and registered account identity", () =>
+            {
+                var scope = Scope(Endpoint, "");
+                var vault = Reset("android-stock-guest");
+                PlayerPrefs.SetString(NakamaCredentialStore.EndpointPref, Endpoint);
+                const string device = "stock-android-device-fixture";
+                // The released version 1 payload has neither a guest user ID nor a registration-pending field.
+                vault.Values[scope] = "{\"version\":1,\"scope\":\"" + scope + "\",\"deviceId\":\"" + device + "\"}";
+                NakamaCredentialStore.Prepare(Endpoint, "");
+                var oldGuest = NakamaCredentialStore.Snapshot();
+                Check(oldGuest.deviceId == device && !oldGuest.deviceRegistrationPending && !oldGuest.useEmail,
+                    "The installed guest must keep the credential for a create:false lookup");
+                NakamaCredentialStore.ConfirmDeviceSession(device, "stock-guest-uid");
+                Check(JsonUtility.FromJson<NakamaCredentialStore.Record>(vault.Values[scope]).userId == "stock-guest-uid",
+                    "The recovered UID was not pinned in the upgraded vault");
+                ExpectStorageFailure(() => NakamaCredentialStore.ConfirmDeviceSession(device, "unexpected-uid"));
+
+                vault = Reset("android-stock-registered");
+                PlayerPrefs.SetString(NakamaCredentialStore.EndpointPref, Endpoint);
+                vault.Values[scope] = "{\"version\":1,\"scope\":\"" + scope + "\",\"deviceId\":\"" + device +
+                    "\",\"authToken\":\"old-auth\",\"refreshToken\":\"old-refresh\",\"userId\":\"stock-email-uid\",\"knownEmail\":\"old@example.invalid\",\"useEmail\":true}";
+                NakamaCredentialStore.Prepare(Endpoint, "");
+                NakamaCredentialStore.ClearTokens();
+                var email = NakamaCredentialStore.Snapshot();
+                Check(email.deviceId == device && email.userId == "stock-email-uid" && email.knownEmail == "old@example.invalid"
+                    && email.useEmail && string.IsNullOrEmpty(email.authToken) && string.IsNullOrEmpty(email.refreshToken),
+                    "The new server's rejected tokens must not erase the registered account's association");
+            });
             Test("unknown legacy endpoint is archived without sending its credentials", () =>
             {
                 var vault = Reset("unscoped");
@@ -233,6 +261,9 @@ internal static class CredentialSecurityTests
                 Check(string.IsNullOrEmpty(NakamaCredentialStore.Snapshot().deviceId), "Failed save committed an in-memory identity");
                 vault.FailWrite = false;
                 var device = NakamaCredentialStore.GetDeviceId(Profile);
+                Check(NakamaCredentialStore.Snapshot().deviceRegistrationPending, "Fresh guest intent must survive an interrupted network request");
+                NakamaCredentialStore.ConfirmDeviceSession(device, "fresh-guest-uid");
+                Check(!NakamaCredentialStore.Snapshot().deviceRegistrationPending, "A confirmed guest must not be recreated silently");
                 Check(vault.Values[Scope(Endpoint, Profile)].Contains(device), "Returned device was not in durable storage");
             });
             Console.WriteLine("Credential security checks: " + _passed + " passed.");

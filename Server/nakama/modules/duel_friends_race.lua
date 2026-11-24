@@ -2,14 +2,9 @@
 local nk = require("nakama")
 
 return function(deps)
-  local CFG = deps.CFG
-  local ContestGoals = deps.ContestGoals
   local Guard = deps.Guard
   local decode_storage_value = deps.decode_storage_value
   local try_match_create = deps.try_match_create
-  local read_pve_progress = deps.read_pve_progress
-  local race_progress_balance = deps.race_progress_balance
-  local race_normalize_entry_costs = deps.race_normalize_entry_costs
 
   local NOTIFY_CODE_FRIENDS_RACE_INVITE = 10020
   local NOTIFY_CODE_FRIENDS_RACE_UPDATE = 10021
@@ -134,18 +129,6 @@ return function(deps)
     end
   end
 
-  local function race_ensure_entry_paid(user_id)
-    local costs = ContestGoals.race_entry_costs()
-    if type(costs) ~= "table" or #costs == 0 then
-      costs = { { resource = "matter", amount = math.max(1, math.floor(tonumber(CFG.RACE_ENTRY_MATTER) or 2)) } }
-    end
-    local ok, err, _progress, entry = deps.Entry.pay(user_id, costs)
-    return ok, err, entry and entry.newly_paid == true
-  end
-
-  local function race_refund_entry_paid(user_id)
-    return deps.Entry.cancel(user_id)
-  end
   local function friends_race_notify(user_id, subject, content, code)
     pcall(function()
       nk.notification_send(user_id, subject, content, code, "", true)
@@ -248,33 +231,6 @@ return function(deps)
         friends_race_clear_invite(existing_in)
       end
 
-      if kind == "race" then
-        local costs = race_normalize_entry_costs(ContestGoals.race_entry_costs())
-        if #costs == 0 then
-          costs = { { resource = "matter", amount = math.max(1, math.floor(tonumber(CFG.RACE_ENTRY_MATTER) or 2)) } }
-        end
-        local progress = read_pve_progress(user_id)
-        local prepaid, prepaid_err = deps.Entry.require_pending(user_id)
-        if prepaid_err == "race_entry_in_use" then return nk.json_encode({ ok = false, err = prepaid_err }) end
-        if not prepaid and progress.race_entry_pending ~= true then
-          for _, line in ipairs(costs) do
-            local have = race_progress_balance(progress, line.resource)
-            local need = math.max(0, math.floor(tonumber(line.amount) or 0))
-            if have == nil then
-              return nk.json_encode({ ok = false, err = "unsupported_entry_resource", resource = line.resource })
-            end
-            if have < need then
-              return nk.json_encode({
-                ok = false,
-                err = "not_enough_" .. tostring(line.resource),
-                required = need,
-                resource = line.resource,
-              })
-            end
-          end
-        end
-      end
-
       local invite_id = nk.uuid_v4()
       local from_name = friends_race_username(user_id)
       local to_name = friends_race_username(target_id)
@@ -298,6 +254,7 @@ return function(deps)
         from_username = from_name,
         expires_at = invite.expires_at,
         kind = kind,
+        friendly_match = true,
         prep_seconds = FRIENDS_RACE_PREP_SECONDS,
       }, NOTIFY_CODE_FRIENDS_RACE_INVITE)
 
@@ -370,39 +327,19 @@ return function(deps)
         return nk.json_encode({ ok = true, status = "declined" })
       end
 
-      local paid_to, paid_from = false, false
-      if kind == "race" then
-        local ok_to, err_to
-        ok_to, err_to, paid_to = race_ensure_entry_paid(user_id)
-        if not ok_to then
-          return nk.json_encode({ ok = false, err = err_to or "not_enough_matter" })
-        end
-        local ok_from, err_from
-        ok_from, err_from, paid_from = race_ensure_entry_paid(from_id)
-        if not ok_from then
-          if paid_to then race_refund_entry_paid(user_id) end
-          friends_race_notify(from_id, "friends_race_failed", {
-            invite_id = invite_id,
-            status = "charge_failed",
-            err = err_from,
-            kind = kind,
-          }, NOTIFY_CODE_FRIENDS_RACE_UPDATE)
-          return nk.json_encode({ ok = false, err = "inviter_" .. tostring(err_from or "charge_failed") })
-        end
-      end
-
-      local match_id = try_match_create({
+      if deps.capacity and not deps.capacity.before(user_id,"friendly",p.capacity_request_id) then return nk.json_encode(deps.capacity.queued()) end
+      local match_id,reason = try_match_create({
         mode = "pvp",
+        capacity_owner=user_id,
         pvp_race = kind == "race",
+        friendly_match = true,
         invited = {
           { user_id = from_id },
           { user_id = user_id },
         },
       })
       if match_id == nil or match_id == "" then
-        if paid_to then race_refund_entry_paid(user_id) end
-        if paid_from then race_refund_entry_paid(from_id) end
-        return nk.json_encode({ ok = false, err = "match_create_failed" })
+        return nk.json_encode(reason=="capacity_queued" and deps.capacity.queued() or { ok = false, err = "match_create_failed" })
       end
 
       friends_race_clear_invite(invite)

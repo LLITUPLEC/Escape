@@ -1,0 +1,9 @@
+{
+  "step_minutes": 30,
+  "minutes_by_quality": {
+    "normal": { "previous": 60, "first": 60, "last": 210 },
+    "rare": { "previous": 120, "first": 150, "last": 300 },
+    "epic": { "previous": 180, "first": 210, "last": 360 },
+    "legendary": { "previous": 300, "first": 360, "last": 600 }
+  }
+}

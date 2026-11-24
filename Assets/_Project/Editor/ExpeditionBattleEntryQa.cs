@@ -100,7 +100,8 @@ namespace Project.Editor
                 var managerRoot = new GameObject("QaDisabledBattleManager"); managerRoot.SetActive(false);
                 var manager = managerRoot.AddComponent<DuelMatch3Manager>(); manager.enabled = false;
                 Set(manager, "_matchRevealPending", true); Set(manager, "_isSoloBotMode", true); Set(manager, "_searchingPanel", panel);
-                var queue = (Queue<M3BoardSyncMsg>)Get(manager, "_pendingBoardSyncs"); queue.Enqueue(new M3BoardSyncMsg());
+                var queue = (Queue<(M3BoardSyncMsg, M3TestBoostMsg)>)Get(manager, "_pendingBoardSyncs");
+                queue.Enqueue((new M3BoardSyncMsg(), null));
                 Call(manager, "TryStartNextBoardSync");
                 Check(queue.Count == 1 && Get(manager, "_remoteSyncRoutine") == null, "Initial board and OP17 stay gated during reveal");
                 queue.Clear();

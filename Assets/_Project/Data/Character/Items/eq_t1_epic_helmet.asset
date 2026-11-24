@@ -28,7 +28,7 @@ MonoBehaviour:
   craftIngotN: 110
   craftTesseractN: 0
   craftItemId: eq_t1_rare_helmet
-  craftMinutes: 180
+  craftMinutes: 210
   salePrice: 100
   icon: {fileID: 21300000, guid: 6699b3bcfecbe15d3d72ea4f74c02e32, type: 3}
   equippable: 1

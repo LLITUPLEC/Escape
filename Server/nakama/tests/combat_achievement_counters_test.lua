@@ -73,7 +73,11 @@ do
   assert(loss[six_key] == 1 and loss['slaughter.tournament_final_loss'] == 1)
   local win = Ach.build_match_finish_effects(s, 'hero', 'hero', s.bot_user_id, 1).hero
   assert(win[six_key] == 1 and win['slaughter.tournament_gold_final'] == 1)
+  s.arena_mirror.title_counter_from_bracket = true
+  local bracket_win = Ach.build_match_finish_effects(s, 'hero', 'hero', s.bot_user_id, 1).hero
+  assert(bracket_win[six_key] == 1 and bracket_win['slaughter.tournament_gold_final'] == nil)
   print('PASS six in a real Cross cascade count in both a won and a lost arena final')
+  print('PASS a bracket-owned final keeps combat achievements and leaves the title to the bracket')
 end
 
 do
@@ -101,6 +105,20 @@ do
   local effects = Ach.build_match_finish_effects(s, 'hero', 'hero', 'rival', 4)
   assert(effects.hero[crit_key] == 3 and effects.rival[blocked_key] == 1)
   print('PASS Classic Petard uses actual HP damage; armor, overkill and final effects')
+end
+
+do
+  local s = state('pvp', 'rival')
+  s.friendly_match = true
+  fury(s)
+  petard(s, 'rival')
+  for _, race in ipairs({false, true}) do
+    s.pvp_race = race
+    assert(next(Ach.build_match_finish_effects(s, 'hero', 'hero', 'rival', 4)) == nil)
+    assert(Ach.flush_match_finish(s, 'hero', 'hero', 'rival', 4))
+    assert(not s._achievement_leaderboard_flushed)
+  end
+  print('PASS friendly combat cannot commit achievements or leaderboard results')
 end
 
 do

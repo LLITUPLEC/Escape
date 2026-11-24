@@ -1,0 +1,31 @@
+{
+  "version": "0.3.26",
+  "versionCode": 28,
+  "state": "published_and_verified",
+  "verifiedUtc": "2026-11-13T21:25:43.6771364+00:00",
+  "url": "https://prokrust-play.ru/escape/",
+  "apkUrl": "https://prokrust-play.ru/escape/downloads/Escape-0.3.26-b101fd2699db.apk",
+  "apkSha256": "b101fd2699dbf3bb75cf39e1213a1d587e4d9ea5557279fcdb0d59281edd834a",
+  "apkBytes": 133314259,
+  "previousSignerPreserved": true,
+  "physicalDeviceTested": false,
+  "sourceFiles": 2216,
+  "sourceManifestSha256": "1b0a11ebc650151f7661834bb8bc3f85fce2e45cd24a50e1b1b77502b1ddb9c8",
+  "wholeProjectParityFiles": 2213,
+  "deploymentScope": [
+    "Android APK",
+    "Escape website"
+  ],
+  "checks": {
+    "suppliedAudioClipsInApk": 11,
+    "retainedAudioClipsCompared": 21,
+    "nativeSymbolsPassed": true,
+    "publicFiles": 32,
+    "previousPublicApkFull": true
+  },
+  "retainedVersions": [
+    "0.3.26",
+    "0.3.25"
+  ],
+  "verifiedDailyVpsBackups": 2
+}

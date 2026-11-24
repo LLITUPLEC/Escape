@@ -108,14 +108,14 @@ class Tests(unittest.TestCase):
         self.assertEqual(self.console.writes, []); self.assertEqual(self.guards, 0)
         self.assertFalse((self.root / "backups").exists())
 
-    def test_apply_backs_up_before_each_write_and_preserves_all72(self):
+    def test_apply_backs_up_before_each_write_and_preserves_existing_definitions(self):
         backup = release.fresh_backup(self.root)
         def before(identity):
             name = {("duel_match3_item_defs", "catalog"): "items", ("duel_shop_catalog", "v1"): "shop", ("duel_global_boss", "config"): "boss"}[identity]
             self.assertTrue((backup / (name + "-before.json")).is_file())
         self.console.before = before
         result = release.actions(self.guarded, TOKEN, PRICES, BOSS, HELPERS, backup, True)
-        self.assertEqual(result["items"]["result_count"], 73)
+        self.assertEqual(result["items"]["result_count"], len(OLD["items"]) + 1)
         current = self.console.rows[("duel_match3_item_defs", "catalog")]["value"]
         for key, definition in OLD["items"].items():
             self.assertEqual(current["items"][key], definition)

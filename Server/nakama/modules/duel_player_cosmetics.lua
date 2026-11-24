@@ -30,11 +30,17 @@ local THEMES = {
   { id="railwarden", requirements={ req("rail_races", "Одержать 20 побед в режиме «Спуск»", "mode_wins", 20, "race"), req("shaft_end", "Победить босса 12-го этажа: легко", "floor", 1, "easy:12") } },
   { id="beastbreaker", requirements={ req("monster_hunter", "Победить 500 монстров в шахте", "mine_kills", 500), req("deepest_beast", "Победить босса 12-го этажа: сложно", "floor", 1, "hard:12"), req("nailer_ii", "Достижение «Пригвоздить»: ранг 2", "achievement", 2, "obs.nail_rusty") } },
   { id="alchemist", requirements={ req("recipe_collection", "Изучить 16 разных рецептов", "recipes", 16), req("shield_ii", "Достижение «Железный Занавес»: ранг 2", "achievement", 2, "obs.shield"), req("medium_depths", "Победить босса 12-го этажа: средне", "floor", 1, "medium:12") } },
+  { id="arena_regent", legendary=true, requirements={ req("tournament_titles", "Выиграть 500 турниров любого вида", "tournament_titles", 500) } },
+  { id="rift_duelist", legendary=true, requirements={ req("classic_duel_wins", "Одержать 1000 побед в случайной классической PvP-дуэли", "mode_wins", 1000, "duel") } },
 }
 local INDEX = {}; for _, t in ipairs(THEMES) do INDEX[t.id] = t end
 local NAMES = {voidranger="Разведчик глубин",stormforged="Мастер грозы",emberoracle="Хранитель горна",
   frostwraith="Полярный следопыт",phoenix="Феникс",bookmaker="Хозяин ставок",railwarden="Страж магистрали",
-  beastbreaker="Укротитель глубин",alchemist="Алхимик шахты"}
+  beastbreaker="Укротитель глубин",alchemist="Алхимик шахты",
+  arena_regent="Венец арены",rift_duelist="Клинок разлома"}
+local TOURNAMENT_TITLE_COUNTERS = {
+  "slaughter.tournament_smith_final", "slaughter.tournament_ore_final", "slaughter.tournament_gold_final",
+}
 local function number(v)
   local n = tonumber(v); if not n or n ~= n or n == math.huge or n == -math.huge then return 0 end
   return math.max(0, math.floor(n))
@@ -46,18 +52,21 @@ local function value(row)
   if type(v) ~= "table" then error("cosmetics_invalid_source") end
   return v
 end
-local function read_sources(uid)
-  local keys = {
-    {collection=CFG.STATS_COLLECTION,key=CFG.STATS_KEY,user_id=uid},
-    {collection=CFG.PVE_PROGRESS_COLLECTION,key=CFG.PVE_PROGRESS_KEY,user_id=uid},
-    {collection=CFG.CHARACTER_SHEET_COLLECTION,key=CFG.CHARACTER_SHEET_KEY,user_id=uid},
-    {collection=COLLECTION,key=KEY,user_id=uid},
-  }
+local function read_source_rows(keys)
   local rows = nk.storage_read(keys); if type(rows) ~= "table" then error("cosmetics_source_unavailable") end
   local data = {}; for _, row in ipairs(rows) do data[row.collection .. "/" .. row.key] = row end
   local old = data[COLLECTION .. "/" .. KEY]
   if old and (type(old.value) ~= "table" or old.value.schema_version ~= 1 or type(old.value.unlocked) ~= "table" or
     (old.value.selected_theme ~= "default" and not INDEX[old.value.selected_theme])) then error("cosmetics_invalid_record") end
+  return data, old
+end
+local function read_sources(uid)
+  local data, old = read_source_rows({
+    {collection=CFG.STATS_COLLECTION,key=CFG.STATS_KEY,user_id=uid},
+    {collection=CFG.PVE_PROGRESS_COLLECTION,key=CFG.PVE_PROGRESS_KEY,user_id=uid},
+    {collection=CFG.CHARACTER_SHEET_COLLECTION,key=CFG.CHARACTER_SHEET_KEY,user_id=uid},
+    {collection=COLLECTION,key=KEY,user_id=uid},
+  })
   return value(data[CFG.STATS_COLLECTION .. "/" .. CFG.STATS_KEY]), value(data[CFG.PVE_PROGRESS_COLLECTION .. "/" .. CFG.PVE_PROGRESS_KEY]),
     value(data[CFG.CHARACTER_SHEET_COLLECTION .. "/" .. CFG.CHARACTER_SHEET_KEY]), old,
     data[CFG.PVE_PROGRESS_COLLECTION .. "/" .. CFG.PVE_PROGRESS_KEY],
@@ -97,6 +106,11 @@ local function current(rule, stats, progress, sheet)
   elseif rule.kind == "counter" then return number(type(stats.achievement_stats) == "table" and stats.achievement_stats[rule.key])
   elseif rule.kind == "achievement" then return achievement_rank(stats, rule.key)
   elseif rule.kind == "mode_wins" then return number(type(stats.modes) == "table" and type(stats.modes[rule.key]) == "table" and stats.modes[rule.key].wins)
+  elseif rule.kind == "tournament_titles" then
+    local counters = type(stats.achievement_stats) == "table" and stats.achievement_stats or {}
+    local total = 0
+    for _, key in ipairs(TOURNAMENT_TITLE_COUNTERS) do total = total + number(counters[key]) end
+    return total
   elseif rule.kind == "pvp_wins" then
     local count = 0
     for _, mode in ipairs({"duel","pro","race","arena"}) do
@@ -112,7 +126,30 @@ local function current(rule, stats, progress, sheet)
   end
   error("cosmetics_unknown_requirement")
 end
-local function snapshot(uid, requested, legacy)
+-- Other progression can use the same earned ranks and appearance rules without
+-- reconciling rewards, changing the selected skin or writing an identity.
+function M.read_qualification(uid, theme_id, achievement_id, progress, sheet)
+  local theme = assert(INDEX[theme_id], "cosmetics_unknown_theme")
+  local data, row = read_source_rows({
+    {collection=CFG.STATS_COLLECTION,key=CFG.STATS_KEY,user_id=uid},
+    {collection=COLLECTION,key=KEY,user_id=uid},
+  })
+  local stats = value(data[CFG.STATS_COLLECTION .. "/" .. CFG.STATS_KEY])
+  local rank = achievement_rank(stats, achievement_id)
+  local old = row and row.value or {}
+  assert(old.unlock_reward_receipts == nil or type(old.unlock_reward_receipts) == "table", "cosmetics_invalid_reward_receipts")
+  local receipt = type(old.unlock_reward_receipts) == "table" and old.unlock_reward_receipts[theme_id] or nil
+  if receipt then
+    Rewards.validate(theme_id, receipt)
+    return rank, true
+  end
+  if old.unlocked and old.unlocked[theme_id] == true then return rank, true end
+  for _, rule in ipairs(theme.requirements) do
+    if current(rule, stats, progress, sheet) < rule.required then return rank, false end
+  end
+  return rank, Gender.registration_complete_read_only(uid)
+end
+local function snapshot(uid, requested, legacy, legacy_catalog)
   local identity = Gender.authoritative(uid)
   if type(identity) ~= "table" or identity.finalized ~= true then return {ok=false,err="registration_incomplete"} end
   local female = identity.gender == "female"
@@ -164,32 +201,42 @@ local function snapshot(uid, requested, legacy)
           end
         end
       end
-      if receipt then receipts[theme.id]=receipt;rewarded_count=rewarded_count+1;Rewards.add(total,receipt)end
+      local visible = not legacy_catalog or not theme.legendary
+      if receipt then
+        receipts[theme.id] = receipt
+        if visible then rewarded_count=rewarded_count+1;Rewards.add(total,receipt) end
+      end
       if prestige and unlocked[theme.id] and not notice_receipts[theme.id] then
         -- Existing collections are baselined silently on first upgrade. Newly
         -- earned appearances and their mail are committed in the same batch.
         local historical = old.unlock_mail_schema == nil and type(old.unlocked)=="table" and old.unlocked[theme.id]==true
         if not historical then
-          notices[#notices+1]={id="appearance_unlock:"..theme.id,kind="appearance_unlock",action="hero",
+          local currencies={}
+          if reward.matter>0 then currencies[#currencies+1]=reward.matter.." материи" end
+          if (reward.tesseract or 0)>0 then currencies[#currencies+1]=reward.tesseract.." тессеракт" end
+          local paid=#currencies>0 and " Награда за открытие уже начислена: "..table.concat(currencies," и ").."." or ""
+          notices[#notices+1]={id="appearance_unlock:"..theme.id,
+            kind=theme.legendary and "legendary_appearance_unlock" or "appearance_unlock",action="hero",
             theme_id=theme.id,avatar_id=theme.id..(female and "-female" or "-male"),created_at=os.time(),
             title="Новый образ героя: «"..NAMES[theme.id].."»",
-            body="Вы выполнили условия открытия образа. Найдите его в разделе «Герой» → «Образы». Награда за открытие уже начислена: "..
-              reward.matter.." материи"..((reward.tesseract or 0)>0 and" и "..reward.tesseract.." тессеракт"or"")..
-              ". Бонус коллекции: "..Rewards.bonus_text(reward).."."..
+            body="Вы выполнили условия открытия образа. Найдите его в разделе «Герой» → «Образы»."..paid..
+              " Бонус коллекции: "..Rewards.bonus_text(reward).."."..
               ((reward.tesseract or 0)>0 and" При заполненном инвентаре тессеракт сохранён в ожидающей добыче."or"")}
         end
         notice_receipts[theme.id]=true;changed=true
       end
       -- Omit the starter's empty array: Lua JSON implementations disagree on
       -- whether an untyped empty table means {} or []. The client normalizes it.
-      catalog[#catalog+1] = {id=theme.id,unlocked=unlocked[theme.id],requirements=#requirements > 0 and requirements or nil,
+      if visible then
+        catalog[#catalog+1] = {id=theme.id,unlocked=unlocked[theme.id],requirements=#requirements > 0 and requirements or nil,
         unlock_reward_matter=reward.matter,unlock_reward_tesseract=reward.tesseract or 0,
         unlock_reward_hp_percent=(reward.hp_basis_points or 0)/100,
         unlock_reward_armor_percent=(reward.armor_basis_points or 0)/100,
         unlock_reward_damage_percent=(reward.damage_basis_points or 0)/100,
         unlock_reward_heal_percent=(reward.heal_basis_points or 0)/100,
         unlock_reward_crit_percent=(reward.crit_basis_points or 0)/100,
-        unlock_reward_heal_flat=reward.heal_flat or 0,reward_granted=receipt ~= nil}
+          unlock_reward_heal_flat=reward.heal_flat or 0,reward_granted=receipt ~= nil}
+      end
     end
     local selected = old.selected_theme or "default"
     if selected ~= "default" and not unlocked[selected] then selected="default"; changed=true end
@@ -198,7 +245,8 @@ local function snapshot(uid, requested, legacy)
       if requested ~= "default" and not unlocked[requested] then return {ok=false,err="appearance_locked",themes=catalog} end
       if requested ~= selected then selected=requested; changed=true end
     end
-    local result = {ok=true,gender=identity.gender,selected_theme=selected,themes=catalog,unlock_reward_schema=Rewards.VERSION,
+    local visible_selected = legacy_catalog and INDEX[selected] and INDEX[selected].legendary and "default" or selected
+    local result = {ok=true,gender=identity.gender,selected_theme=visible_selected,themes=catalog,unlock_reward_schema=Rewards.VERSION,
       unlocked_prestige_count=rewarded_count,passive_hp_bonus_percent=total.hp_basis_points/100,
       passive_armor_bonus_percent=total.armor_basis_points/100,passive_damage_bonus_percent=total.damage_basis_points/100,
       passive_heal_bonus_percent=total.heal_basis_points/100,passive_crit_bonus_percent=total.crit_basis_points/100,
@@ -279,11 +327,14 @@ local function handler(ctx, payload, select)
     end
     if type(p) ~= "table" then return {ok=false,err="bad_payload"} end
     local field = select and "theme_id" or "legacy_theme_id"
-    for key in pairs(p) do if key ~= field then return {ok=false,err="bad_payload"} end end
+    for key in pairs(p) do if key ~= field and key ~= "include_legendary" then return {ok=false,err="bad_payload"} end end
+    if p.include_legendary ~= nil and type(p.include_legendary) ~= "boolean" then return {ok=false,err="bad_payload"} end
     local id = p[field]
     if id ~= nil and (type(id) ~= "string" or #id > 48 or id ~= "default" and not INDEX[id]) then return {ok=false,err="unknown_appearance"} end
-    if select and id == nil then return {ok=false,err="unknown_appearance"} end
-    return snapshot(uid, select and id or nil, not select and id or nil)
+    if select and id == nil or not p.include_legendary and INDEX[id] and INDEX[id].legendary then
+      return {ok=false,err="unknown_appearance"}
+    end
+    return snapshot(uid, select and id or nil, not select and id or nil, not p.include_legendary)
   end)
   if not ok then nk.logger_error("duel_player_cosmetics: " .. tostring(result)); result={ok=false,err="cosmetics_unavailable"} end
   return nk.json_encode(result)

@@ -28,7 +28,7 @@ MonoBehaviour:
   craftIngotN: 560
   craftTesseractN: 0
   craftItemId: eq_t1_rare_legs
-  craftMinutes: 180
+  craftMinutes: 300
   salePrice: 100
   icon: {fileID: 21300000, guid: fa8464796296794e1595af84fd1ab74a, type: 3}
   equippable: 1

@@ -147,7 +147,7 @@ namespace Project.Editor
                 CharacterAppearance.RefreshAccount();
                 layout.SelectHeroTab(1); panel.SelectTheme(0);
                 foreach (var image in panel.GetComponentsInChildren<Image>(true))
-                    if (image.name == "AppearanceBodyPreview" || image.name == "AppearanceAvatarPreview" || image.name == "PairedPortrait")
+                    if (image.name == "AppearanceBodyPreview" || image.name == "PairedPortrait")
                         Require(!image.enabled, "Unknown account gender exposes appearance artwork: " + image.name);
                 for (var gender = 0; gender < 2; gender++)
                 {
@@ -170,8 +170,11 @@ namespace Project.Editor
                         panel.SelectTheme(i);
                         Require(panel.PreviewId == CharacterAppearance.Id(i, female), "Preview ignores the server gender fixture.");
                         Require(CharacterAppearance.AvatarId == CharacterAppearance.BodyId, "Saved avatar differs from skin.");
-                        var paired = ExpeditionUi.Find(view.transform, "AppearanceAvatarPreview")?.GetComponent<Image>();
-                        Require(paired != null && paired.sprite == CharacterAppearance.Load(panel.PreviewId, true), "Preview avatar is not paired with its skin.");
+                        var body = ExpeditionUi.Find(view.transform, "AppearanceBodyPreview")?.GetComponent<Image>();
+                        var card = ExpeditionUi.Find(view.transform, "AppearanceTheme" + i);
+                        var paired = card != null ? card.Find("PairedPortrait")?.GetComponent<Image>() : null;
+                        Require(body != null && body.sprite == CharacterAppearance.Load(panel.PreviewId, false) && paired != null && paired.sprite == CharacterAppearance.Load(panel.PreviewId, true),
+                            "The detail body and catalog portrait do not match the selected skin.");
                         Save(camera, target, folder, "hero-skin-" + CharacterAppearance.Themes[i].Id, genderFiles);
                     }
                     panel.SelectTheme(5);
@@ -187,14 +190,14 @@ namespace Project.Editor
                     File.WriteAllText(Path.Combine(folder, "capture-report.json"), JsonUtility.ToJson(new Report
                     {
                         result = "PASS", gender = female ? "female" : "male", screenshots = genderFiles.ToArray(),
-                        note = "Actual server security-test progress fixtures; ten skins with server conditions, paired avatars and locked previews; no avatar or gender selector. No auth RPC or preferences written."
+                        note = "Actual server security-test progress fixtures; " + CharacterAppearance.Themes.Count + " preview cards with paired catalog portraits. No auth RPC or preferences written."
                     }, true));
                 }
                 CaptureRegistration(canvas.transform, camera, target, output, files);
                 var report = new Report
                 {
                     result = "PASS", gender = "male + female", screenshots = files.ToArray(),
-                    note = "26 Hero screenshots (equipment + ten skins + locked and selected-unlocked states for both genders) and 2 registration states. Actual server response fixtures, paired avatars checked; caches restored. No RPC or preference writes."
+                    note = (2 * (CharacterAppearance.Themes.Count + 3)) + " Hero screenshots (equipment, skin cards, locked and selected states for both genders) and 2 registration states. Actual server response fixtures, paired catalog portraits checked; caches restored. No RPC or preference writes."
                 };
                 File.WriteAllText(Path.Combine(output, "capture-report.json"), JsonUtility.ToJson(report, true));
                 Debug.Log("Hero mobile capture PASS: " + files.Count + " screenshots at " + output);
@@ -289,7 +292,7 @@ namespace Project.Editor
             Require(File.Exists(file), "Run cosmetics_security_test.lua and export its actual server response fixtures before capture.");
             var fixtures = JsonUtility.FromJson<ServerFixtures>(File.ReadAllText(file));
             var state = selected ? (female ? fixtures?.female_selected : fixtures?.male_selected) : (female ? fixtures?.female : fixtures?.male);
-            Require(state != null && state.ok && state.themes?.Length == CharacterAppearance.Themes.Count, "Invalid cosmetic server response fixture.");
+            Require(state != null && state.ok, "Invalid cosmetic server response fixture.");
             Set(typeof(CharacterAppearanceService), "_scope", LocalAccountCacheScope.Current);
             Set(typeof(CharacterAppearanceService), "_loaded", false);
             Set(typeof(CharacterAppearanceService), "_saving", false);

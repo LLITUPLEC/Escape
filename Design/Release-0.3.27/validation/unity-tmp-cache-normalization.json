@@ -1,0 +1,24 @@
+{
+  "passed": true,
+  "version": "0.3.27",
+  "file": "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF - Fallback.asset",
+  "checkedUtc": "2026-11-14T10:00:36.119065+00:00",
+  "sourceBytes": 1329834,
+  "sourceSha256": "b80a17b867b8ab2097b4780cd9a91bb42fdd8442212bfc63b020fa1726f381e0",
+  "unityExitBytes": 785099,
+  "unityExitSha256": "382dc8536ac57a122afc2b4f59e483f519e52262eda434796c8699f288240987",
+  "unityBuildProcessor": "com.unity.ugui@bb329a87fcdc/Editor/TMP/TMP_PreBuildProcessor.cs",
+  "unityBuildProcessorSha256": "462778e355246ff3c361fb3e6f057d4306dbbec8cba19becfbf2009b827232ac",
+  "unityMutableFields": [
+    "glyph and character tables",
+    "atlas rectangle packing",
+    "inline atlas size and pixels"
+  ],
+  "nonCacheSerializationIdentical": true,
+  "dynamicFontSourceReferenceIdentical": true,
+  "rootSourceUnchanged": true,
+  "otherClientFilesIdentical": 2212,
+  "restoredCloneFileForParity": true,
+  "rawParityReport": "source-parity-at-unity-exit.json",
+  "rawCloneFontArchivedInQa": "LiberationSans-Fallback-at-unity-exit.asset"
+}

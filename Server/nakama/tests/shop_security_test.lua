@@ -24,7 +24,8 @@ local Shop=require("modules.duel_shop")
 local Inventory=require("modules.duel_match3_inventory")
 local defs={ingot_green={kind="material",max_stack=200},ingot_blue={kind="material",max_stack=200},ingot_purple={kind="material",max_stack=200},
   tesseract={kind="tesseract",max_stack=5},elixir_assault={kind="consumable",max_stack=20},elixir_stone={kind="consumable",max_stack=20},
-  elixir_gambit={kind="consumable",max_stack=20},scroll_pve_bounty={kind="consumable",max_stack=20},filler={kind="material",max_stack=1}}
+  elixir_gambit={kind="consumable",max_stack=20},scroll_pve_bounty={kind="consumable",max_stack=20},filler={kind="material",max_stack=1},
+  mead_tournament={kind="consumable",max_stack=20},recipe_relic_capacitor_green={kind="recipe",max_stack=1}}
 Shop.merge_defs(defs)
 local function read(c,k,u,default) local r=db[key(c,k,u)];return r and copy(r.value) or copy(default),r and r.version or "*" end
 local function wallet(u) return read("wallet","v1",u,{gold=100000,ore=0,matter=1000,energy=0}) end
@@ -36,11 +37,39 @@ Shop.configure({read_progress=wallet,read_sheet=sheet,get_defs=function() return
 local function get(u) return Shop.rpc_get({user_id=u or "alice"},{}) end
 local function request(offer,seq,id,version) return {offer_id=offer or "resources_2500",purchase_seq=seq or 1,request_id=id or "request_shop_0001",catalog_version=version or get().catalog_version,session_epoch=7} end
 local function buy(p,u) return Shop.rpc_buy({user_id=u or "alice"},p or request()) end
+local RECIPE_ID="recipe_relic_capacitor_green"
+local function recipe_offer(response)
+  response=response or Shop.rpc_get({user_id="alice"},{shop_feature_version=2})
+  for _,offer in ipairs(response.offers) do if offer.id==RECIPE_ID then return offer end end
+  error("recipe offer missing")
+end
+local function recipe_request(sequence,id)
+  local payload=request(RECIPE_ID,sequence,id)
+  payload.shop_feature_version=2
+  return payload
+end
 local function total(id,u) local s=sheet(u or "alice");local n=0;for i,x in pairs(s.inventory or {}) do if x==id then n=n+(s.inventory_counts[i] or 1) end end;for _,x in ipairs(s.inventory_pending_loot or {}) do if x.def_id==id then n=n+x.amount end end;return n end
 local function edit(fn) local c=copy(Shop.DEFAULT_CATALOG);fn(c);put(Shop.CATALOG_COLLECTION,Shop.CATALOG_KEY,Shop.SYSTEM_USER_ID,c) end
 local passed=0
 local function test(name,fn) db={};revision=0;before_write=nil;fail_write=false;lost_ack=false;writes=0;fn();passed=passed+1;print("PASS "..name) end
 test("read only catalog exposes22 offers and next sequence without any writes",function() local r=get();assert(r.ok and #r.offers==22 and r.next_sequence==1 and r.wallet.matter==1000 and writes==0) end)
+test("v2 quotes and charges both currencies atomically; old clients cannot purchase new items",function()
+  local fresh=Shop.rpc_get({user_id="alice"},{shop_feature_version=2})
+  assert(fresh.ok and #fresh.offers==28)
+  local mead=request("mead_tournament")
+  assert(buy(mead).err=="offer_unavailable" and writes==0)
+  mead.shop_feature_version=2
+  assert(buy(mead).err=="not_enough_ore" and writes==0 and wallet("alice").gold==100000)
+  put("wallet","v1","alice",{gold=2000,ore=1100,matter=1000,energy=0})
+  lost_ack=true
+  local bought=buy(mead)
+  assert(bought.ok and bought.receipt.price==1200 and bought.receipt.ore_price==1000)
+  assert(wallet("alice").gold==800 and wallet("alice").ore==100 and total("mead_tournament")==1)
+  assert(buy(mead).already_purchased and writes==1 and total("mead_tournament")==1)
+  local recipe=request("recipe_relic_capacitor_green",2,"request_shop_recipe")
+  recipe.shop_feature_version=2
+  assert(buy(recipe).ok and wallet("alice").matter==960 and total("recipe_relic_capacitor_green")==1)
+end)
 test("authentication and arbitrary client prices/rewards are rejected",function()
   assert(Shop.rpc_get({},{}).err=="unauthorized")
   for _,field in ipairs({"user_id","price","currency","gold","items","reward"}) do local p=request();p[field]=999;assert(buy(p).err=="bad_payload") end
@@ -117,6 +146,37 @@ test("racing same request returns one grant to both callers",function()
   local p=request("ingots_green");before_write=function() assert(buy(p).ok) end
   local r=buy(p);assert(r.ok and r.already_purchased and total("ingot_green")==20 and wallet("alice").matter==997 and writes==1)
 end)
+test("a new intention cannot buy the same recipe twice, but the original receipt replays",function()
+  local first=recipe_request(1,"recipe_request_first")
+  assert(recipe_offer().recipe_owned==false)
+  local bought=buy(first)
+  assert(bought.ok and recipe_offer(bought).recipe_owned and recipe_offer().recipe_owned)
+  assert(buy(first).already_purchased and writes==1)
+  local duplicate=buy(recipe_request(2,"recipe_request_second"))
+  assert(duplicate.err=="offer_unavailable" and duplicate.recipe_owned)
+  assert(get().next_sequence==2 and writes==1 and wallet("alice").matter==960 and total(RECIPE_ID)==1)
+end)
+test("shop recognizes recipe inventory, learned state, and already queued delivery",function()
+  for _,character in ipairs({
+    {inventory={[9]=RECIPE_ID},inventory_counts={[9]=1}},
+    {learned_recipes={RECIPE_ID}},
+    {inventory_pending_loot={{def_id=RECIPE_ID,amount=1}}},
+  }) do
+    put("sheet","v1","alice",character)
+    assert(recipe_offer().recipe_owned)
+    local rejection=buy(recipe_request(1,"recipe_purchase_owned"))
+    assert(rejection.recipe_owned and rejection.err=="offer_unavailable")
+    assert(wallet("alice").matter==1000 and writes==0 and get().next_sequence==1)
+  end
+end)
+test("a recipe obtained during checkout invalidates the sheet CAS before payment",function()
+  before_write=function()
+    put("sheet","v1","alice",{inventory={[9]=RECIPE_ID},inventory_counts={[9]=1}})
+  end
+  local rejection=buy(recipe_request(1,"recipe_purchase_racing"))
+  assert(rejection.recipe_owned and rejection.err=="offer_unavailable")
+  assert(wallet("alice").matter==1000 and writes==0 and total(RECIPE_ID)==1)
+end)
 test("unknown disabled and recipe offers cannot bypass mine progression",function()
   assert(buy(request("unknown")).err=="offer_unavailable")
   edit(function(c)c.offers[4].enabled=false end);assert(buy(request()).err=="offer_unavailable")
@@ -129,5 +189,29 @@ end)
 test("missing-only token fallback preserves existing definitions",function()
   local before={x={kind="recipe",max_stack=1}};local merged=Shop.merge_defs(before);assert(merged.x.kind=="recipe" and merged[Shop.TOKEN_ID].max_stack==99)
   merged[Shop.TOKEN_ID].sale_price=77;Shop.merge_defs(merged);assert(merged[Shop.TOKEN_ID].sale_price==77)
+end)
+test("Mead shows the new title for built-in and legacy catalogs while preserving custom copy",function()
+  local function title()
+    local result=Shop.rpc_get({user_id="alice"},{shop_feature_version=2})
+    for _,offer in ipairs(result.offers) do if offer.id=="mead_tournament" then return offer.title end end
+  end
+  assert(title()=="Медок")
+  for _,name in ipairs({"Медовуха","Медовый напиток"}) do
+    edit(function(c) for _,offer in ipairs(c.offers) do if offer.id=="mead_tournament" then offer.title=name end end end)
+    local count=writes
+    assert(title()==(name=="Медовуха" and "Медок" or name) and writes==count)
+  end
+end)
+test("live consumable settings update shop descriptions and rules without rewriting the item catalog",function()
+  local Settings=require("modules.duel_server_settings")
+  assert(Settings.save("*",{["consumables.elixir_assault.damage"]=1.75,["consumables.scroll_pve_frenzy.seconds"]=90}))
+  local state=Shop.rpc_get({user_id="alice"},{shop_feature_version=2})
+  local rules={};for _,rule in ipairs(state.consumable_rules)do rules[rule.item_id]=rule end
+  assert(rules.elixir_assault.damage==1.75 and rules.scroll_pve_frenzy.seconds==90)
+  for _,offer in ipairs(state.offers)do
+    if offer.id=="elixir_assault"then assert(offer.description:find("75%%"))end
+    if offer.id=="scroll_pve_frenzy"then assert(offer.description:find("90 с",1,true))end
+  end
+  assert(state.catalog_version=="builtin-v1" and writes==1)
 end)
 print("Shop security tests passed: "..passed)

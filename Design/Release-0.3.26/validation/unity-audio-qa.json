@@ -1,0 +1,10 @@
+{
+  "passed": true,
+  "editor": "6000.3.9f1",
+  "mode": "Android batch edit mode",
+  "checks": [
+    "PASS adult combat voice: 28 checks for thresholds, armor and clear steps, both sides, modes, checkpoints and duplicates.",
+    "PASS battle reconnect: 81 actual checkpoint/input/reveal/cancel checks; simulated5s/30s outages, no real account/network actions.",
+    "PASS release 0.3.26 audio import, combat actions and winner/recovery."
+  ]
+}

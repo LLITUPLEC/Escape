@@ -7,12 +7,20 @@ local quote_ok, WorkshopQuote = pcall(require, "modules.duel_workshop_quote")
 if not quote_ok then WorkshopQuote = require("duel_workshop_quote") end
 local resources_ok, ResourceMedals = pcall(require, "modules.duel_resource_medals")
 if not resources_ok then ResourceMedals = require("duel_resource_medals") end
+local boosts_ok, WorkshopBoosts = pcall(require, "modules.duel_workshop_boosts")
+if not boosts_ok then WorkshopBoosts = require("duel_workshop_boosts") end
+local gameplay_ok, Gameplay = pcall(require,"modules.duel_server_settings_gameplay")
+if not gameplay_ok then Gameplay=require("duel_server_settings_gameplay") end
+local promotion_ok, TierPromotion = pcall(require, "modules.duel_equipment_tier_promotion")
+if not promotion_ok then TierPromotion = require("duel_equipment_tier_promotion") end
+local PROMOTION_RECEIPTS = "duel_equipment_promotion_receipts"
 
 --- Character / workshop / resources RPCs (вынесено из duel_match3.lua из‑за лимита локалей).
 return function(deps)
   local CFG = deps.CFG
   local Guard = deps.Guard
   local EQUIP_ORDER = deps.EQUIP_ORDER
+  local equipment_slot_count = EQUIP_ORDER and #EQUIP_ORDER or 8
   local read_character_sheet = deps.read_character_sheet
   local write_character_sheet = deps.write_character_sheet
   local ensure_sheet_inventory_counts = deps.ensure_sheet_inventory_counts
@@ -44,12 +52,12 @@ return function(deps)
   local pve_energy_max_for_user = deps.pve_energy_max_for_user
   local empty_key_items = deps.empty_key_items
 
-  local function commit_sheet(uid, sheet, progress, version)
+  local function commit_sheet(uid, sheet, progress, version, extra_write)
     if progress == nil then progress, version = read_pve_progress(uid) end
     local defs = get_merged_item_defs()
     Inventory.drain(sheet, defs)
     Inventory.sync_resource_counters(sheet, progress, defs)
-    write_character_sheet(uid, sheet, progress, version)
+    write_character_sheet(uid, sheet, progress, version, extra_write)
   end
 
   local M = {}
@@ -79,6 +87,7 @@ return function(deps)
       return nk.json_encode({ ok = false, err = err })
     end
 
+    local starter_write
     if op == "inv_to_equip" then
       local inv_index = tonumber(p.inv_index)
       local slot_index = tonumber(p.slot_index)
@@ -86,7 +95,7 @@ return function(deps)
       inv_index = math.floor(inv_index)
       slot_index = math.floor(slot_index)
       if inv_index < 0 or inv_index >= Inventory.capacity(sheet) then return json_fail("bad_inv_index") end
-      if slot_index < 0 or slot_index > 7 then return json_fail("bad_slot_index") end
+      if slot_index < 0 or slot_index >= equipment_slot_count then return json_fail("bad_slot_index") end
       local i = inv_index + 1
       local s = slot_index + 1
       local item = sheet.inventory[i]
@@ -104,6 +113,7 @@ return function(deps)
         sheet.inventory_counts[i] = 0
       end
       sheet.equipment[s] = item
+      starter_write=Guidance.starter_action_write(user_id,"equip",item)
     elseif op == "equip_to_inv" then
       local slot_index = tonumber(p.slot_index)
       local inv_index = tonumber(p.inv_index)
@@ -111,7 +121,7 @@ return function(deps)
       inv_index = math.floor(inv_index)
       slot_index = math.floor(slot_index)
       if inv_index < 0 or inv_index >= Inventory.capacity(sheet) then return json_fail("bad_inv_index") end
-      if slot_index < 0 or slot_index > 7 then return json_fail("bad_slot_index") end
+      if slot_index < 0 or slot_index >= equipment_slot_count then return json_fail("bad_slot_index") end
       local i = inv_index + 1
       local s = slot_index + 1
       local item = sheet.equipment[s]
@@ -129,6 +139,7 @@ return function(deps)
         sheet.equipment[s] = cur_inv
         sheet.inventory[i] = item
         sheet.inventory_counts[i] = 1
+        starter_write=Guidance.starter_action_write(user_id,"equip",cur_inv)
       end
     elseif op == "inv_swap" then
       local a = tonumber(p.inv_a)
@@ -179,7 +190,7 @@ return function(deps)
       if a == nil or b == nil then return json_fail("bad_indices") end
       a = math.floor(a)
       b = math.floor(b)
-      if a < 0 or a > 7 or b < 0 or b > 7 then return json_fail("bad_slot_index") end
+      if a < 0 or a >= equipment_slot_count or b < 0 or b >= equipment_slot_count then return json_fail("bad_slot_index") end
       if a ~= b then
         local sa, sb = a + 1, b + 1
         local item_a = sheet.equipment[sa] or ""
@@ -203,7 +214,7 @@ return function(deps)
       return json_fail("unknown_op")
     end
 
-    commit_sheet(user_id, sheet)
+    commit_sheet(user_id, sheet, nil, nil, starter_write)
 
     local progress = read_pve_progress(user_id)
     return encode_character_ok_response(sheet, progress, user_id)
@@ -368,7 +379,7 @@ end
         local sheet = read_character_sheet(uid)
         ensure_sheet_inventory_counts(sheet)
         Inventory.normalize(sheet)
-        if index < 0 or index >= (source == "inventory" and Inventory.capacity(sheet) or 8) then
+        if index < 0 or index >= (source == "inventory" and Inventory.capacity(sheet) or equipment_slot_count) then
           return nk.json_encode({ ok = false, err = source == "inventory" and "bad_inv_index" or "bad_slot_index" })
         end
         if modern then
@@ -408,6 +419,76 @@ end
     return nk.json_encode({ ok = false, err = "server_error" })
   end
 
+  local function read_promotion_receipt(uid, request_id)
+    local rows = nk.storage_read({ { collection = PROMOTION_RECEIPTS, key = request_id, user_id = uid } })
+    assert(type(rows) == "table", "promotion_storage_unavailable")
+    local row = rows[1]
+    if not row then return nil end
+    local value = type(row.value) == "string" and nk.json_decode(row.value) or row.value
+    assert(type(value) == "table" and type(value.promoted_item_id) == "string", "invalid_promotion_receipt")
+    return value
+  end
+
+  function M.duel_character_promote_tier(ctx, payload)
+    local function fail(err) return nk.json_encode({ ok = false, err = err }) end
+    local ok, result = pcall(function()
+      local uid = ctx and ctx.user_id or ""
+      if uid == "" then return fail("unauthorized") end
+      local epoch_ok, epoch_err = Guard.assert_client_epoch_matches(uid, payload)
+      if not epoch_ok then return fail(epoch_err) end
+      local decoded, p = pcall(nk.json_decode, payload)
+      if not decoded or type(p) ~= "table" or type(p.request_id) ~= "string"
+          or #p.request_id < 8 or #p.request_id > 80 or not p.request_id:match("^[%w_%-]+$")
+          or type(p.expected_def_id) ~= "string" or p.expected_def_id == "" or #p.expected_def_id > 128 then
+        return fail("bad_promotion_request")
+      end
+      for key in pairs(p) do
+        if key ~= "request_id" and key ~= "expected_def_id" and key ~= "source" and key ~= "slot_index"
+            and key ~= "inv_index" and key ~= "session_epoch" then return fail("bad_promotion_request") end
+      end
+      if p.source ~= "inventory" and p.source ~= "equipment" then return fail("bad_source") end
+      local equipped = p.source == "equipment"
+      local index = p[equipped and "slot_index" or "inv_index"]
+      local index_error = equipped and "bad_slot_index" or "bad_inv_index"
+      if type(index) ~= "number" or index ~= math.floor(index) or index < 0
+          or index >= (equipped and equipment_slot_count or Inventory.MAX_CAPACITY) then return fail(index_error) end
+
+      for _ = 1, 4 do
+        local sheet = read_character_sheet(uid)
+        -- The receipt is written atomically with the sheet. Reading it after
+        -- the sheet detects even an acknowledgement lost after a successful CAS.
+        local receipt = read_promotion_receipt(uid, p.request_id)
+        if receipt then
+          if receipt.source ~= p.source or receipt.index ~= index or receipt.expected_def_id ~= p.expected_def_id then
+            return fail("request_id_reused")
+          end
+          return encode_character_ok_response(read_character_sheet(uid), read_pve_progress(uid), uid, receipt.promoted_item_id, true)
+        end
+
+        Inventory.normalize(sheet)
+        if not equipped and index >= Inventory.capacity(sheet) then return fail(index_error) end
+        local progress, version = read_pve_progress(uid)
+        local promoted_id, promote_error = TierPromotion.apply(sheet, progress, get_merged_item_defs(),
+          EQUIP_ORDER, p.source, index + 1, p.expected_def_id,
+          function() return deps.tier3_access(uid, progress, sheet) end)
+        if not promoted_id then return fail(promote_error) end
+
+        local receipt_write = {
+          collection = PROMOTION_RECEIPTS, key = p.request_id, user_id = uid, version = "*",
+          permission_read = 0, permission_write = 0,
+          value = { source = p.source, index = index, expected_def_id = p.expected_def_id, promoted_item_id = promoted_id },
+        }
+        if pcall(commit_sheet, uid, sheet, progress, version, receipt_write) then
+          return encode_character_ok_response(sheet, progress, uid, promoted_id, false)
+        end
+      end
+      return fail("storage_conflict_retry")
+    end)
+    if ok then return result end
+    nk.logger_error("duel_character_promote_tier: " .. tostring(result))
+    return fail("server_error")
+  end
+
   function M.duel_workshop_craft_start(ctx, payload)
   local ok, result = pcall(function()
     local user_id = ctx and ctx.user_id or ""
@@ -435,13 +516,16 @@ end
       return nk.json_encode({ ok = false, err = "bad_slot_index" })
     end
     slot_index = math.floor(slot_index)
-    if slot_index < 0 or slot_index > 7 then
+    if slot_index < 0 or slot_index >= equipment_slot_count then
       return nk.json_encode({ ok = false, err = "bad_slot_index" })
     end
 
     local output_def_id = tostring(p.output_def_id or "")
     if output_def_id == "" then
       return nk.json_encode({ ok = false, err = "bad_output" })
+    end
+    if output_def_id:match("^eq_t[23]_") then
+      return nk.json_encode({ ok = false, err = "not_craftable" })
     end
 
     ensure_character_sheet_initialized(user_id)
@@ -467,12 +551,14 @@ end
     end
     ensure_sheet_inventory_counts(sheet)
     ensure_sheet_workshop(sheet)
-    local wslot = sheet.workshop_slots[slot_index + 1]
-    if wslot.output_def_id ~= nil and wslot.output_def_id ~= "" then
-      local wend = tonumber(wslot.ends_at) or 0
-      if wend > os.time() then
+    local now = os.time()
+    for _, job in ipairs(sheet.workshop_slots) do
+      if (job.output_def_id or "") ~= "" and (tonumber(job.ends_at) or 0) > now then
         return nk.json_encode({ ok = false, err = "workshop_busy" })
       end
+    end
+    local wslot = sheet.workshop_slots[slot_index + 1]
+    if (wslot.output_def_id or "") ~= "" then
       return nk.json_encode({ ok = false, err = "claim_first" })
     end
 
@@ -538,9 +624,11 @@ end
     end
 
     local dur = workshop_craft_duration_seconds(out_def, tier)
+    local starter_write=Guidance.starter_action_write(user_id,"craft",output_def_id)
+    if starter_write then dur=math.min(dur,Guidance.STARTER_CRAFT_SECONDS) end
 
-    -- A stale inventory or wallet snapshot rejects the entire craft. The client
-    -- can retry the RPC from fresh state; never retry an already mutated sheet.
+    -- The versioned sheet write and resource debit commit together. Two starts in
+    -- different slots cannot both pass using the same old sheet version.
     do
       local progress, version = read_pve_progress(user_id)
       if (tonumber(progress.ore) or 0) < ore_c then
@@ -601,7 +689,9 @@ end
         end
         wslot.output_def_id = output_def_id
         wslot.ends_at = os.time() + dur
-        commit_sheet(user_id, sheet, progress, version)
+        wslot.duration_seconds = dur
+        if starter_write then starter_write.value.starter_craft_ends_at=wslot.ends_at end
+        commit_sheet(user_id, sheet, progress, version, starter_write)
         return encode_character_ok_response(sheet, progress, user_id)
     end
   end)
@@ -634,7 +724,7 @@ end
       return nk.json_encode({ ok = false, err = "bad_slot_index" })
     end
     slot_index = math.floor(slot_index)
-    if slot_index < 0 or slot_index > 7 then
+    if slot_index < 0 or slot_index >= equipment_slot_count then
       return nk.json_encode({ ok = false, err = "bad_slot_index" })
     end
 
@@ -658,6 +748,7 @@ end
 
     wslot.output_def_id = ""
     wslot.ends_at = 0
+    wslot.duration_seconds = nil
     commit_sheet(user_id, sheet)
 
     local progress = read_pve_progress(user_id)
@@ -786,10 +877,13 @@ end
     local count = math.floor(tonumber(p.count) or 1)
     if count < 1 then count = 1 end
     if count > 50 then count = 50 end
-    local matter_cost = math.max(1, math.floor(tonumber(CFG.PVE_ENERGY_BUY_MATTER_COST) or 1)) * count
-    local matter_grant = math.max(1, math.floor(tonumber(CFG.PVE_ENERGY_BUY_MATTER_GRANT) or 100)) * count
-    local gold_cost = math.max(1, math.floor(tonumber(CFG.PVE_ENERGY_BUY_GOLD_COST) or 1000)) * count
-    local gold_grant = math.max(1, math.floor(tonumber(CFG.PVE_ENERGY_BUY_GOLD_GRANT) or 100)) * count
+    local terms=Gameplay.energy_terms(CFG)
+    local unit_cost,unit_grant=terms[mode.."_cost"],terms[mode.."_grant"]
+    if not Gameplay.quote_matches(p.expected_unit_cost,p.expected_unit_grant,unit_cost,unit_grant,mode=="matter" and 1 or 1000,100) then
+      return nk.json_encode({ok=false,err="energy_quote_changed",energy_purchase=terms})
+    end
+    local matter_cost,matter_grant=terms.matter_cost*count,terms.matter_grant*count
+    local gold_cost,gold_grant=terms.gold_cost*count,terms.gold_grant*count
     local max_retries = 5
     for i = 1, max_retries do
       local progress, version = read_pve_progress(user_id)
@@ -847,7 +941,7 @@ end
   return result
 end
 
-  function M.duel_workshop_craft_rush(ctx, payload)
+  local function craft_rush(ctx, payload, require_quote)
   local ok, result = pcall(function()
     local user_id = ctx and ctx.user_id or ""
     if user_id == nil or user_id == "" then
@@ -857,42 +951,68 @@ end
     if not ok_epoch then
       return nk.json_encode({ ok = false, err = err_epoch })
     end
-    local p = {}
-    if payload ~= nil and payload ~= "" then
-      p = nk.json_decode(payload) or {}
-    end
+    local p = payload and payload ~= "" and nk.json_decode(payload) or {}
+    local function fail(code) return nk.json_encode({ ok = false, err = code }) end
+    if type(p) ~= "table" then return fail("bad_rush_request") end
     local slot_index = tonumber(p.slot_index)
-    if slot_index == nil or slot_index < 0 or slot_index > 7 then
-      return nk.json_encode({ ok = false, err = "bad_slot_index" })
+    if not slot_index or slot_index ~= math.floor(slot_index) or slot_index < 0 or slot_index >= equipment_slot_count then
+      return fail("bad_slot_index")
     end
-    slot_index = math.floor(slot_index)
-    local rush_gold = math.max(1, math.floor(tonumber(CFG.WORKSHOP_CRAFT_RUSH_GOLD) or 500))
-    local rush_sec = math.max(60, math.floor(tonumber(CFG.WORKSHOP_CRAFT_RUSH_SECONDS) or 1200))
+    local item = p.boost_def_id
+    if item == nil then item = "" end
+    local rules=Gameplay.snapshot()
+    local item_seconds = type(item) == "string" and WorkshopBoosts.seconds(item,rules) or nil
+    if type(item) ~= "string" or (item ~= "" and not item_seconds) then return fail("bad_rush_request") end
+    local modern = item ~= "" or p.request_id ~= nil or p.expected_workshop_ends_at ~= nil or p.expected_output_def_id ~= nil
+    if require_quote ~= modern then return fail("bad_rush_request") end
+    local request_id, expected, expected_output = p.request_id, p.expected_workshop_ends_at, p.expected_output_def_id
+    if modern and (type(request_id) ~= "string" or #request_id < 8 or #request_id > 80 or
+        not request_id:match("^[%w_%-]+$") or type(expected) ~= "number" or
+        expected < 1 or expected > 9007199254740991 or math.floor(expected) ~= expected or
+        type(expected_output) ~= "string" or expected_output == "" or #expected_output > 128) then
+      return fail("bad_rush_request")
+    end
+    local terms=Gameplay.rush_terms(CFG,rules)
+    local rush_gold = item_seconds and 0 or terms.gold
+    local rush_sec = item_seconds or terms.seconds
     ensure_character_sheet_initialized(user_id)
     local max_retries = 5
     for attempt = 1, max_retries do
       local progress, version = read_pve_progress(user_id)
-      if (tonumber(progress.gold) or 0) < rush_gold then
-        return nk.json_encode({ ok = false, err = "not_enough_gold" })
-      end
       local sheet = read_character_sheet(user_id)
       ensure_sheet_inventory_counts(sheet)
       ensure_sheet_workshop(sheet)
+      if modern then
+        local receipt = WorkshopBoosts.receipt(sheet, request_id)
+        if receipt then
+          if receipt.slot ~= slot_index or receipt.expected ~= expected or receipt.output ~= expected_output or receipt.item ~= item then
+            return fail("request_id_reused")
+          end
+          return encode_character_ok_response(sheet, progress, user_id)
+        end
+      end
+      local legacy_seconds=({craft_boost_15=900,craft_boost_30=1800,craft_boost_60=3600})[item] or 1200
+      if not Gameplay.quote_matches(p.expected_rush_gold,p.expected_rush_seconds,rush_gold,rush_sec,item_seconds and 0 or 500,legacy_seconds) then
+        return nk.json_encode({ok=false,err="workshop_rush_quote_changed",workshop_rush=terms})
+      end
       local wslot = sheet.workshop_slots[slot_index + 1]
       if wslot == nil or tostring(wslot.output_def_id or "") == "" then
-        return nk.json_encode({ ok = false, err = "empty_workshop_slot" })
+        return fail(modern and "workshop_slot_changed" or "empty_workshop_slot")
       end
       local wend = tonumber(wslot.ends_at) or 0
-      if wend <= os.time() then
-        return nk.json_encode({ ok = false, err = "craft_already_ready" })
+      if modern and (expected ~= wend or expected_output ~= wslot.output_def_id) then return fail("workshop_slot_changed") end
+      local now = os.time()
+      if wend <= now then return fail("craft_already_ready") end
+      if item_seconds then
+        if not inventory_remove_def_total(sheet, item, 1) then return fail("not_enough_boost") end
+      else
+        if (tonumber(progress.gold) or 0) < rush_gold then return fail("not_enough_gold") end
+        progress.gold = (tonumber(progress.gold) or 0) - rush_gold
+        ResourceMedals.spent(progress, rush_gold)
       end
-      progress.gold = (tonumber(progress.gold) or 0) - rush_gold
-      ResourceMedals.spent(progress, rush_gold)
-      wend = wend - rush_sec
-      if wend < os.time() then
-        wend = os.time()
-      end
-      wslot.ends_at = wend
+      wslot.ends_at = math.max(now, wend - rush_sec)
+      if modern then WorkshopBoosts.remember(sheet, request_id,
+        { slot = slot_index, expected = expected, output = expected_output, item = item }) end
       local w_ok, w_err = pcall(function()
         commit_sheet(user_id, sheet, progress, version)
       end)
@@ -912,6 +1032,14 @@ end
   end
   return result
 end
+
+  function M.duel_workshop_craft_rush(ctx, payload)
+    return craft_rush(ctx, payload, false)
+  end
+
+  function M.duel_workshop_craft_rush_v2(ctx, payload)
+    return craft_rush(ctx, payload, true)
+  end
 
 
 
@@ -993,9 +1121,6 @@ end
       end
 
       local current = read_current_username(user_id)
-      if string.lower(current) == string.lower(new_name) then
-        return nk.json_encode({ ok = false, err = "same_username" })
-      end
 
       local gold_cost_cfg = math.max(0, math.floor(tonumber(CFG.NICKNAME_CHANGE_GOLD_COST) or 20000))
       local max_retries = 5
@@ -1004,6 +1129,22 @@ end
         local changes = math.max(0, math.floor(tonumber(progress.nickname_changes) or 0))
         local cost = changes <= 0 and 0 or gold_cost_cfg
         local gold = math.max(0, tonumber(progress.gold) or 0)
+        local expected_changes=p.expected_nickname_changes
+        if string.lower(current)==string.lower(new_name) then
+          if type(expected_changes)=="number" and expected_changes>=0 and expected_changes==changes-1 then
+            return nk.json_encode({ok=true,already_changed=true,username=current,nickname_changes=changes,
+              next_change_gold_cost=cost,gold_spent=0,resources=build_resource_payload(progress,user_id),
+              progression=build_progression_payload_auto(progress,user_id)})
+          end
+          return nk.json_encode({ok=false,err="same_username"})
+        end
+        local legacy=p.expected_gold_cost==nil and expected_changes==nil and (changes<=0 or cost==20000)
+        local quoted=type(p.expected_gold_cost)=="number" and p.expected_gold_cost==cost and
+          type(expected_changes)=="number" and expected_changes==changes
+        if not legacy and not quoted then
+          return nk.json_encode({ok=false,err="nickname_quote_changed",username=current,nickname_changes=changes,
+            next_change_gold_cost=cost,need=cost,gold=gold})
+        end
         if cost > 0 and gold < cost then
           return nk.json_encode({ ok = false, err = "not_enough_gold", need = cost, gold = gold })
         end
@@ -1029,6 +1170,7 @@ end
           ResourceMedals.spent(progress, cost)
         end
         progress.nickname_changes = changes + 1
+        progress.nickname_last_change={from_counter=changes,username=new_name,cost=cost}
 
         local write_ok, write_err = pcall(function()
           write_pve_progress(user_id, progress, version)
@@ -1046,9 +1188,23 @@ end
           })
         end
 
+        -- An acknowledgement can be lost after the wallet CAS committed. Its
+        -- durable counter plus the account name identify this completed change.
+        local read_ok,latest=pcall(read_pve_progress,user_id)
+        local observed_name=read_current_username(user_id)
+        local committed=read_ok and type(latest)=="table" and latest.nickname_last_change
+        if type(committed)=="table" and committed.from_counter==changes and committed.cost==cost
+            and type(committed.username)=="string" and string.lower(committed.username)==string.lower(new_name)
+            and (tonumber(latest.nickname_changes) or 0)==changes+1 and string.lower(observed_name)==string.lower(new_name) then
+          return nk.json_encode({ok=true,already_changed=true,username=observed_name,nickname_changes=changes+1,
+            next_change_gold_cost=gold_cost_cfg,gold_spent=cost,resources=build_resource_payload(latest,user_id),
+            progression=build_progression_payload_auto(latest,user_id)})
+        end
         pcall(function()
-          if current ~= nil and current ~= "" then
-            nk.account_update_id(user_id, nil, current, nil, nil, nil, nil, nil)
+          if read_ok and type(latest)=="table" and string.lower(observed_name)==string.lower(new_name) then
+            local restore=(tonumber(latest.nickname_changes) or 0)==changes and current or
+              type(committed)=="table" and type(committed.username)=="string" and committed.username
+            if restore and restore~="" then nk.account_update_id(user_id,nil,restore,nil,nil,nil,nil,nil) end
           end
         end)
 

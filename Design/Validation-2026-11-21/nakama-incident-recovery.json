@@ -1,0 +1,163 @@
+{
+  "verifiedUtc": "2026-11-21T07:17:54.9013635Z",
+  "incident": "Nakama memory exhaustion on 2026-11-20",
+  "prechangeBackup": {
+    "checkedUtc": "2026-11-21T10:07:53.292681+03:00",
+    "dbSha256": "74968f79c195ec6e233b4d5121d2e5513d03715cb88b30df55f28e1bca60ff0d",
+    "contextSha256": "d7f8956d6edddc756cd23970798959d05d29eabc1ac41e691503f7cba42a9128",
+    "retained": 2
+  },
+  "runtime": {
+    "checkedUtc": "2026-11-21T10:16:26.984942+03:00",
+    "nodes": {
+      "escape-nakama-1": {
+        "running": true,
+        "paused": false,
+        "health": "healthy",
+        "started": "2026-11-21T07:15:42.742264739Z",
+        "limitBytes": 1073741824,
+        "currentBytes": 151851008,
+        "oomKillSinceRestart": 0,
+        "startupDone": true,
+        "fatalOrPanic": 0
+      },
+      "escape-api-gateway-1": {
+        "running": true,
+        "paused": false,
+        "health": null,
+        "started": "2026-11-17T05:06:05.356877517Z"
+      },
+      "escape-postgres-1": {
+        "running": true,
+        "paused": false,
+        "health": "healthy",
+        "started": "2026-11-13T06:55:57.7588214Z"
+      },
+      "escape-admin-bridge-1": {
+        "running": true,
+        "paused": false,
+        "health": "healthy",
+        "started": "2026-11-19T21:41:56.612561695Z"
+      }
+    },
+    "changedRuntimeFiles": [
+      "arena_tournament.lua"
+    ],
+    "sha256": "a48185e38afa66b7f2b4331cdc6810480eb5a8fdd6353fa3d08f4bed458e6e4f",
+    "healthHttp": 200
+  },
+  "localQa": {
+    "namedLuaCases": 1189,
+    "releaseModuleSha256": "fe911d2636dc7de194b02a6ecdd66a619e85b8ec1c6d63ff06eac98300635585",
+    "realRestart": "passed with preserved bracket, one replacement, entry and result",
+    "database": "PostgreSQL 16.15 checked retry, regeneration and capacity",
+    "clientReconnect": {
+      "passed": true,
+      "checks": 121,
+      "publication": "Local only"
+    }
+  },
+  "semifinal": {
+    "oldMatchId": "0e6d5db3-c103-41a2-b44e-5cbd344e049f.escape",
+    "replaySource": "0e6d5db3-c103-41a2-b44e-5cbd344e049f.escape",
+    "noArrivalTimers": true,
+    "markerKeys": [
+      "old_id",
+      "since"
+    ],
+    "phase": "sf",
+    "stake": {
+      "amount": 2000,
+      "version": 1,
+      "resource": "ore"
+    },
+    "queueBinding": true,
+    "playerEliminated": false,
+    "otherWinner": "Дуболом",
+    "finalEmpty": true,
+    "noTournamentSettlement": true,
+    "noTerminalReceipt": true,
+    "noOreWalletChangeDuringRepair": true
+  },
+  "mineEnergy": {
+    "balance": 128,
+    "receiptStatus": "refunded",
+    "pending": [],
+    "credited": 8,
+    "privateReceipt": true,
+    "sameCommit": true,
+    "otherActiveEntryPreserved": true
+  },
+  "hostSnapshot": {
+    "checkedUtc": "2026-11-21T10:16:50.15454+03:00",
+    "ramTotalBytes": 4100648960,
+    "ramAvailableBytes": 3075309568,
+    "swapTotal": 0,
+    "topProcessPssBytes": [
+      [
+        "nakama",
+        189624320
+      ],
+      [
+        "dockerd",
+        107365376
+      ],
+      [
+        "MainThread",
+        102751232
+      ],
+      [
+        "systemd-journal",
+        77121536
+      ],
+      [
+        "containerd",
+        70168576
+      ],
+      [
+        "caddy",
+        57217024
+      ],
+      [
+        "containerd-shim",
+        42901504
+      ],
+      [
+        "postgres",
+        41844736
+      ],
+      [
+        "fail2ban-server",
+        38255616
+      ]
+    ],
+    "containerMemoryBytes": [
+      {
+        "name": "tolk-prototype",
+        "bytes": 174256128
+      },
+      {
+        "name": "escape-nakama-1",
+        "bytes": 152580096
+      },
+      {
+        "name": "escape-postgres-1",
+        "bytes": 104435712
+      },
+      {
+        "name": "escape-admin-bridge-1",
+        "bytes": 30601216
+      },
+      {
+        "name": "escape-api-gateway-1",
+        "bytes": 4497408
+      }
+    ],
+    "diskUsedBytes": 10718396416,
+    "diskAvailableBytes": 29689655296
+  },
+  "publication": {
+    "scope": "Nakama server",
+    "apk": "0.3.37"
+  }
+}

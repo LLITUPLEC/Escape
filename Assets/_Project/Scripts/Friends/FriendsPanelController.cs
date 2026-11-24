@@ -1,4 +1,5 @@
 using System;
+using Project.Nakama;
 using System.Collections;
 using System.Collections.Generic;
 using System.Threading;
@@ -57,6 +58,10 @@ namespace Project.Friends
         private Vector2 _pendingBadgeAnchoredRest;
         private Coroutine _pendingBadgeIdleCo;
         private bool _incomingBadgeRefreshInFlight;
+        private float _nextIncomingRefresh;
+#if UNITY_EDITOR
+        internal Func<CancellationToken, System.Threading.Tasks.Task<int>> EditorReadIncomingCount;
+#endif
         private CancellationTokenSource _incomingBadgeCts;
         private string _incomingAccountScope;
         public FriendsIncomingInviteState IncomingInvites { get; } = new FriendsIncomingInviteState();
@@ -153,6 +158,9 @@ namespace Project.Friends
         private void OnEnable()
         {
             IncomingInvites.Changed += RefreshLegacyIncomingBadge;
+            NakamaBootstrap.FriendshipChanged += FriendshipChanged;
+            ServerConnectionGuard.Changed += ConnectionChanged;
+            _nextIncomingRefresh = 0;
             IncomingInvites.SynchronizeAccount();
             _incomingAccountScope = IncomingInvites.AccountScope;
             ExpeditionMetaPanels.ApplyFriends(transform);
@@ -166,6 +174,8 @@ namespace Project.Friends
         private void OnDisable()
         {
             IncomingInvites.Changed -= RefreshLegacyIncomingBadge;
+            NakamaBootstrap.FriendshipChanged -= FriendshipChanged;
+            ServerConnectionGuard.Changed -= ConnectionChanged;
             StopPendingBadgeIdle();
             _incomingBadgeCts?.Cancel();
             _friendsCts?.Cancel();
@@ -175,14 +185,28 @@ namespace Project.Friends
         private void Update()
         {
             IncomingInvites.SynchronizeAccount();
-            if (string.Equals(_incomingAccountScope, IncomingInvites.AccountScope, StringComparison.Ordinal)) return;
+            if (string.Equals(_incomingAccountScope, IncomingInvites.AccountScope, StringComparison.Ordinal))
+            {
+                if (_incomingAccountScope != null && !_incomingBadgeRefreshInFlight && Time.unscaledTime >= _nextIncomingRefresh &&
+                    ServerConnectionGuard.CanPlay) _ = RefreshIncomingInviteBadgeAsync();
+                return;
+            }
             _incomingAccountScope = IncomingInvites.AccountScope;
             _incomingBadgeCts?.Cancel(); _friendsCts?.Cancel(); _onlineCts?.Cancel();
             HideAddFriendOverlay(); HideActionPopup(); HideRemoveConfirm(); _actionTarget = null;
             ClearFriendRows(); ClearOnlineRows();
-            _ = RefreshIncomingInviteBadgeAsync();
+            _nextIncomingRefresh = 0;
             if (_visible && _currentTab == FriendsTab.Friends) _ = RefreshFriendsAsync();
         }
+
+        private void FriendshipChanged()
+        {
+            _nextIncomingRefresh = 0;
+            if (_visible && _currentTab == FriendsTab.Friends) _ = RefreshFriendsAsync();
+        }
+
+        private void ConnectionChanged(bool available) { if (available) _nextIncomingRefresh = 0; }
+        private void OnApplicationFocus(bool focused) { if (focused) _nextIncomingRefresh = 0; }
 
         private void OnDestroy()
         {
@@ -778,7 +802,6 @@ namespace Project.Friends
             _wiredOpenButton = true;
             s_buttonOwner = this;
             EnsurePendingInviteBadge();
-            _ = RefreshIncomingInviteBadgeAsync();
         }
 
         private void TogglePanel()
@@ -1396,6 +1419,10 @@ namespace Project.Friends
             var scope = IncomingInvites.AccountScope;
             if (string.IsNullOrEmpty(scope)) return;
             var generation = IncomingInvites.Generation;
+            var bootstrap = NakamaBootstrap.Instance;
+            var authentication = bootstrap?.AuthenticationGeneration;
+            var session = bootstrap?.Session;
+            _nextIncomingRefresh = Time.unscaledTime + UnityEngine.Random.Range(60f, 75f);
             _incomingBadgeRefreshInFlight = true;
             _incomingBadgeCts?.Cancel();
             _incomingBadgeCts?.Dispose();
@@ -1405,14 +1432,15 @@ namespace Project.Friends
 
             try
             {
+                // This method runs from Unity callbacks and resumes on their synchronization context.
+#if UNITY_EDITOR
+                var count = EditorReadIncomingCount != null ? await EditorReadIncomingCount(ct) : await FriendsService.CountIncomingInvitesAsync(ct);
+#else
                 var count = await FriendsService.CountIncomingInvitesAsync(ct);
-                if (ct.IsCancellationRequested)
-                    return;
-                await MainThreadDispatcher.RunAsync(() =>
-                {
-                    if (!ct.IsCancellationRequested && count >= 0)
-                        IncomingInvites.Publish(scope, generation, count);
-                });
+#endif
+                if (!ct.IsCancellationRequested && count >= 0 && ReferenceEquals(bootstrap, NakamaBootstrap.Instance) &&
+                    authentication == bootstrap?.AuthenticationGeneration && ReferenceEquals(session, bootstrap?.Session))
+                    IncomingInvites.Publish(scope, generation, count);
             }
             catch (OperationCanceledException)
             {
@@ -1449,7 +1477,6 @@ namespace Project.Friends
             {
                 TryBindOpenButton();
                 EnsurePendingInviteBadge();
-                _ = RefreshIncomingInviteBadgeAsync();
 
                 var visible = _pendingBadgeCanvasGroup != null && _pendingBadgeCanvasGroup.alpha > 0.01f;
                 if (!visible)

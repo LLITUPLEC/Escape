@@ -28,7 +28,7 @@ MonoBehaviour:
   craftIngotN: 740
   craftTesseractN: 0
   craftItemId: eq_t1_rare_feet
-  craftMinutes: 180
+  craftMinutes: 360
   salePrice: 100
   icon: {fileID: 21300000, guid: 878555206214ef7ee106cadc7fb95093, type: 3}
   equippable: 1

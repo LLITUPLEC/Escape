@@ -1,7 +1,7 @@
 param([string]$UnityEditor = 'C:/Program Files/Unity/Hub/Editor/6000.3.9f1/Editor')
 $ErrorActionPreference = 'Stop'
 $projectRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../../..')).Path
-$outputDirectory = Join-Path $PSScriptRoot 'output'
+$outputDirectory = Join-Path $projectRoot '.cache/qa/client-credential'
 New-Item -ItemType Directory -Path $outputDirectory -Force | Out-Null
 $runtimeDirectory = Join-Path $UnityEditor 'Data/NetCoreRuntime/shared/Microsoft.NETCore.App/6.0.21'
 $dotnetRuntime = Join-Path $UnityEditor 'Data/NetCoreRuntime/dotnet.exe'

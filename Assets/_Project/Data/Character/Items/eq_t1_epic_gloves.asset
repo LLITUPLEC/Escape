@@ -28,7 +28,7 @@ MonoBehaviour:
   craftIngotN: 350
   craftTesseractN: 0
   craftItemId: eq_t1_rare_gloves
-  craftMinutes: 180
+  craftMinutes: 240
   salePrice: 100
   icon: {fileID: 21300000, guid: a00e119538577e8ff1e31fb18cbc59b7, type: 3}
   equippable: 1

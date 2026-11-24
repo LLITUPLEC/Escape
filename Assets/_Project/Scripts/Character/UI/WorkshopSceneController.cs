@@ -1,10 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Project.Character;
 using Project.Audio;
+using Project.Nakama;
+using Project.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -12,14 +16,22 @@ using UnityEngine.UI;
 namespace Project.Character.UI
 {
     /// <summary>
-    /// Мастерская: 8 слотов как экип (подписи), справа — рецепты по слоту, снизу — требования и «Создать» / «Забрать».
+    /// Чертежи, изготовление и получение снаряжения в мастерской.
     /// Сервер: duel_workshop_craft_start / duel_workshop_craft_claim, таймер по тиру (CFG).
     /// </summary>
     public sealed class WorkshopSceneController : MonoBehaviour
     {
         private static readonly string[] SlotRu =
         {
-            "Шлем", "Плечи", "Тело", "Перчатки", "Ноги", "Ступни", "Оружие (Л)", "Оружие (П)",
+            "Шлем", "Плечи", "Тело", "Перчатки", "Ноги", "Ступни", "Оружие (Л)", "Оружие (П)", "Реликвия",
+        };
+        private static readonly (string Id, string Icon)[] WorkshopStats =
+        {
+            (StatId.Hp, "stat-health"),
+            (StatId.Damage, "stat-damage"),
+            (StatId.Armor, "stat-armor"),
+            (StatId.Healing, "stat-healing"),
+            (StatId.CritChance, "stat-critical"),
         };
 
         [Header("Data")]
@@ -48,6 +60,7 @@ namespace Project.Character.UI
 
         private int _selectedSlot = -1;
         private string _selectedOutputDefId;
+        private string _starterFocusScope, _starterFocusStage;
 
         private RectTransform _recipeContent;
         private Text _recipeHeader;
@@ -60,15 +73,30 @@ namespace Project.Character.UI
         private Button _rushButton;
         private RectTransform _buttonsRoot;
         private readonly List<GameObject> _recipeRows = new();
+        private readonly List<ExpeditionWorkshopLayout.Blueprint> _blueprints = new();
+        private readonly List<ExpeditionWorkshopLayout.Job> _workbenchJobs = new();
+        private readonly HashSet<string> _currentVisitHighlights = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _knownVisitRecipes = new(StringComparer.Ordinal);
         private ExpeditionWorkshopLayout _expeditionLayout;
+        private string _blueprintScope;
+        private bool _inspectingWorkshopJob, _hasRunningWorkshopCraft, _workbenchOpened;
         private int _lastTimerSecond = -1;
         private int _lastSelectedDetailState = -1;
         private bool _craftRequestInFlight;
         private readonly ExpeditionCraftReadyTracker _craftReadyAudio = new ExpeditionCraftReadyTracker();
+        private const int RushGold = 500;
+        private const int RushSeconds = 20 * 60;
+        private static readonly (string id, string name, int seconds)[] CraftBoosts =
+        {
+            ("craft_boost_15", "Кузнечная искра", 15 * 60),
+            ("craft_boost_30", "Маятник горна", 30 * 60),
+            ("craft_boost_60", "Хронометр горна", 60 * 60),
+        };
+        private (string scope, int slot, int endsAt, string output, string boost, string request) _lastRush;
 
         private const float WorkshopSlotSquareSize = 200f;
         private const float WorkshopColumnWidth = 220f;
-        private const float WorkshopWeaponsRowWidth = 440f;
+        private const float WorkshopWeaponsRowWidth = 660f;
         private const float WorkshopWeaponsRowHeight = 220f;
         private const float WorkshopCharacterPlaceholderSize = 400f;
         private const string CraftSlotBusyGlowAssetPath = "Assets/_Project/Art/UI/Generated/TorchLightRadial.png";
@@ -90,17 +118,29 @@ namespace Project.Character.UI
         {
             Project.Nakama.NakamaBootstrap.EnsureExists();
             ResolveRefs();
-            // The expedition workshop uses eight production queues, rather than a second equipment silhouette.
             applyDefaultWorkshopAnchors = false;
             applyEquipmentStyleCraftLayout = false;
             BuildExtraUiIfNeeded();
             WireCraftSlots();
+            InstallExpeditionLayout();
+        }
+
+        private void InstallExpeditionLayout()
+        {
             _expeditionLayout = ExpeditionWorkshopLayout.Install(workshopBackground, craftSlotsRoot, OnClaimReadyClicked);
+            if (_expeditionLayout == null) return;
+            _expeditionLayout.BindSelection(SelectBlueprint, InspectWorkshopJob, OnWorkshopTabChanged);
+            PlayerGuidanceService.Changed += FocusStarterStep;
+            _claimButton = _expeditionLayout.JobClaimButton;
+            _rushButton = _expeditionLayout.JobRushButton;
+            _inspectingWorkshopJob = true;
+            WireRecipePanelButtons();
         }
 
 
         private void OnDestroy()
         {
+            PlayerGuidanceService.Changed -= FocusStarterStep;
             _cts?.Cancel();
             _cts?.Dispose();
             _cts = null;
@@ -207,7 +247,7 @@ namespace Project.Character.UI
             if (_rushButton != null)
             {
                 _rushButton.onClick.RemoveAllListeners();
-                _rushButton.onClick.AddListener(() => _ = OnRushClicked());
+                _rushButton.onClick.AddListener(OnRushClicked);
             }
         }
 
@@ -306,6 +346,7 @@ namespace Project.Character.UI
                 MoveUnder("Slot_5", right);
                 MoveUnder("Slot_6", bottom);
                 MoveUnder("Slot_7", bottom);
+                MoveUnder("Slot_8", bottom);
             }
 
             ApplyEquipmentWorkshopLayoutSettings(layoutRt);
@@ -446,14 +487,20 @@ namespace Project.Character.UI
         {
             if (craftSlotsRoot == null) return;
             EnsureCraftSlotBusyGlowSprite();
-            _slotIcons = new Image[8];
-            _slotBgImages = new Image[8];
-            _slotBgDefaultSprites = new Sprite[8];
-            _slotBgDefaultColors = new Color[8];
-            _slotTimers = new Text[8];
-            _slotSelectionOutlines = new Outline[8];
+            if (FindSlotRecursive(craftSlotsRoot, "Slot_8") == null)
+            {
+                var weapon = FindSlotRecursive(craftSlotsRoot, "Slot_7");
+                if (weapon != null)
+                    Instantiate(weapon.gameObject, weapon.parent, false).name = "Slot_8";
+            }
+            _slotIcons = new Image[EquipmentSlots.Count];
+            _slotBgImages = new Image[EquipmentSlots.Count];
+            _slotBgDefaultSprites = new Sprite[EquipmentSlots.Count];
+            _slotBgDefaultColors = new Color[EquipmentSlots.Count];
+            _slotTimers = new Text[EquipmentSlots.Count];
+            _slotSelectionOutlines = new Outline[EquipmentSlots.Count];
 
-            for (var i = 0; i < 8; i++)
+            for (var i = 0; i < EquipmentSlots.Count; i++)
             {
                 var slot = craftSlotsRoot.Find("Slot_" + i);
                 if (slot == null)
@@ -589,6 +636,7 @@ namespace Project.Character.UI
 
         private void ApplyProfile(CharacterGetRpcResponse resp)
         {
+            WorkshopNavigationBadge.Remember(resp);
             if (hintText != null && (resp == null || !resp.ok))
                 hintText.text = "Профиль: " + (resp == null ? "null" : resp.err);
 
@@ -598,10 +646,19 @@ namespace Project.Character.UI
                 if (hintText != null && p != null)
                 {
                     hintText.text = _expeditionLayout != null
-                        ? "Выберите очередь и рецепт. Готовое снаряжение отправится в сундук."
+                        ? string.Empty
                         : $"Руда: {p.ore}   Золото: {p.gold}   Слитки: зел. {CountDef(resp, "ingot_green")}, син. {CountDef(resp, "ingot_blue")}, фиол. {CountDef(resp, "ingot_purple")}, тесс. {CountDef(resp, "tesseract")}\n" +
                           "Крафт по таймеру; готовое — «Забрать в сундук».";
                 }
+            }
+
+            if (_expeditionLayout != null)
+            {
+                RebuildBlueprints();
+                UpdateSlotTimersAndIcons();
+                UpdateDetailPanel();
+                FocusStarterStep();
+                return;
             }
 
             UpdateSlotTimersAndIcons();
@@ -627,19 +684,152 @@ namespace Project.Character.UI
             UpdateSlotSelectionVisual();
             UpdateItemStatsVisibility();
             UpdateButtonsRootVisibility();
-            if (_expeditionLayout != null && WorkshopState(slotIndex) == WorkshopSlotState.Empty)
-                _expeditionLayout.OpenRecipes();
+        }
+
+        private void RebuildBlueprints()
+        {
+            var scope = LocalAccountCacheScope.Current;
+            if (!string.Equals(scope, _blueprintScope, StringComparison.Ordinal))
+            {
+                _blueprintScope = scope;
+                _currentVisitHighlights.Clear();
+                _knownVisitRecipes.Clear();
+                _selectedOutputDefId = null;
+                _selectedSlot = -1;
+                _workbenchOpened = false;
+                _lastRush = default;
+                _expeditionLayout.CloseBlueprintDetails();
+                _expeditionLayout.CloseRushConfirmation();
+                _expeditionLayout.SetJobFeedback(null);
+            }
+            _blueprints.Clear();
+            if (itemCatalog == null || _profile == null || !_profile.ok)
+            {
+                _expeditionLayout.SetBlueprints(_blueprints, true);
+                return;
+            }
+
+            var learned = _profile.learned_recipe_ids ?? Array.Empty<string>();
+            var firstProfile = !_workbenchOpened;
+            if (firstProfile) WorkshopRecipeHighlights.BeginVisit(scope, learned, _currentVisitHighlights);
+            var learnedSomething = false;
+            foreach (var id in learned)
+            {
+                if (string.IsNullOrEmpty(id)) continue;
+                if (_knownVisitRecipes.Add(id) && !firstProfile) learnedSomething |= _currentVisitHighlights.Add(id);
+            }
+            if (learnedSomething) WorkshopRecipeHighlights.SaveKnown(scope, learned);
+            var outputs = new List<ItemDefinition>();
+            foreach (var item in itemCatalog.EnumerateDefinitions())
+                if (item != null && item.Kind == ItemKind.Equipment && item.Tier >= 1 && item.Tier <= 3 &&
+                    (int)item.Slot >= 0 && (int)item.Slot < EquipmentSlots.Count &&
+                    !string.IsNullOrEmpty(item.CraftRecipeId) && itemCatalog.Get(item.CraftRecipeId)?.Kind == ItemKind.Recipe)
+                    outputs.Add(item);
+            outputs.Sort((left, right) =>
+            {
+                var rarity = left.Quality.CompareTo(right.Quality);
+                if (rarity != 0) return rarity;
+                var tier = left.Tier.CompareTo(right.Tier);
+                return tier != 0 ? tier : StringComparer.Ordinal.Compare(left.ItemId, right.ItemId);
+            });
+            foreach (var item in outputs)
+            {
+                var known = IsRecipeLearnedForCraft(item.CraftRecipeId);
+                var equipped = known && _profile.equipment_def_ids != null &&
+                    Array.IndexOf(_profile.equipment_def_ids, item.ItemId) >= 0;
+                var inChest = known ? CountDef(_profile, item.ItemId) : 0;
+                string ownership;
+                if (!known)
+                    ownership = CountDef(_profile, item.CraftRecipeId) > 0 ? "Чертёж в сундуке" : "Не получен";
+                else if (equipped)
+                    ownership = inChest > 0 ? $"На герое · в сундуке ×{inChest}" : "На герое";
+                else
+                    ownership = inChest > 0 ? $"В сундуке ×{inChest}" : "Нет предмета";
+                _blueprints.Add(new ExpeditionWorkshopLayout.Blueprint
+                {
+                    outputId = item.ItemId,
+                    name = string.IsNullOrWhiteSpace(item.DisplayName) ? item.ItemId : item.DisplayName,
+                    category = $"Тир {item.Tier} · {WorkshopCraftRules.QualityRu(item.Quality)}",
+                    slot = (int)item.Slot,
+                    icon = itemCatalog.GetDisplayIcon(item),
+                    accent = EquipmentSlotView.QualitySlotColor(item.Quality),
+                    learned = known,
+                    unread = known && _currentVisitHighlights.Contains(item.CraftRecipeId),
+                    ownership = ownership,
+                    owned = equipped || inChest > 0,
+                });
+            }
+            _expeditionLayout.SetBlueprints(_blueprints, firstProfile);
+            if (firstProfile)
+            {
+                var openBlueprints = _blueprints.Exists(row => row.unread);
+                _expeditionLayout.SetTab(openBlueprints);
+                _inspectingWorkshopJob = !openBlueprints;
+            }
+            _workbenchOpened = true;
+        }
+
+        private void OnWorkshopTabChanged(bool blueprints)
+        {
+            _expeditionLayout.SetJobFeedback(null);
+            _inspectingWorkshopJob = !blueprints;
+            _selectedOutputDefId = null;
+            _selectedSlot = -1;
+            UpdateWorkbenchJobs();
+            UpdateDetailPanel();
+        }
+
+        private void SelectBlueprint(string outputId)
+        {
+            var item = itemCatalog != null ? itemCatalog.Get(outputId) : null;
+            if (_profile == null || !_profile.ok || item == null || !_blueprints.Exists(row => row.outputId == outputId)) return;
+            var scope = LocalAccountCacheScope.Current;
+            if (!string.Equals(scope, _blueprintScope, StringComparison.Ordinal)) return;
+            _inspectingWorkshopJob = false;
+            _selectedOutputDefId = item.ItemId;
+            _selectedSlot = (int)item.Slot;
+            UpdateDetailPanel();
+            _expeditionLayout.OpenBlueprintDetails();
+        }
+
+        private void FocusStarterStep()
+        {
+            if (_expeditionLayout == null || _profile?.ok != true) return;
+            var scope = LocalAccountCacheScope.Current;
+            var stage = PlayerGuidanceService.Current?.starter_stage;
+            if (scope == null || scope != _blueprintScope || scope == _starterFocusScope && stage == _starterFocusStage) return;
+            if (stage == "craft" && IsRecipeLearnedForCraft(PlayerGuidanceService.StarterRecipe))
+            {
+                _expeditionLayout.SetTab(true);
+                SelectBlueprint(PlayerGuidanceService.StarterItem);
+            }
+            else if (stage == "collect" && GetWorkshopOut((int)EquipmentSlotId.Helmet) == PlayerGuidanceService.StarterItem)
+                InspectWorkshopJob((int)EquipmentSlotId.Helmet);
+            else
+                return;
+            _starterFocusScope = scope;
+            _starterFocusStage = stage;
+        }
+
+        private void InspectWorkshopJob(int slotIndex)
+        {
+            if (WorkshopState(slotIndex) == WorkshopSlotState.Empty) return;
+            _expeditionLayout.SetTab(false);
+            _expeditionLayout.SetJobFeedback(null);
+            _inspectingWorkshopJob = true;
+            _selectedSlot = slotIndex;
+            _selectedOutputDefId = GetWorkshopOut(slotIndex);
+            UpdateSlotTimersAndIcons();
+            UpdateDetailPanel();
         }
 
         private void OnClaimReadyClicked()
         {
             if (_craftRequestInFlight || _profile == null || !_profile.ok) return;
-            // An explicit click claims one ready production queue through the same guarded action.
-            for (var i = 0; i < 8; i++)
+            for (var i = 0; i < EquipmentSlots.Count; i++)
             {
                 if (WorkshopState(i) != WorkshopSlotState.Ready) continue;
-                OnSlotClicked(i);
-                _ = OnClaimClicked();
+                _ = ClaimAtSlot(i);
                 return;
             }
         }
@@ -655,38 +845,128 @@ namespace Project.Character.UI
             return WorkshopSlotState.Ready;
         }
 
+        private bool HasRunningWorkshopCraft()
+        {
+            var now = NowUnix();
+            for (var i = 0; i < EquipmentSlots.Count; i++)
+                if (!string.IsNullOrEmpty(GetWorkshopOut(i)) && GetWorkshopEnd(i) > now)
+                    return true;
+            return false;
+        }
+
         private async Task OnCreateClicked()
         {
             if (_craftRequestInFlight || _profile == null || !_profile.ok || _selectedSlot < 0 || string.IsNullOrEmpty(_selectedOutputDefId))
                 return;
             var slot = _selectedSlot;
             var output = _selectedOutputDefId;
+            if (_inspectingWorkshopJob || HasRunningWorkshopCraft() || WorkshopState(slot) != WorkshopSlotState.Empty)
+            {
+                UpdateDetailPanel();
+                return;
+            }
             var definition = itemCatalog != null ? itemCatalog.Get(output) : null;
-            if (definition == null) return;
+            if (definition == null || !IsRecipeLearnedForCraft(definition.CraftRecipeId)) return;
             GetDisplayedCraftCost(definition, out _, out _, out var shownIngots, out _, out _);
-            await RunCraftRequestAsync(ct => CharacterProfileService.WorkshopCraftStartAsync(slot, output, shownIngots, ct), ExpeditionCue.CraftStart, output);
+            await RunCraftRequestAsync(ct => CharacterProfileService.WorkshopCraftStartAsync(slot, output, shownIngots, ct),
+                ExpeditionCue.CraftStart, output, () =>
+                {
+                    if (_expeditionLayout == null || GetWorkshopOut(slot) != output) return;
+                    _expeditionLayout.CloseBlueprintDetails();
+                    InspectWorkshopJob(slot);
+                });
         }
 
         private async Task OnClaimClicked()
         {
-            if (_craftRequestInFlight || _profile == null || !_profile.ok || _selectedSlot < 0) return;
+            if (_craftRequestInFlight || _profile == null || !_profile.ok || WorkshopState(_selectedSlot) != WorkshopSlotState.Ready) return;
             await ClaimAtSlot(_selectedSlot);
         }
 
-        private async Task OnRushClicked()
+        private void OnRushClicked()
         {
-            if (_craftRequestInFlight || _profile == null || !_profile.ok || _selectedSlot < 0) return;
-            if (WorkshopState(_selectedSlot) != WorkshopSlotState.Busy) return;
             var slot = _selectedSlot;
-            await RunCraftRequestAsync(ct => CharacterProfileService.WorkshopCraftRushAsync(slot, ct), ExpeditionCue.CraftStart);
+            if (_expeditionLayout == null || !CanOpenRush(slot)) return;
+            var output = GetWorkshopOut(slot);
+            var end = GetWorkshopEnd(slot);
+            var scope = LocalAccountCacheScope.Current;
+            var item = itemCatalog != null ? itemCatalog.Get(output) : null;
+            var title = item?.DisplayName ?? output;
+            var remaining = Math.Max(0, end - NowUnix());
+            var gold = _profile.progression?.gold ?? 0;
+            var terms = _profile.workshop_rush;
+            var rushGold = Math.Max(1, terms?.gold ?? RushGold);
+            var rushSeconds = Math.Max(1, terms?.seconds ?? RushSeconds);
+            var price = rushGold.ToString("N0", CultureInfo.GetCultureInfo("ru-RU"));
+            var choices = new List<ExpeditionWorkshopLayout.RushChoice>(4)
+            {
+                RushOption("", "Золото", $"{price} золота · есть {gold.ToString("N0", CultureInfo.GetCultureInfo("ru-RU"))}",
+                    ExpeditionResourceIcons.Get("gold"), gold >= rushGold, rushSeconds, remaining),
+            };
+            foreach (var boost in CraftBoosts)
+            {
+                var definition = itemCatalog != null ? itemCatalog.Get(boost.id) : null;
+                var quantity = CountDef(_profile, boost.id);
+                choices.Add(RushOption(boost.id, definition?.DisplayName ?? boost.name, $"1 шт. · в сундуке {quantity}",
+                    itemCatalog != null ? itemCatalog.GetDisplayIcon(definition) : null, quantity > 0,
+                    RushBoostSeconds(terms, boost.id, boost.seconds), remaining));
+            }
+            _expeditionLayout.OpenRushConfirmation(title, item?.Quality, choices, boostId =>
+            {
+                if (!string.Equals(scope, LocalAccountCacheScope.Current, StringComparison.Ordinal) ||
+                    !CanOpenRush(slot) || GetWorkshopOut(slot) != output || GetWorkshopEnd(slot) != end)
+                {
+                    _expeditionLayout.SetJobFeedback("Изготовление изменилось. Проверьте верстак.");
+                    return;
+                }
+                var canPay = string.IsNullOrEmpty(boostId) ? (_profile.progression?.gold ?? 0) >= rushGold
+                    : CountDef(_profile, boostId) > 0;
+                if (!canPay)
+                {
+                    _expeditionLayout.SetJobFeedback("Не хватает выбранного ресурса для ускорения.");
+                    return;
+                }
+                if (_lastRush.scope != scope || _lastRush.slot != slot || _lastRush.endsAt != end ||
+                    _lastRush.output != output || _lastRush.boost != boostId || string.IsNullOrEmpty(_lastRush.request))
+                    _lastRush = (scope, slot, end, output, boostId, Guid.NewGuid().ToString());
+                var requestId = _lastRush.request;
+                var expectedSeconds = string.IsNullOrEmpty(boostId) ? rushSeconds : RushBoostSeconds(terms, boostId, 0);
+                if (expectedSeconds <= 0) expectedSeconds = Array.Find(CraftBoosts, x => x.id == boostId).seconds;
+                _ = RunCraftRequestAsync(ct => CharacterProfileService.WorkshopCraftRushAsync(slot, boostId, output, end, requestId,
+                    string.IsNullOrEmpty(boostId) ? rushGold : 0, expectedSeconds, ct),
+                    ExpeditionCue.CraftStart);
+            });
         }
+
+        private static int RushBoostSeconds(WorkshopRushTerms terms, string id, int fallback)
+        {
+            if (terms?.boosts != null)
+                foreach (var row in terms.boosts)
+                    if (row != null && row.def_id == id && row.seconds > 0) return row.seconds;
+            return fallback;
+        }
+
+        private static ExpeditionWorkshopLayout.RushChoice RushOption(string id, string title, string cost, Sprite icon,
+            bool available, int seconds, int remaining)
+        {
+            return new ExpeditionWorkshopLayout.RushChoice
+            {
+                definitionId = id, title = title, cost = cost, icon = icon, available = available,
+                duration = "−" + FormatJobTime(seconds),
+                after = seconds >= remaining ? "Изделие будет готово сразу." : $"Осталось {FormatJobTime(remaining)} → {FormatJobTime(remaining - seconds)}",
+            };
+        }
+
+        private bool CanOpenRush(int slot) => !_craftRequestInFlight && _profile != null && _profile.ok &&
+            WorkshopState(slot) == WorkshopSlotState.Busy;
 
         private async Task ClaimAtSlot(int slotIndex)
         {
             await RunCraftRequestAsync(ct => CharacterProfileService.WorkshopCraftClaimAsync(slotIndex, ct), ExpeditionCue.RewardClaim);
         }
 
-        private async Task RunCraftRequestAsync(Func<CancellationToken, Task<CharacterGetRpcResponse>> request, ExpeditionCue successCue, string quoteOutputId = null)
+        private async Task RunCraftRequestAsync(Func<CancellationToken, Task<CharacterGetRpcResponse>> request, ExpeditionCue successCue,
+            string quoteOutputId = null, Action afterSuccess = null)
         {
             if (_craftRequestInFlight) return;
             SyncCraftQuoteScope();
@@ -694,6 +974,7 @@ namespace Project.Character.UI
             var requestGeneration = ++_craftQuoteGeneration;
             var requestOwner = _activeCraftRequest = ++_craftRequestSerial;
             _craftRequestInFlight = true;
+            if (_expeditionLayout != null) UpdateWorkbenchJobs();
             foreach (var button in new[] { _createButton, _claimButton, _rushButton })
                 if (button != null) button.interactable = false;
             _cts?.Cancel();
@@ -711,14 +992,33 @@ namespace Project.Character.UI
                 if (resp == null || !resp.ok)
                 {
                     if (resp?.err == "craft_quote_changed" && !ApplyChangedCraftQuote(resp.craft_quote, quoteOutputId, requestScope, requestGeneration)) return;
+                    if (resp?.err == "workshop_rush_quote_changed" && resp.workshop_rush != null && _profile != null)
+                        _profile.workshop_rush = resp.workshop_rush;
+                    if (resp?.err == "workshop_busy" || resp?.err == "workshop_slot_changed" || resp?.err == "craft_already_ready" ||
+                        resp?.err == "workshop_rush_quote_changed")
+                    {
+                        var latest = await CharacterProfileService.GetAsync(ct).ConfigureAwait(true);
+                        if (this == null || ct.IsCancellationRequested || requestOwner != _activeCraftRequest ||
+                            !string.Equals(requestScope, LocalAccountCacheScope.Current, StringComparison.Ordinal)) return;
+                        if (latest != null && latest.ok)
+                        {
+                            _profile = latest;
+                            ApplyProfile(latest);
+                        }
+                    }
                     ExpeditionAudio.Play(ExpeditionCue.UiBlocked);
-                    if (hintText != null) hintText.text = "Ошибка: " + (resp == null ? "нет ответа от мастерской" : ErrToRu(resp.err));
+                    var message = "Ошибка: " + (resp == null ? "нет ответа от мастерской" : ErrToRu(resp.err));
+                    if (hintText != null) hintText.text = message;
+                    if (_inspectingWorkshopJob) _expeditionLayout?.SetJobFeedback(message);
+                    else _expeditionLayout?.SetRecipeFeedback(message);
                     return;
                 }
                 craftConfirmed = true;
                 ExpeditionAudio.Play(successCue);
                 _profile = resp;
                 ApplyProfile(resp);
+                PlayerGuidanceService.RequestRefresh(true);
+                afterSuccess?.Invoke();
             }
             catch (OperationCanceledException) { }
             catch (Exception e)
@@ -727,7 +1027,10 @@ namespace Project.Character.UI
                 SyncCraftQuoteScope();
                 if (requestOwner != _activeCraftRequest || requestGeneration != _craftQuoteGeneration ||
                     !string.Equals(requestScope, _quoteAccountScope, StringComparison.Ordinal)) return;
-                if (hintText != null) hintText.text = "Связь с мастерской прервана. Попробуйте ещё раз.";
+                const string ConnectionLost = "Связь с мастерской прервана. Попробуйте ещё раз.";
+                if (hintText != null) hintText.text = ConnectionLost;
+                if (_inspectingWorkshopJob) _expeditionLayout?.SetJobFeedback(ConnectionLost);
+                else _expeditionLayout?.SetRecipeFeedback(ConnectionLost);
                 if (!craftConfirmed) ExpeditionAudio.Play(ExpeditionCue.UiBlocked);
                 Debug.LogWarning("[Workshop] Craft request failed: " + e.Message);
             }
@@ -737,6 +1040,7 @@ namespace Project.Character.UI
                 {
                     _craftRequestInFlight = false;
                     _activeCraftRequest = 0;
+                    if (_expeditionLayout != null) UpdateWorkbenchJobs();
                     UpdateDetailPanel();
                 }
             }
@@ -798,11 +1102,8 @@ namespace Project.Character.UI
                 {
                     _selectedOutputDefId = idCopy;
                     UpdateDetailPanel();
-                    UpdateRecipeSelectionVisual();
-                    if (_expeditionLayout != null) _expeditionLayout.CloseRecipes();
                 });
                 _recipeRows.Add(line);
-                if (_expeditionLayout != null) _expeditionLayout.StyleRecipeRow(line, false);
             }
 
             if (_recipeRows.Count == 0 && _recipeHeader != null)
@@ -823,15 +1124,6 @@ namespace Project.Character.UI
 
             AutoSelectFirstLearnedRecipe(firstLearnedId);
             UpdateItemStatsVisibility();
-            UpdateRecipeSelectionVisual();
-        }
-
-        private void UpdateRecipeSelectionVisual()
-        {
-            if (_expeditionLayout == null) return;
-            foreach (var row in _recipeRows)
-                if (row != null) _expeditionLayout.StyleRecipeRow(row,
-                    row.name == "Recipe_" + _selectedOutputDefId);
         }
 
         private void AddRecipeOwnedStatusLabel(Transform recipeLine, ItemDefinition def)
@@ -969,17 +1261,18 @@ namespace Project.Character.UI
                 UpdateCreateButtonVisual(false, null, false, null);
                 if (_createButton != null) _createButton.interactable = false;
                 if (_claimButton != null) _claimButton.gameObject.SetActive(false);
+                if (_rushButton != null) _rushButton.gameObject.SetActive(false);
                 return;
             }
 
             var st = WorkshopState(_selectedSlot);
             _lastSelectedDetailState = (int)st;
-            if (st == WorkshopSlotState.Ready)
+            if (st == WorkshopSlotState.Ready && (_expeditionLayout == null || _inspectingWorkshopJob))
             {
                 var oid = GetWorkshopOut(_selectedSlot);
                 var def = itemCatalog != null ? itemCatalog.Get(oid) : null;
                 _detailText.text = "Готово: " + (def != null ? def.DisplayName : oid) + " — заберите в сундук.";
-                UpdateItemStatsPreview(def);
+                UpdateItemStatsPreview(def, "Изделие готово. Заберите его в сундук.");
                 UpdateCreateButtonVisual(false, null, false, null);
                 if (_createButton != null) _createButton.interactable = false;
                 if (_rushButton != null) _rushButton.gameObject.SetActive(false);
@@ -991,20 +1284,20 @@ namespace Project.Character.UI
                 return;
             }
 
-            if (st == WorkshopSlotState.Busy)
+            if (st == WorkshopSlotState.Busy && (_expeditionLayout == null || _inspectingWorkshopJob))
             {
                 var oid = GetWorkshopOut(_selectedSlot);
                 var def = itemCatalog != null ? itemCatalog.Get(oid) : null;
                 var craftTitle = (def != null && !string.IsNullOrEmpty(def.DisplayName)) ? def.DisplayName : (def != null ? def.ItemId : oid);
                 _detailText.text = "Идёт крафт: " + craftTitle;
-                UpdateItemStatsPreview(def);
+                UpdateItemStatsPreview(def, "Ускорить можно за золото или предмет из сундука.");
                 UpdateCreateButtonVisual(false, null, false, null);
                 if (_createButton != null) _createButton.interactable = false;
                 if (_claimButton != null) _claimButton.gameObject.SetActive(false);
                 if (_rushButton != null)
                 {
-                    _rushButton.gameObject.SetActive(true);
-                    _rushButton.interactable = !_craftRequestInFlight && (_profile.progression?.gold ?? 0) >= 500;
+                    _rushButton.gameObject.SetActive(_expeditionLayout != null);
+                    _rushButton.interactable = CanOpenRush(_selectedSlot);
                 }
                 return;
             }
@@ -1022,9 +1315,7 @@ namespace Project.Character.UI
             }
 
             var od = itemCatalog.Get(_selectedOutputDefId);
-            var tier = od != null ? od.Tier : 1;
-            if (tier < 1) tier = 1;
-            if (tier > 3) tier = 3;
+            var recipeLearned = od != null && IsRecipeLearnedForCraft(od.CraftRecipeId);
 
             GetDisplayedCraftCost(od, out var needOre, out var needGold, out var needIngotN, out var ingotId, out var needTess);
 
@@ -1038,10 +1329,18 @@ namespace Project.Character.UI
 
             AppendFodderLines(sb, od);
 
-            sb.Append($"Время: {FormatDuration(WorkshopCraftRules.CraftDurationSeconds(od))}");
+            sb.Append($"Время: {FormatDuration(DisplayedCraftDuration(od))}");
             _detailText.supportRichText = true;
             _detailText.text = sb.ToString();
-            UpdateItemStatsPreview(od);
+            var acquisition = recipeLearned || od == null ? null : WorkshopCraftRules.RecipeAcquisition(od);
+            if (acquisition != null)
+            {
+                var next = CountDef(_profile, od.CraftRecipeId) > 0
+                    ? "Чертёж уже в сундуке. Изучите его на экране «Герой»."
+                    : "Изучите чертёж, чтобы начать изготовление.";
+                acquisition = next + "\n" + acquisition;
+            }
+            UpdateItemStatsPreview(od, acquisition);
 
             var ore = _profile.progression?.ore ?? 0;
             var gold = _profile.progression?.gold ?? 0;
@@ -1050,8 +1349,7 @@ namespace Project.Character.UI
             var fodderOk = CraftFodderOk(od, _selectedSlot);
             var resOk = ore >= needOre && gold >= needGold && ing >= needIngotN && tess >= needTess;
             var okRes = fodderOk && resOk;
-            var recipeLearned = IsRecipeLearnedForCraft(od != null ? od.CraftRecipeId : "");
-            var canCraft = okRes && recipeLearned;
+            var canCraft = okRes && recipeLearned && st == WorkshopSlotState.Empty && !HasRunningWorkshopCraft();
             UpdateCreateButtonVisual(canCraft, od, true, BuildCraftShortfallLines(od, ore, gold, ing, tess, needOre, needGold, needIngotN, ingotId, needTess, fodderOk, resOk));
             if (_createButton != null)
                 _createButton.interactable = canCraft && !_craftRequestInFlight;
@@ -1082,17 +1380,16 @@ namespace Project.Character.UI
 
             if (_expeditionLayout != null)
             {
-                var occupied = _selectedSlot >= 0 && WorkshopState(_selectedSlot) != WorkshopSlotState.Empty;
-                _createButton.gameObject.SetActive(!occupied);
+                _createButton.gameObject.SetActive(!_inspectingWorkshopJob && recipeSelected && od != null &&
+                    IsRecipeLearnedForCraft(od.CraftRecipeId));
                 if (_createButtonStatusIcon != null) _createButtonStatusIcon.gameObject.SetActive(false);
                 if (_createButtonLabel != null)
                 {
-                    _createButtonLabel.text = canCraft ? "СОЗДАТЬ" : recipeSelected ? "НЕ ХВАТАЕТ МАТЕРИАЛОВ" : "ВЫБЕРИТЕ РЕЦЕПТ";
+                    _createButtonLabel.text = canCraft ? "Создать" : HasRunningWorkshopCraft() ? "Верстак занят" :
+                        _selectedSlot >= 0 && WorkshopState(_selectedSlot) == WorkshopSlotState.Ready ? "Заберите готовое изделие" : "Не хватает материалов";
                     _createButtonLabel.color = canCraft && !_craftRequestInFlight
                         ? ExpeditionWorkshopLayout.Ink : ExpeditionWorkshopLayout.Ivory;
                 }
-                if (!canCraft && !string.IsNullOrWhiteSpace(shortfallText) && _detailText != null)
-                    _detailText.text += "\n<color=#D5A47C>Не хватает: " + shortfallText + "</color>";
                 return;
             }
 
@@ -1211,13 +1508,25 @@ namespace Project.Character.UI
             };
         }
 
-        private void UpdateItemStatsPreview(ItemDefinition def)
+        private void UpdateItemStatsPreview(ItemDefinition def, string note = null)
         {
             if (_expeditionLayout != null)
             {
                 var icon = def != null && itemCatalog != null ? itemCatalog.GetDisplayIcon(def) : null;
-                _expeditionLayout.SetItemPreview(icon, def != null ? "◷ " + FormatDuration(WorkshopCraftRules.CraftDurationSeconds(def)) : "",
-                    _profile != null && _profile.ok && _selectedSlot >= 0 && WorkshopState(_selectedSlot) == WorkshopSlotState.Empty);
+                if (_inspectingWorkshopJob)
+                {
+                    var title = def?.DisplayName ?? _selectedOutputDefId;
+                    var message = title != null ? note : _profile == null ? "Загружаем мастерскую…" : "Выберите изученный рецепт в чертежах.";
+                    var stats = DescribeWorkshopStats(def).Where(s => s.Icon != null).Select(s => (s.Icon, s.Value)).ToArray();
+                    _expeditionLayout.SetJobPreview(icon, title, def?.Quality, stats, def?.Description, message);
+                    return;
+                }
+                var summary = string.Join(" · ", DescribeWorkshopStats(def).Select(s => s.BlueprintText));
+                _expeditionLayout.SetPreview(icon, def != null ? EquipmentSlotView.QualitySlotColor(def.Quality) : Color.clear,
+                    def != null ? def.DisplayName : null, summary, def?.Description,
+                    def != null ? "Время · " + FormatDuration(DisplayedCraftDuration(def)) : null,
+                    note ?? (def == null ? "Откройте изученный рецепт во вкладке «Чертежи»." : null));
+                return;
             }
             if (_itemStatsText == null) return;
             UpdateItemStatsVisibility();
@@ -1231,6 +1540,33 @@ namespace Project.Character.UI
             }
 
             _itemStatsText.text = BuildCraftStatsSummary(def);
+        }
+
+        private static IEnumerable<(string Icon, string Value, string BlueprintText)> DescribeWorkshopStats(ItemDefinition item)
+        {
+            if (item == null) yield break;
+            if (item.Slot == EquipmentSlotId.Relic)
+            {
+                var amount = System.Text.RegularExpressions.Regex.Match(item.Description ?? "", @"\d+").Value;
+                var id = item.ItemId ?? "";
+                if (amount.Length > 0 && id.StartsWith("relic_capacitor_", StringComparison.Ordinal))
+                    yield return ("stat-mana", "+" + amount, "+" + amount + " маны за ход");
+                else if (amount.Length > 0 && id.StartsWith("relic_bastion_", StringComparison.Ordinal))
+                    yield return ("stat-armor", "−" + amount + "%", "−" + amount + "% входящего урона");
+                else if (amount.Length > 0 && id.StartsWith("relic_echo_", StringComparison.Ordinal))
+                    yield return ("stat-healing", "+" + amount + "%", "+" + amount + "% к лечению");
+                else
+                    yield return (null, "", "Эффект реликвии");
+                yield break;
+            }
+            foreach (var (id, icon) in WorkshopStats)
+            {
+                var points = id == StatId.CritChance;
+                var value = item.GetStatValue(id) * (points ? 100f : 1f);
+                if (Mathf.Abs(value) < .0001f) continue;
+                var formatted = value.ToString("+0.##;-0.##", CultureInfo.GetCultureInfo("ru-RU"));
+                yield return (icon, formatted + (points ? "%" : ""), StatNameRu(id) + " " + formatted + (points ? " п.п." : ""));
+            }
         }
 
         private string BuildCraftStatsSummary(ItemDefinition def)
@@ -1259,6 +1595,8 @@ namespace Project.Character.UI
             var coloredTitle = ColorizeRichText(title, previewColor);
             var coloredQuality = ColorizeRichText(qualityRu, previewColor);
             var head = $"{coloredTitle}  ·  T{def.Tier}, {coloredQuality}";
+            if (def.Slot == EquipmentSlotId.Relic)
+                return head + "\n" + def.Description;
             if (lines.Count == 0)
                 return head + "\n— в каталоге нет бонусов к статам (или они нулевые).";
             return head + "\n" + string.Join("\n", lines);
@@ -1515,11 +1853,16 @@ namespace Project.Character.UI
 
         private void UpdateSlotTimersAndIcons()
         {
+            if (_expeditionLayout != null)
+            {
+                UpdateWorkbenchJobs();
+                return;
+            }
             if (_slotTimers == null || _profile == null || !_profile.ok) return;
             if (_expeditionLayout == null) EnsureCraftSlotBusyGlowSprite();
             var becameReady = false;
 
-            for (var i = 0; i < 8; i++)
+            for (var i = 0; i < EquipmentSlots.Count; i++)
             {
                 var wOut = GetWorkshopOut(i);
                 var wEnd = GetWorkshopEnd(i);
@@ -1548,10 +1891,7 @@ namespace Project.Character.UI
 
                 if (_slotBgImages != null && _slotBgImages[i] != null)
                 {
-                    if (_expeditionLayout != null)
-                        _expeditionLayout.SetQueueState(i, crafting, crafting && wEnd <= NowUnix(),
-                            crafting && outDef != null ? 1f - Mathf.Clamp01((float)(wEnd - NowUnix()) / Mathf.Max(1, WorkshopCraftRules.CraftDurationSeconds(outDef))) : 0f);
-                    else if (crafting && craftSlotBusyGlowSprite != null)
+                    if (crafting && craftSlotBusyGlowSprite != null)
                     {
                         _slotBgImages[i].sprite = craftSlotBusyGlowSprite;
                         var glow = outDef != null ? outDef.ColorDisplayName : Color.white;
@@ -1577,9 +1917,71 @@ namespace Project.Character.UI
             }
 
             if (becameReady) ExpeditionAudio.Play(ExpeditionCue.CraftReady);
-            // A completed timer must reveal Claim immediately, without requiring another server refresh.
-            if (_expeditionLayout != null && _selectedSlot >= 0 && _lastSelectedDetailState != (int)WorkshopState(_selectedSlot))
-                UpdateDetailPanel();
+        }
+
+        private void UpdateWorkbenchJobs()
+        {
+            _workbenchJobs.Clear();
+            var now = NowUnix();
+            var running = 0;
+            var ready = 0;
+            var becameReady = false;
+            var active = default(ExpeditionWorkshopLayout.Job);
+            var first = -1;
+            for (var i = 0; i < EquipmentSlots.Count; i++)
+            {
+                var outputId = _profile != null && _profile.ok ? GetWorkshopOut(i) : "";
+                var occupied = !string.IsNullOrEmpty(outputId);
+                var deadline = GetWorkshopEnd(i);
+                var finished = occupied && deadline <= now;
+                if (_craftReadyAudio.Observe(i, occupied, finished)) becameReady = true;
+                if (!occupied) continue;
+                var item = itemCatalog != null ? itemCatalog.Get(outputId) : null;
+                var job = new ExpeditionWorkshopLayout.Job
+                {
+                    slot = i,
+                    title = string.IsNullOrWhiteSpace(item?.DisplayName) ? outputId : item.DisplayName,
+                    icon = itemCatalog != null && item != null ? itemCatalog.GetDisplayIcon(item) : null,
+                    quality = item?.Quality,
+                    ready = finished,
+                    remaining = finished ? null : FormatJobTime(deadline - now),
+                    progress = finished ? 1f : 1f - Mathf.Clamp01((float)(deadline - now) / JobCraftDuration(item, i, deadline)),
+                };
+                _workbenchJobs.Add(job);
+                if (finished) ready++;
+                else running++;
+                if (first >= 0 && (finished || !active.ready && (!_inspectingWorkshopJob || i != _selectedSlot))) continue;
+                first = i;
+                active = job;
+            }
+            var selectionChanged = false;
+            if (!_expeditionLayout.ShowingBlueprints)
+            {
+                _inspectingWorkshopJob = true;
+                var selectedOutput = GetWorkshopOut(_selectedSlot);
+                if (string.IsNullOrEmpty(selectedOutput))
+                {
+                    selectionChanged = _selectedSlot != first;
+                    _selectedSlot = first;
+                    selectedOutput = GetWorkshopOut(first);
+                }
+                selectionChanged |= !string.Equals(_selectedOutputDefId, selectedOutput, StringComparison.Ordinal);
+                _selectedOutputDefId = string.IsNullOrEmpty(selectedOutput) ? null : selectedOutput;
+            }
+            _expeditionLayout.SetWorkState(active, running, ready, !_craftRequestInFlight);
+            _expeditionLayout.SetJobs(_workbenchJobs, _inspectingWorkshopJob ? _selectedSlot : -1);
+            if (becameReady) ExpeditionAudio.Play(ExpeditionCue.CraftReady);
+            var hasRunning = running > 0;
+            var selectedState = _selectedSlot >= 0 ? (int)WorkshopState(_selectedSlot) : -1;
+            if (!selectionChanged && _hasRunningWorkshopCraft == hasRunning && _lastSelectedDetailState == selectedState) return;
+            _hasRunningWorkshopCraft = hasRunning;
+            UpdateDetailPanel();
+        }
+
+        private static string FormatJobTime(int seconds)
+        {
+            var span = TimeSpan.FromSeconds(Mathf.Max(0, seconds));
+            return $"{(int)span.TotalHours:00}:{span.Minutes:00}:{span.Seconds:00}";
         }
 
         private void EnsureCraftSlotBusyGlowSprite()
@@ -1644,11 +2046,42 @@ namespace Project.Character.UI
             return $"{m}:{s:00}";
         }
 
+        private static int DisplayedCraftDuration(ItemDefinition item, long jobDeadline = 0)
+        {
+            var duration = WorkshopCraftRules.CraftDurationSeconds(item);
+            if (item?.ItemId != PlayerGuidanceService.StarterItem) return duration;
+            var guidance = PlayerGuidanceService.Current;
+            var isStarterCraft = jobDeadline == 0 ? guidance?.starter_fast_craft == true : guidance?.starter_craft_ends_at == jobDeadline;
+            return isStarterCraft
+                ? Math.Min(duration, PlayerGuidanceService.StarterCraftSeconds) : duration;
+        }
+
+        private int JobCraftDuration(ItemDefinition item, int slot, int deadline)
+        {
+            var persisted = _profile?.workshop_duration_seconds;
+            if (persisted != null && slot < persisted.Length && persisted[slot] > 0)
+                return persisted[slot];
+
+            var duration = DisplayedCraftDuration(item, deadline);
+            if (item?.ItemId?.StartsWith("eq_t1_", StringComparison.Ordinal) != true) return duration;
+            // Existing equipment jobs predate the saved duration and used a fixed timer by quality.
+            var oldMinutes = item.Quality switch
+            {
+                ItemQualityTier.Rare => 120,
+                ItemQualityTier.Epic => 180,
+                ItemQualityTier.Legendary => 300,
+                _ => 60,
+            };
+            return Math.Min(duration, oldMinutes * 60);
+        }
+
         private static string FormatDuration(int sec)
         {
             if (sec < 60) return sec + " с";
-            if (sec % 3600 == 0) return sec / 3600 + " ч";
-            return sec / 60 + " мин";
+            var hours = sec / 3600;
+            var minutes = sec % 3600 / 60;
+            if (hours == 0) return minutes + " мин";
+            return minutes == 0 ? hours + " ч" : $"{hours} ч {minutes} мин";
         }
 
         private static string ErrToRu(string err)
@@ -1657,6 +2090,7 @@ namespace Project.Character.UI
             switch (err)
             {
                 case "recipe_not_learned": return "рецепт не изучен";
+                case "workshop_busy": return "дождитесь окончания текущего изготовления";
                 case "not_enough_ore": return "мало руды";
                 case "not_enough_gold": return "мало золота";
                 case "not_enough_ingots": return "мало слитков";
@@ -1669,7 +2103,6 @@ namespace Project.Character.UI
                 case "bad_output": return "не указан предмет";
                 case "bad_slot_index": return "неверный слот";
                 case "wrong_workshop_slot": return "предмет не для этого слота";
-                case "workshop_busy": return "слот занят крафтом";
                 case "claim_first": return "заберите готовое из слота";
                 case "empty_workshop_slot": return "слот пуст";
                 case "craft_not_ready": return "ещё не готово";
@@ -1685,6 +2118,12 @@ namespace Project.Character.UI
                 case "session_stale": return "сессия устарела";
                 case "session_epoch_required": return "нужен session_epoch";
                 case "craft_already_ready": return "уже готово — заберите предмет";
+                case "workshop_rush_update_required": return "этот способ ускорения станет доступен после обновления сервера";
+                case "workshop_rush_quote_changed": return "условия ускорения обновились; откройте ускорение ещё раз и проверьте цену и время";
+                case "workshop_slot_changed": return "изготовление изменилось. Проверьте верстак";
+                case "not_enough_boost": return "ускорителя больше нет в сундуке";
+                case "bad_rush_request":
+                case "request_id_reused": return "не удалось подтвердить ускорение. Откройте выбор ещё раз";
                 case "not_enough_matter": return "мало материи";
                 case "energy_full": return "энергия на максимуме";
                 case "bad_mode": return "неверный режим покупки";
@@ -1694,6 +2133,56 @@ namespace Project.Character.UI
     }
 
     /// <summary>Согласовано с duel_match3_config (стоимость T1 и длительности по тиру).</summary>
+    internal static class WorkshopRecipeHighlights
+    {
+        private static string KnownKey(string scope) => "workbench.known.recipes." + scope;
+        private static string PendingKey(string scope) => "workbench.pending.recipes." + scope;
+
+        public static void RecordLearned(string scope, string recipeId)
+        {
+            if (string.IsNullOrEmpty(scope) || string.IsNullOrEmpty(recipeId)) return;
+            var pending = Read(PendingKey(scope));
+            if (!pending.Add(recipeId)) return;
+            PlayerPrefs.SetString(PendingKey(scope), string.Join("\n", pending));
+            PlayerPrefs.Save();
+        }
+
+        public static void BeginVisit(string scope, string[] learned, HashSet<string> highlights)
+        {
+            highlights.Clear();
+            if (string.IsNullOrEmpty(scope)) return;
+            var knownKey = KnownKey(scope);
+            var hadSnapshot = PlayerPrefs.HasKey(knownKey);
+            var known = Read(knownKey);
+            var pendingKey = PendingKey(scope);
+            var pending = Read(pendingKey);
+            var legacySeen = !hadSnapshot ? Read("workbench.viewed." + scope) : null;
+            var lastLegacySeen = -1;
+            if (legacySeen != null)
+                for (var i = 0; i < learned.Length; i++)
+                    if (legacySeen.Contains(learned[i])) lastLegacySeen = i;
+            for (var i = 0; i < learned.Length; i++)
+            {
+                var id = learned[i];
+                if (string.IsNullOrEmpty(id)) continue;
+                if (pending.Remove(id) || (hadSnapshot ? !known.Contains(id) : lastLegacySeen >= 0 && i > lastLegacySeen))
+                    highlights.Add(id);
+            }
+            PlayerPrefs.SetString(pendingKey, string.Join("\n", pending));
+            SaveKnown(scope, learned);
+        }
+
+        public static void SaveKnown(string scope, string[] learned)
+        {
+            if (string.IsNullOrEmpty(scope)) return;
+            PlayerPrefs.SetString(KnownKey(scope), string.Join("\n", learned));
+            PlayerPrefs.Save();
+        }
+
+        private static HashSet<string> Read(string key) =>
+            new(PlayerPrefs.GetString(key, "").Split('\n', StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal);
+    }
+
     public static class WorkshopCraftRules
     {
         public const int T1NormalOreCost = 40;
@@ -1760,6 +2249,50 @@ namespace Project.Character.UI
                 ItemQualityTier.Legendary => "легендарный",
                 _ => "обычный"
             };
+        }
+
+        internal static string RecipeAcquisition(ItemDefinition item)
+        {
+            var recipe = item.CraftRecipeId;
+            // The relic recipe tiers follow the floor 12 boss table. The first tier is a shop offer.
+            if (recipe.StartsWith("recipe_relic_", StringComparison.Ordinal))
+            {
+                return item.Quality switch
+                {
+                    ItemQualityTier.Normal => "Магазин → Запасы · за материю.",
+                    ItemQualityTier.Rare => "Босс 12-го этажа · лёгкая шахта.",
+                    ItemQualityTier.Epic => "Босс 12-го этажа · средняя шахта.",
+                    ItemQualityTier.Legendary => "Босс 12-го этажа · сложная шахта.",
+                    _ => "Источник этого чертежа пока неизвестен.",
+                };
+            }
+            if (!recipe.StartsWith("recipe_drop_t1_", StringComparison.Ordinal))
+                return "Источник этого чертежа пока неизвестен.";
+            if (item.Quality == ItemQualityTier.Legendary)
+                return "Мировой босс «Сердце Разлома» · награда за вклад.";
+
+            // Keep the floor mapping aligned with duel_mine_recipe_drops.lua.
+            var floor = item.Slot switch
+            {
+                EquipmentSlotId.Helmet => 1,
+                EquipmentSlotId.Chest => 2,
+                EquipmentSlotId.Gloves => 3,
+                EquipmentSlotId.WeaponLeft => 5,
+                EquipmentSlotId.WeaponRight => 6,
+                EquipmentSlotId.Legs => 7,
+                EquipmentSlotId.Shoulders => 9,
+                EquipmentSlotId.Feet => 11,
+                _ => 0,
+            };
+            var difficulty = item.Quality switch
+            {
+                ItemQualityTier.Normal => "лёгкая",
+                ItemQualityTier.Rare => "средняя",
+                ItemQualityTier.Epic => "сложная",
+                _ => null,
+            };
+            return floor == 0 || difficulty == null ? "Источник этого чертежа пока неизвестен."
+                : $"Шахта · {difficulty}, этаж {floor}. Также за победу в турнире на слитки после прохождения этажа.";
         }
 
         /// <summary>Синхронно с duel_match3.lua workshop_craft_cost_from_def (каталог craft_* или масштаб от зелёного normal).</summary>

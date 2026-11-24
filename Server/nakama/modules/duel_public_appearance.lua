@@ -5,7 +5,7 @@ local ok, RateLimit = pcall(require, "modules.duel_api_rate_limit")
 if not ok then RateLimit = require("duel_api_rate_limit") end
 local M = {}
 local THEMES = {dawnwarden=true,voidranger=true,stormforged=true,emberoracle=true,frostwraith=true,
-  phoenix=true,bookmaker=true,railwarden=true,beastbreaker=true,alchemist=true}
+  phoenix=true,bookmaker=true,railwarden=true,beastbreaker=true,alchemist=true,arena_regent=true,rift_duelist=true}
 function M.resolve(uid)
   if type(uid) ~= "string" or uid == "" or uid:sub(1,7) == "zz-bot-" then return {avatar_id="",body_id=""} end
   local rows = nk.storage_read({

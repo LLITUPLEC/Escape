@@ -15,8 +15,7 @@ from merge_consumable_catalog import (AdminError, COLLECTION, KEY, SYSTEM_USER_I
 ROOT = Path(__file__).resolve().parents[3]
 MANIFEST = json.loads((ROOT / "Server/nakama/data/migrations/consumables-0.3.9.json").read_text(encoding="utf-8"))
 CANONICAL = json.loads((ROOT / "Server/nakama/data/duel_match3_item_defs.json").read_text(encoding="utf-8"))
-# Keep the historical 0.3.9 migration fixture at its original72 definitions.
-# The independent shop migration suite covers the subsequent token addition.
+# Exercise the historical migration against current definitions without the later teleport item.
 CANONICAL["items"].pop("global_boss_teleport", None)
 CANONICAL["version"] = 4
 OLD = deepcopy(CANONICAL)
@@ -67,16 +66,16 @@ class FakeConsole:
 
 
 class MigrationTests(unittest.TestCase):
-    def test_preserves_all_68_definitions_and_metadata(self):
+    def test_preserves_existing_definitions_and_metadata(self):
         before = deepcopy(OLD)
         before["custom_operator_metadata"] = {"keep": [1, 2]}
         merged, added = merge_catalog(before, MANIFEST)
-        self.assertEqual(len(added), 4)
-        self.assertEqual(len(merged["items"]), 72)
+        self.assertEqual(set(added), set(IDS))
+        self.assertEqual(set(merged["items"]), set(CANONICAL["items"]))
         for key, value in OLD["items"].items():
             self.assertEqual(merged["items"][key], value)
         self.assertEqual(merged["custom_operator_metadata"], {"keep": [1, 2]})
-        self.assertEqual(len(before["items"]), 68)
+        self.assertEqual(before["items"], OLD["items"])
 
     def test_second_merge_is_exactly_idempotent(self):
         one, _ = merge_catalog(OLD, MANIFEST)

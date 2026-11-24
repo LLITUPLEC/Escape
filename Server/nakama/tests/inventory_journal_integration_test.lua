@@ -24,7 +24,7 @@ local uid="fixture"
 local f=assert(io.open(os.getenv("INVENTORY_CORE_SOURCE")or"Server/nakama/modules/duel_match3.lua","r"));local source=f:read("*a");f:close()
 local a=assert(source:find("local function normalize_character_sheet",1,true));local b=assert(source:find("local SET_BONUS_FULL_EQUIP_STATS",a,true))
 local runtime={Inventory=I}
-local env=setmetatable({Runtime=runtime,CFG=cfg,nk=nk,get_merged_item_defs=function()return defs end,decode_storage_value=function(row)return row.value end},{__index=_G})
+local env=setmetatable({Runtime=runtime,CFG=cfg,nk=nk,EQUIP_ORDER={"Helmet","Shoulders","Chest","Gloves","Legs","Feet","WeaponLeft","WeaponRight","Relic"},get_merged_item_defs=function()return defs end,decode_storage_value=function(row)return row.value end},{__index=_G})
 local chunk=assert(loadstring(source:sub(a,b-1).."\nreturn read_character_sheet,write_character_sheet"));setfenv(chunk,env)
 local read_sheet,write_sheet=chunk()
 local Journal=require("modules.duel_match3_journal")

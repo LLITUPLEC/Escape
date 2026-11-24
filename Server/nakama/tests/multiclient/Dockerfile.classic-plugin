@@ -1,0 +1,15 @@
+# From repository root with a local Linux Docker engine:
+# docker build --output type=local,dest=.cache/qa/classic-linux -f Server/nakama/tests/multiclient/Dockerfile.classic-plugin Server/nakama/go-classic
+FROM heroiclabs/nakama-pluginbuilder:3.37.0@sha256:869c6f978704ff09ca61cba3b963992d1fe912449de466c6b5270d78fcdf40c7 AS builder
+WORKDIR /backend
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN go test -mod=readonly ./... && go build -mod=readonly -trimpath -buildmode=plugin -o /backend/escape_classic.so .
+
+FROM heroiclabs/nakama:3.37.0@sha256:b475a1d7baf6f27be53abe30a59a29f10860ac3101780e626f90ff60107546a9 AS checked
+COPY --from=builder /backend/escape_classic.so /nakama/data/modules/escape_classic.so
+RUN ["/nakama/nakama", "check", "--runtime.path", "/nakama/data/modules"]
+
+FROM scratch
+COPY --from=checked /nakama/data/modules/escape_classic.so /

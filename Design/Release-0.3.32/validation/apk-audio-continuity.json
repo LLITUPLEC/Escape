@@ -1,0 +1,202 @@
+{
+  "passed": true,
+  "checkedUtc": "2026-11-17T05:22:37.589825+00:00",
+  "version": "0.3.32",
+  "previousVersion": "0.3.31",
+  "apkSha256": "3e7d41e9fd6ad9daeedb8f23731a65fed1112ded0c2304d9fbb990db272e47b0",
+  "previousApkSha256": "b0b070c085eb5636ce5fbee53d0905960f2d12d93095f6bbc0c4c54e76baa946",
+  "clips": [
+    {
+      "name": "5++",
+      "expectedFsbSha256": "4fbb36e56fe581c5bccccd8a69bfc923dbcca0edd977900ef87ab21b880cc783",
+      "actualFsbSha256": "4fbb36e56fe581c5bccccd8a69bfc923dbcca0edd977900ef87ab21b880cc783",
+      "matched": true
+    },
+    {
+      "name": "Bloodlust_cast",
+      "expectedFsbSha256": "b9cbae457099b175df8d1af2a9300f1931201f5e2ac9f7ba1bdb4980ad55cdbf",
+      "actualFsbSha256": "b9cbae457099b175df8d1af2a9300f1931201f5e2ac9f7ba1bdb4980ad55cdbf",
+      "matched": true
+    },
+    {
+      "name": "Heroism_Cast",
+      "expectedFsbSha256": "8d3d796f959262da87768cc2d14d0b1adecebdcf8f8c37da6770b80d7249466b",
+      "actualFsbSha256": "8d3d796f959262da87768cc2d14d0b1adecebdcf8f8c37da6770b80d7249466b",
+      "matched": true
+    },
+    {
+      "name": "barrier_unlock",
+      "expectedFsbSha256": "3754b6f8b4285fc98c1b3566ddf5114ac24b01a1818a75c9dd6bd27fb7d1a54d",
+      "actualFsbSha256": "3754b6f8b4285fc98c1b3566ddf5114ac24b01a1818a75c9dd6bd27fb7d1a54d",
+      "matched": true
+    },
+    {
+      "name": "craft_ready",
+      "expectedFsbSha256": "b6661e1932a600af2ac52fbe4e4c991d596f22317be67a8e0a4ec7b3aa9b33ff",
+      "actualFsbSha256": "b6661e1932a600af2ac52fbe4e4c991d596f22317be67a8e0a4ec7b3aa9b33ff",
+      "matched": true
+    },
+    {
+      "name": "craft_start",
+      "expectedFsbSha256": "1de94e218d5732847a03aad4a5a9d1ab98cc52966f218940e7506d59480c9b30",
+      "actualFsbSha256": "1de94e218d5732847a03aad4a5a9d1ab98cc52966f218940e7506d59480c9b30",
+      "matched": true
+    },
+    {
+      "name": "deal_damage_0",
+      "expectedFsbSha256": "77f18c9a53060f608e8265b8b55619a94a0c940da91f6f74b08a5cfd8ceda3d4",
+      "actualFsbSha256": "77f18c9a53060f608e8265b8b55619a94a0c940da91f6f74b08a5cfd8ceda3d4",
+      "matched": true
+    },
+    {
+      "name": "deal_damage_50+_1",
+      "expectedFsbSha256": "dea447cb781b87ad99dda96441a7f53cd6a5d0a30aecbfd42e5fadf357c64c54",
+      "actualFsbSha256": "dea447cb781b87ad99dda96441a7f53cd6a5d0a30aecbfd42e5fadf357c64c54",
+      "matched": true
+    },
+    {
+      "name": "deal_damage_50+_2",
+      "expectedFsbSha256": "ce6d3aa1f24e974c54cbd21a8361381d702934b4d042dbb4c3ef475997c28f49",
+      "actualFsbSha256": "ce6d3aa1f24e974c54cbd21a8361381d702934b4d042dbb4c3ef475997c28f49",
+      "matched": true
+    },
+    {
+      "name": "fall",
+      "expectedFsbSha256": "613218bd03fbfe1d89b920ee1c2171315e6e53d3a0a7b88abb7ce70091b5832e",
+      "actualFsbSha256": "613218bd03fbfe1d89b920ee1c2171315e6e53d3a0a7b88abb7ce70091b5832e",
+      "matched": true
+    },
+    {
+      "name": "get_heal_13+",
+      "expectedFsbSha256": "a68eaa84812c49c8abeb9f866cf7aa3fa43fb852d9526af2cf0796cc82cb4a25",
+      "actualFsbSha256": "a68eaa84812c49c8abeb9f866cf7aa3fa43fb852d9526af2cf0796cc82cb4a25",
+      "matched": true
+    },
+    {
+      "name": "m3_ability_cross",
+      "expectedFsbSha256": "b0ec90ed08f45368ca499a6ae4f6bb232bbc24ea8bc73c8b28b311e41cc957fe",
+      "actualFsbSha256": "b0ec90ed08f45368ca499a6ae4f6bb232bbc24ea8bc73c8b28b311e41cc957fe",
+      "matched": true
+    },
+    {
+      "name": "m3_ability_petard",
+      "expectedFsbSha256": "77d4dca1aadb797725258d22aaf473d257adf394dec9ecb2e95e5c59e06d71b2",
+      "actualFsbSha256": "77d4dca1aadb797725258d22aaf473d257adf394dec9ecb2e95e5c59e06d71b2",
+      "matched": true
+    },
+    {
+      "name": "m3_ability_square",
+      "expectedFsbSha256": "f0c0d0cf3f82d8cbdd6efada3caafddd26af1c0da519f6c2c3f801d765f5151b",
+      "actualFsbSha256": "f0c0d0cf3f82d8cbdd6efada3caafddd26af1c0da519f6c2c3f801d765f5151b",
+      "matched": true
+    },
+    {
+      "name": "m3_damage_crit",
+      "expectedFsbSha256": "af7a74bc817a4821cfe484ebc0741e900dbe59398467171bd57a280ca811f5bf",
+      "actualFsbSha256": "af7a74bc817a4821cfe484ebc0741e900dbe59398467171bd57a280ca811f5bf",
+      "matched": true
+    },
+    {
+      "name": "m3_damage_hit",
+      "expectedFsbSha256": "cd5c6282ed07dc72d9951cc4b866d89b41b428a6d833b38068f8675ec8954e29",
+      "actualFsbSha256": "cd5c6282ed07dc72d9951cc4b866d89b41b428a6d833b38068f8675ec8954e29",
+      "matched": true
+    },
+    {
+      "name": "m3_defeat",
+      "expectedFsbSha256": "58ee23092518287a75d2039cb79ad9d12d40f27d1ef6ae2bce1a2323abc34803",
+      "actualFsbSha256": "58ee23092518287a75d2039cb79ad9d12d40f27d1ef6ae2bce1a2323abc34803",
+      "matched": true
+    },
+    {
+      "name": "m3_line_clear",
+      "expectedFsbSha256": "772fa9116d0a3a7192daa216875a4c561d740e037d83312c8971c8d874d11095",
+      "actualFsbSha256": "772fa9116d0a3a7192daa216875a4c561d740e037d83312c8971c8d874d11095",
+      "matched": true
+    },
+    {
+      "name": "m3_timer_end",
+      "expectedFsbSha256": "ad60c270fcb9e68da533d53c83b03522f532ac0d12cc45bfacb9b75cb7e14628",
+      "actualFsbSha256": "ad60c270fcb9e68da533d53c83b03522f532ac0d12cc45bfacb9b75cb7e14628",
+      "matched": true
+    },
+    {
+      "name": "m3_victory",
+      "expectedFsbSha256": "011049631223d2fbce23cf45779e6e55e62755daf3036237349e9eec75897091",
+      "actualFsbSha256": "011049631223d2fbce23cf45779e6e55e62755daf3036237349e9eec75897091",
+      "matched": true
+    },
+    {
+      "name": "mana_50+_1",
+      "expectedFsbSha256": "5bda6e1b9451ec142b1fa3b57a4dd4f540432abb972bb0a9e5357ebc2a76b274",
+      "actualFsbSha256": "5bda6e1b9451ec142b1fa3b57a4dd4f540432abb972bb0a9e5357ebc2a76b274",
+      "matched": true
+    },
+    {
+      "name": "mana_50+_2",
+      "expectedFsbSha256": "b0a615773d46e6cccbc6b7aab2d164dc214f314c726acec8b4e9f4bcebe73dc9",
+      "actualFsbSha256": "b0a615773d46e6cccbc6b7aab2d164dc214f314c726acec8b4e9f4bcebe73dc9",
+      "matched": true
+    },
+    {
+      "name": "queue_enter",
+      "expectedFsbSha256": "0e794c6fc2d76bde398ae0fad86e5b72076194ab2cd2670492cfa430ad9a71da",
+      "actualFsbSha256": "0e794c6fc2d76bde398ae0fad86e5b72076194ab2cd2670492cfa430ad9a71da",
+      "matched": true
+    },
+    {
+      "name": "reward_claim",
+      "expectedFsbSha256": "d4135498f225c1fd8a2f44cd29d3e45eb7050556ab65b82a9896c6e2ed9d6877",
+      "actualFsbSha256": "d4135498f225c1fd8a2f44cd29d3e45eb7050556ab65b82a9896c6e2ed9d6877",
+      "matched": true
+    },
+    {
+      "name": "start_battle",
+      "expectedFsbSha256": "cbbca80f2ba84fad444a6be800b2f602e107d6999aee0af1639cc8b779b447cc",
+      "actualFsbSha256": "cbbca80f2ba84fad444a6be800b2f602e107d6999aee0af1639cc8b779b447cc",
+      "matched": true
+    },
+    {
+      "name": "tik_timer",
+      "expectedFsbSha256": "3c4c937015dd5bdf4271cf10e2c4bdd949a35b6702d8afc120aa07288b71233f",
+      "actualFsbSha256": "3c4c937015dd5bdf4271cf10e2c4bdd949a35b6702d8afc120aa07288b71233f",
+      "matched": true
+    },
+    {
+      "name": "ui_back",
+      "expectedFsbSha256": "d537278bf7ba6d68c7164195498c9d8ff391fb6559cc0a1b09512c9a92015251",
+      "actualFsbSha256": "d537278bf7ba6d68c7164195498c9d8ff391fb6559cc0a1b09512c9a92015251",
+      "matched": true
+    },
+    {
+      "name": "ui_blocked",
+      "expectedFsbSha256": "213f3be3ef020515820402a16d98f9c0edca39bb83279e8de8c02395c62bcd2d",
+      "actualFsbSha256": "213f3be3ef020515820402a16d98f9c0edca39bb83279e8de8c02395c62bcd2d",
+      "matched": true
+    },
+    {
+      "name": "ui_click",
+      "expectedFsbSha256": "39abff730a40cb9406b624b6608de7fea7893d7011cc76e44d37619223d6f2d5",
+      "actualFsbSha256": "39abff730a40cb9406b624b6608de7fea7893d7011cc76e44d37619223d6f2d5",
+      "matched": true
+    },
+    {
+      "name": "winner_1",
+      "expectedFsbSha256": "4f3c18cc8375c3c2f9af58b7e8ed75bfeef24c96bddf4e4d6a9cb1b54ecc2a80",
+      "actualFsbSha256": "4f3c18cc8375c3c2f9af58b7e8ed75bfeef24c96bddf4e4d6a9cb1b54ecc2a80",
+      "matched": true
+    },
+    {
+      "name": "winner_2",
+      "expectedFsbSha256": "40da01d2d423b4f3531f41bd8071bfb9bfc4a190aa1300e14283594b85146405",
+      "actualFsbSha256": "40da01d2d423b4f3531f41bd8071bfb9bfc4a190aa1300e14283594b85146405",
+      "matched": true
+    },
+    {
+      "name": "winner_3",
+      "expectedFsbSha256": "a8cf3ee327b099d953af1cd5d5e6c0e5ec8df806e97d37e60058b36aa409d51a",
+      "actualFsbSha256": "a8cf3ee327b099d953af1cd5d5e6c0e5ec8df806e97d37e60058b36aa409d51a",
+      "matched": true
+    }
+  ]
+}

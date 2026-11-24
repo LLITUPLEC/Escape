@@ -49,4 +49,70 @@ test("nested resource reads cannot recursively run recovery", function(f, j, e, 
   end } })
   assert(r.maybe_recover("a", { force = true })); assert(f.read_progress("a").gold == 101)
 end)
+test("idle RPC recovery batches control rows across VMs and never hides forced settlement", function(f, j, e, Recovery)
+  local cache, reads = {}, 0
+  f.nk.localcache_get = function(k) return (cache[k] or 0) > f.clock and true or nil end
+  f.nk.localcache_put = function(k, _, ttl) cache[k] = f.clock + ttl end
+  f.nk.localcache_delete = function(k) cache[k] = nil end
+  local original = f.nk.storage_read
+  f.nk.storage_read = function(keys)
+    reads = reads + 1
+    return original(keys)
+  end
+  local function fresh()
+    return Recovery.new({journal = j, pve_entry = e, now = function() return f.clock end})
+  end
+  fresh().on_rpc("a", true)
+  assert(reads == 1 and #f.writes == 0)
+  fresh().on_rpc("a", false)
+  assert(reads == 1)
+  f.clock = f.clock + 6
+  fresh().on_rpc("a", true)
+  assert(reads == 1)
+  fresh().on_rpc("a", false)
+  assert(reads == 2)
+  assert(j.prepare("a", "grant", "effects", {achievement_deltas = {kills = 1}}))
+  f.fail_before = true
+  local r = fresh()
+  assert(not r.maybe_recover("a", {force = true}))
+  assert(next(cache) == nil, "a failed forced settlement must invalidate idle and ordinary throttles")
+  f.fail_before = false
+  r.on_rpc("a", true)
+  assert(f.get("stats", "a", "summary").achievement_stats.kills == 1)
+  assert(r.maybe_recover("a", {force = true}))
+  assert(f.get("stats", "a", "summary").achievement_stats.kills == 1)
+end)
+test("RPC preflight falls back for every outstanding job, malformed data and probe failure", function(f, j, e, Recovery)
+  f.nk.localcache_get = function() end
+  f.nk.localcache_put = function() end
+  local r = Recovery.new({journal = j, pve_entry = e})
+  local calls = 0
+  r.maybe_recover = function(uid, options)
+    assert(uid == "a" and options.force)
+    calls = calls + 1
+    return true
+  end
+  local function verify(collection, key, value, must_run)
+    f.db = {}
+    f.put(collection, "a", key, value)
+    local before = calls
+    r.on_rpc("a")
+    assert(calls == before + (must_run and 1 or 0), collection .. "/" .. key)
+  end
+  verify("duel_match3_journal", "pending", {entries = {result = true}}, true)
+  verify("duel_match3_journal", "pending", {unexpected = true}, true)
+  verify("duel_match3_journal", "retention_v2", {schema = 2, recent = {}, open = {ticket = {}}}, true)
+  verify("duel_race_entry", "active", {status = "bound"}, true)
+  verify("duel_pve_entry", "active", {status = "reserved", expires_at = 1}, true)
+  verify("duel_pve_entry", "active", {status = "bound"}, true)
+  verify("duel_pve_entry", "refunds", {tokens = {token = true}}, true)
+  verify("duel_pve_entry", "refunds", {tokens = {}}, false)
+  verify("duel_match3_journal", "retention_v2", {schema = 2, open = {}, recent = {completed = true}}, false)
+  verify("duel_race_entry", "active", {status = "settled"}, false)
+  verify("duel_pve_entry", "active", {status = "consumed"}, false)
+  f.read_failure = true
+  local before = calls
+  r.on_rpc("a")
+  assert(calls == before + 1)
+end)
 print("recovery_service_test: " .. passed .. " passed")

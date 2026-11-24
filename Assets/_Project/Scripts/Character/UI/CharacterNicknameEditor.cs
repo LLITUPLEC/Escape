@@ -204,8 +204,10 @@ namespace Project.Character.UI
                 return;
             }
 
-            if (_status.free_change_available || _status.next_change_gold_cost <= 0)
+            if (_status.free_change_available)
                 _costText.text = "Первая смена — бесплатно";
+            else if (_status.next_change_gold_cost <= 0)
+                _costText.text = "Смена ника — бесплатно";
             else
                 _costText.text = $"Стоимость: {_status.next_change_gold_cost} золота";
         }
@@ -224,11 +226,8 @@ namespace Project.Character.UI
             }
 
             var cost = _status != null && _status.ok ? Math.Max(0L, _status.next_change_gold_cost) : 0L;
-            if (cost > 0)
-            {
-                // Простое подтверждение через status text + повторный Save не делаем —
-                // сразу отправляем; сервер спишет золото.
-            }
+            if (_status == null || !_status.ok) return;
+            var expectedChanges = _status.nickname_changes;
 
             _saving = true;
             var generation = _editorGeneration;
@@ -237,13 +236,20 @@ namespace Project.Character.UI
             NicknameChangeRpcResponse resp = null;
             try
             {
-                resp = await NicknameService.ChangeAsync(next, ct).ConfigureAwait(false);
+                resp = await NicknameService.ChangeAsync(next, cost, expectedChanges, ct).ConfigureAwait(false);
                 if (ct.IsCancellationRequested) return;
                 await MainThreadDispatcher.RunAsync(() =>
                 {
                     if (this == null || ct.IsCancellationRequested) return;
                     if (resp == null || !resp.ok)
                     {
+                        if (resp?.err == "nickname_quote_changed" && generation == _editorGeneration)
+                        {
+                            _status = new NicknameStatusRpcResponse { ok = true, username = resp.username,
+                                nickname_changes = resp.nickname_changes, next_change_gold_cost = resp.next_change_gold_cost,
+                                free_change_available = resp.nickname_changes <= 0, min_len = minLen, max_len = maxLen };
+                            UpdateCostHint();
+                        }
                         if (_statusText != null && generation == _editorGeneration)
                             _statusText.text = NicknameService.DescribeError(resp);
                         return;

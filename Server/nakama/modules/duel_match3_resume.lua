@@ -14,8 +14,8 @@ end
 local function write(uid,value,version)
   return {collection=M.COLLECTION,key=M.KEY,user_id=uid,value=value,version=version or"*",permission_read=0,permission_write=0}
 end
-local function probe(mid)
-  local ok,match,err=pcall(nk.match_get,mid)
+local function probe(mid,uid,d)
+  local ok,match,err=pcall(d.probe or nk.match_get,mid,uid)
   if not ok or err~=nil then return nil,"match_probe_unavailable" end
   return match~=nil
 end
@@ -25,12 +25,14 @@ M.valid_request=valid_request
 function M.new(d)
   local R={}
   local now=d.now or os.time
-  function R.stale(state,uid)
+  function R.stale(state,uid,check_owner_epoch)
     local snapshot=(state._recovery_epochs or{})[uid]
     if snapshot==nil and uid==state.owner_user_id then snapshot=state.owner_session_epoch end
-    if snapshot==nil then return false end
+    if snapshot==nil and not check_owner_epoch then return false end
     local ok,current=pcall(d.epoch,uid)
-    return not ok or type(current)~="number"or current~=snapshot
+    if not ok or type(current)~="number" then return true end
+    if snapshot~=nil and current~=snapshot then return true end
+    return check_owner_epoch==true and current>(tonumber(state.owner_session_epoch) or 0)
   end
   function R.describe(state,uid)
     local run,arena=state.pve_run or{},state.arena_mirror or{}
@@ -56,6 +58,7 @@ function M.new(d)
     end
     return {ok=true,active=not state.ended,terminal=state._terminal_delivered==true,match_id=state.match_id,
       mode=state.mode,pvp_pro=state.pvp_pro==true,pvp_race=state.pvp_race==true,
+      friendly_match=state.friendly_match==true,
       started=state.started==true,battle_started=state._prestart_pending==false,
       can_cancel=state._prestart_pending==true and not state.ended and state.arena_mirror==nil,
       a_user_id=ids[1]or"",b_user_id=ids[2]or"",opponent_user_id=opponent,
@@ -89,7 +92,7 @@ function M.new(d)
           local row=read(uid,M.COLLECTION,M.KEY)
           if not row or row.value.status~="active"or row.value.match_id~=state.match_id then
             if row and row.value.status=="active"then
-              local live,why=probe(row.value.match_id);if live==nil then return false,why end
+              local live,why=probe(row.value.match_id,uid,d);if live==nil then return false,why end
               local terminal=d.lifecycle.lookup(uid,row.value.match_id)
               if not terminal and(live or now()<(row.value.created_at or 0)+M.DISCOVERY_GRACE)then return false,"match_in_progress"end
             end
@@ -113,9 +116,6 @@ function M.new(d)
     if state.global_boss and state.global_boss.practice==true then return state,{ok=false,err="practice_not_recoverable"}end
     local allowed,err=d.guard(p.user_id,nk.json_encode({session_epoch=p.session_epoch}))
     if not allowed then return state,{ok=false,err=err}end
-    local current_ok,current=pcall(d.epoch,p.user_id)
-    if not current_ok then return state,{ok=false,err="session_lookup_unavailable"}end
-    if current~=tonumber(p.session_epoch)then return state,{ok=false,err="session_stale"}end
     if p.request_id then
       local expected=(d.request_id and d.request_id(state,p.user_id))or(state.pve_run or{}).request_id
       if p.request_id~=expected then return state,{ok=false,err="admission_mismatch"}end
@@ -178,9 +178,16 @@ function M.new(d)
       end
     end
     if not valid_id(candidate)then return {ok=true,active=false}end
-    local live,err=probe(candidate);if live==nil then return {ok=false,err=err}end
+    local live,err=probe(candidate,uid,d);if live==nil then return {ok=false,err=err}end
     local terminal=d.lifecycle.lookup(uid,candidate)
     if terminal then
+      -- Publication and the last mine snapshot are independently durable. A
+      -- crashed worker may have published the mailbox just before its final
+      -- write. Complete its interrupted operation before clearing this pointer.
+      if live and d.reconcile_terminal and d.is_turn_mine(candidate) then
+        local done=d.reconcile_terminal(uid,epoch,candidate)
+        if not done.ok then return done end
+      end
       if row and row.value.match_id==candidate then clear(uid,row,"terminal")end
       if not p.match_id and not p.request_id then
         -- A completed pointer is historical, not a cancellation/recovery
@@ -219,7 +226,7 @@ function M.new(d)
       if row and row.value.match_id==candidate then clear(uid,row,"match_gone")end
       return {ok=true,active=false,match_id=candidate}
     end
-    local ok,answer=pcall(nk.match_signal,candidate,nk.json_encode({kind="duel_recover",user_id=uid,session_epoch=epoch,request_id=p.request_id}))
+    local ok,answer=pcall(d.signal or nk.match_signal,candidate,nk.json_encode({kind="duel_recover",user_id=uid,session_epoch=epoch,request_id=p.request_id}))
     if not ok then return {ok=false,err="match_signal_unavailable"}end
     local decoded,value=pcall(nk.json_decode,answer)
     if not decoded or type(value)~="table"then return {ok=false,err="match_signal_unavailable"}end

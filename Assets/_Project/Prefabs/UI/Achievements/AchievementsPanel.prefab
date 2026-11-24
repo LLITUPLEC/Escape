@@ -2833,8 +2833,6 @@ MonoBehaviour:
   panelRect: {fileID: 4881042208285021865}
   titleTmp: {fileID: 3107575183601545884}
   rewardTmp: {fileID: 2195784485640589078}
-  showSeconds: 4
-  slidePixels: 120
 --- !u!1 &5094000837953586904
 GameObject:
   m_ObjectHideFlags: 0

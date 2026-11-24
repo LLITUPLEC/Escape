@@ -16,7 +16,7 @@ def check_slot(scene, slot, guid):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--register-prepared", type=Path, metavar="DIR",
-                        help="Register 20 prepared WAVs after checking the installed bytes and Unity bindings")
+                        help="Register 18 prepared WAVs after checking the installed bytes and Unity bindings")
     args = parser.parse_args()
     current = registration(args.register_prepared) if args.register_prepared else None
     overrides = load_overrides(current)
@@ -53,6 +53,7 @@ def main():
             scene_references += 1
     assert len(guids) == len(set(guids)) == len(effects.keys() | overrides.keys())
     assert len(re.findall(r"^  - cue:", bank, re.M)) == bank_references
+    assert len(re.findall(r"\{fileID: 8300000, guid:", bank)) == bank_references
     protected_count = verify_protected(metadata, overrides)
     for slot, filename in (("sfxAbilityFury", "Bloodlust_cast.ogg"), ("sfxAbilityShield", "Heroism_Cast.ogg")):
         importer = (SFX / (filename + ".meta")).read_text(encoding="utf-8")

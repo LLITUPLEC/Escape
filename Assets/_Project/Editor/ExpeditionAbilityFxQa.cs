@@ -115,7 +115,7 @@ namespace Project.Editor
             ExpeditionBattleLayout.ApplyPlayerContents(_mine);ExpeditionBattleLayout.ApplyPlayerContents(_opponent);
             Require(_mine.damagePopup!=null&&_opponent.damagePopup!=null,"Production damage widgets were not created in the isolated fixture.");
             Read<Match3PresentationSyncGate>("_presentationSyncGate").Reset();
-            Read<Queue<M3BoardSyncMsg>>("_pendingBoardSyncs").Clear(); Read<HashSet<M3BoardSyncMsg>>("_silentBoardSyncs").Clear();
+            Read<Queue<(M3BoardSyncMsg, M3TestBoostMsg)>>("_pendingBoardSyncs").Clear(); Read<HashSet<M3BoardSyncMsg>>("_silentBoardSyncs").Clear();
             _fx = Match3AbilityFx.Ensure(_mine); _fx.CancelTransient();
             Invoke("RefreshStatsUI"); PinFixturePortrait(); _stamp = 1_800_000_000_000;
             _runner = new GameObject("OfflineAbilityFxQaRunner").AddComponent<ExpeditionAbilityFxQaRunner>();
@@ -289,7 +289,7 @@ namespace Project.Editor
                 _manager.StopAllCoroutines();_fx?.CancelTransient();_mine?.SetFuryVisual(false);_opponent?.SetFuryVisual(false);
                 var outcome=Read<Match3GameOverPanel>("_gameOverPanel");if(outcome!=null)outcome.gameObject.SetActive(false);
                 foreach(var entry in Original)entry.Key.SetValue(_manager,entry.Value);
-                Read<Queue<M3BoardSyncMsg>>("_pendingBoardSyncs").Clear();Read<HashSet<M3BoardSyncMsg>>("_silentBoardSyncs").Clear();
+                Read<Queue<(M3BoardSyncMsg, M3TestBoostMsg)>>("_pendingBoardSyncs").Clear();Read<HashSet<M3BoardSyncMsg>>("_silentBoardSyncs").Clear();
                 Read<Match3PresentationSyncGate>("_presentationSyncGate").Reset();
                 if(_mine!=null&&_mine.avatarImage!=null)_mine.avatarImage.sprite=_originalPortrait;
                 foreach(var entry in PortraitEnabled)if(entry.Key!=null)entry.Key.enabled=entry.Value;

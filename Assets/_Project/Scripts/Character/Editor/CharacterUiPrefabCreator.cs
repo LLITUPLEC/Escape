@@ -400,6 +400,7 @@ namespace Project.Character.Editor
 
             AddEquipSlot(bottomRt, EquipmentSlotId.WeaponLeft, "Оружие (Л)");
             AddEquipSlot(bottomRt, EquipmentSlotId.WeaponRight, "Оружие (П)");
+            AddEquipSlot(bottomRt, EquipmentSlotId.Relic, "Реликвия");
 
             // Inventory (25 cells) on the right side.
             var invGo = new GameObject("InventoryRoot", typeof(RectTransform), typeof(Image), typeof(GridLayoutGroup));

@@ -28,7 +28,7 @@ MonoBehaviour:
   craftIngotN: 0
   craftTesseractN: 1
   craftItemId: eq_t1_epic_helmet
-  craftMinutes: 300
+  craftMinutes: 360
   salePrice: 100
   icon: {fileID: 21300000, guid: 9df7ce85e056d7cfad7eee563a024996, type: 3}
   equippable: 1

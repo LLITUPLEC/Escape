@@ -1,0 +1,17 @@
+{
+  "duration": 2.65,
+  "interval": 9,
+  "patches": [
+    {
+      "id": "tongs",
+      "x": 0, "y": 610, "w": 275, "h": 640,
+      "pivotX": 211, "pivotY": 752,
+      "dx": -4, "dy": -12, "angle": 8,
+      "keys": [{"t": 0.10, "value": 0}, {"t": 0.37, "value": 0.86}, {"t": 0.47, "value": 0.67}, {"t": 0.59, "value": 1}, {"t": 0.90, "value": 0}]
+    }
+  ],
+  "effects": [
+    {"kind": "glow", "followPatch": "tongs", "x": 123, "y": 1033, "radius": 67, "color": "FFC37CB8", "start": 0.20, "peak": 0.55, "end": 0.84},
+    {"kind": "sparks", "followPatch": "tongs", "x": 123, "y": 1024, "radius": 111, "dx": -43, "dy": -127, "color": "FFDB9E", "start": 0.37, "peak": 0.55, "end": 0.81}
+  ]
+}

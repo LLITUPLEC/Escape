@@ -38,6 +38,7 @@ namespace Project.Editor
             var hook = typeof(CharacterProfileService).GetField("EditorCraftStartTransportOverride", S); var previousHook = hook.GetValue(null);
             var epoch = typeof(NakamaBootstrap).GetField("_localSessionEpoch", S); var previousEpoch = epoch.GetValue(null);
             NakamaConnectionConfig config = null;
+            var restoration = new Dictionary<string, string>();
             try
             {
                 var owner = new GameObject("DisabledQuoteIdentity"); owner.SetActive(false);
@@ -46,6 +47,9 @@ namespace Project.Editor
                 var user = typeof(global::Nakama.Session).GetField("<UserId>k__BackingField", I);
                 user.SetValue(session, "11111111-2222-3333-4444-555555555555"); Set(bootstrap, "<Session>k__BackingField", session);
                 bootField.SetValue(null, bootstrap); epoch.SetValue(null, 7);
+                var scope = LocalAccountCacheScope.Current;
+                foreach (var key in new[] { "workbench.known.recipes." + scope, "workbench.pending.recipes." + scope })
+                    restoration[key] = PlayerPrefs.HasKey(key) ? PlayerPrefs.GetString(key) : null;
                 var catalog = AssetDatabase.LoadAssetAtPath<ItemCatalog>("Assets/_Project/Data/Character/Items/MainItemCatalog.asset");
                 Check(catalog != null && bootstrap.Client == null, "Disabled identity provides a scope without initializing a network client", report);
                 var canvas = new GameObject("QuoteContractCanvas", typeof(RectTransform), typeof(Canvas)).GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -61,7 +65,8 @@ namespace Project.Editor
                 Set(controller, "itemCatalog", catalog); Set(controller, "hintText", hint); Set(controller, "workshopBackground", background); Set(controller, "craftSlotsRoot", slots);
                 Set(controller, "applyDefaultWorkshopAnchors", false); Set(controller, "applyEquipmentStyleCraftLayout", false);
                 Call(controller, "BuildExtraUiIfNeeded"); Call(controller, "WireCraftSlots");
-                Set(controller, "_expeditionLayout", ExpeditionWorkshopLayout.Install(background, slots));
+                Call(controller, "InstallExpeditionLayout");
+                var layout = Get<ExpeditionWorkshopLayout>(controller, "_expeditionLayout");
                 var ids = catalog.EnumerateDefinitions().Where(item => item.Kind == ItemKind.Equipment).Select(item => item.ItemId)
                     .Concat(new[] { "ingot_green", "ingot_blue", "ingot_purple", "tesseract" }).ToArray();
                 var profile = new CharacterGetRpcResponse { ok = true, inventory_capacity = 50, progression = new Progression { level = 12, gold = 1000000, ore = 1000000 },
@@ -70,6 +75,7 @@ namespace Project.Editor
                     workshop_output_def_ids = new string[8], workshop_ends_at = new int[8] };
                 var purple = Array.IndexOf(ids, "ingot_purple"); profile.inventory_counts[purple] = 590;
                 Set(controller, "_profile", profile); Call(controller, "ApplyProfile", profile);
+                layout.SetTab(true);
                 var legs = catalog.Get("eq_t1_epic_legs"); var feet = catalog.Get("eq_t1_epic_feet");
                 void Select(ItemDefinition item) { Set(controller, "_selectedSlot", (int)item.Slot); Set(controller, "_selectedOutputDefId", item.ItemId); Call(controller, "UpdateDetailPanel"); }
                 int Shown(ItemDefinition item) { var values = new object[] { item, 0, 0, 0, null, 0 }; Call(controller, "GetDisplayedCraftCost", values); return (int)values[3]; }
@@ -126,11 +132,19 @@ namespace Project.Editor
             finally
             {
                 hook.SetValue(null, previousHook); bootField.SetValue(null, previousBoot); epoch.SetValue(null, previousEpoch);
+                foreach (var pair in restoration)
+                    if (pair.Value == null) PlayerPrefs.DeleteKey(pair.Key);
+                    else PlayerPrefs.SetString(pair.Key, pair.Value);
+                if (restoration.Count > 0)
+                {
+                    PlayerPrefs.Save();
+                    report.preferenceWrites = true;
+                }
                 EditorSceneManager.CloseScene(scene, true); if (original.IsValid() && original.isLoaded) SceneManager.SetActiveScene(original);
                 if (config != null) UnityEngine.Object.DestroyImmediate(config);
                 Directory.CreateDirectory(".cache/qa/workshop-quote"); File.WriteAllText(".cache/qa/workshop-quote/native-quote-contract.json", JsonUtility.ToJson(report, true));
             }
-            return "PASS workshop quote: " + report.checks.Count + " actual click/service/requirements/context checks, no network/account/preference actions.";
+            return "PASS workshop quote: " + report.checks.Count + " offline click/service/requirements/context checks; fixture preferences restored.";
         }
         private static Text Text(Transform parent, string name)
         { var text = ExpeditionUi.Rect(parent, name, 0, 0, 1, 1).gameObject.AddComponent<Text>(); text.font = ExpeditionTheme.LegacyFont; text.fontSize = 21; text.raycastTarget = false; return text; }

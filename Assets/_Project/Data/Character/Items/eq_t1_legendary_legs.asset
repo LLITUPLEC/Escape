@@ -28,7 +28,7 @@ MonoBehaviour:
   craftIngotN: 0
   craftTesseractN: 1
   craftItemId: eq_t1_epic_legs
-  craftMinutes: 300
+  craftMinutes: 510
   salePrice: 100
   icon: {fileID: 21300000, guid: e2b2b42c841fcd9fc09ca5bb2e25d2c9, type: 3}
   equippable: 1

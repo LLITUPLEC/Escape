@@ -37,10 +37,12 @@ namespace Project.UI
         private LeaderboardPanelController _rating;
         private FriendsPanelController _friends;
         private ExpeditionSceneWorld _world;
-        private GameObject _embers;
+        private ExpeditionAmbientWorld _ambient;
         private readonly Button[] _navButtons = new Button[5];
         private readonly Image[] _navRules = new Image[5];
         private static bool _openHeroAfterLoad;
+        private static string _starterItemAfterLoad, _starterItemOwner;
+        private Button _starterButton;
         private static bool _openAchievementsAfterLoad, _openSettingsAfterLoad;
 
         private void OnEnable()
@@ -55,6 +57,7 @@ namespace Project.UI
             SceneManager.sceneLoaded -= OnLoaded;
             _registered = false;
             _openHeroAfterLoad = false;
+            _starterItemAfterLoad = _starterItemOwner = null;
             _openAchievementsAfterLoad = _openSettingsAfterLoad = false;
         }
 
@@ -110,7 +113,14 @@ namespace Project.UI
                 var heroFigure = ExpeditionUi.Find(_characterHost, "ExpeditionHero") as RectTransform;
                 if (_world != null && heroFigure != null) _world.Ground("character-backdrop", heroFigure, new Vector2(.5f, .015f), new Vector2(.5f, .48f));
                 _character.VisibilityChanged += CharacterVisibility;
-                if (_openHeroAfterLoad) { _openHeroAfterLoad = false; _character.Open(); }
+                if (_openHeroAfterLoad)
+                {
+                    _openHeroAfterLoad = false;
+                    var starter = LocalAccountCacheScope.IsCurrent(_starterItemOwner) ? _starterItemAfterLoad : null;
+                    _starterItemAfterLoad = _starterItemOwner = null;
+                    if (starter != null) _character.OpenStarterItem(starter);
+                    else _character.Open();
+                }
             }
             _achievements = InScene<AchievementsPanelController>();
             _rating = InScene<LeaderboardPanelController>();
@@ -128,6 +138,7 @@ namespace Project.UI
             if (top != null) top.SetAsLastSibling();
             if (_scene.name == "ArenaMenu") _arenaParticipationLocked = ArenaMatch8Bridge.IsParticipationLocked;
             RefreshPageVisibility();
+            PlayerGuidanceService.Changed += RefreshStarterShortcut;
             foreach (var root in _scene.GetRootGameObjects()) ExpeditionCloseButton.StyleWithin(root.transform);
             while (waitForInitialHydration && _startupCover != null && (!header.HydratedCurrentAccount ||
                 NakamaBootstrap.Instance == null || !NakamaBootstrap.Instance.InitialSetupCompleted || !ServerConnectionGuard.CanPlay))
@@ -163,12 +174,11 @@ namespace Project.UI
                 ExpeditionUi.Fill(canvas.transform, "WorldFill", 0, 0, 1, 1, new Color(.02f, .04f, .05f));
                 _world = canvas.gameObject.AddComponent<ExpeditionSceneWorld>();
                 _world.Build(canvas.transform as RectTransform);
-                var embers = ExpeditionUi.Rect(canvas.transform, "ForgeEmbers", 0, 0, 1, 1).gameObject.AddComponent<ExpeditionAmbientWorld>();
-                embers.raycastTarget = false;
-                _embers = embers.gameObject;
+                _ambient = ExpeditionUi.Rect(_world.Illustration.transform, "WorldAtmosphere", 0, 0, 1, 1).gameObject.AddComponent<ExpeditionAmbientWorld>();
+                _ambient.raycastTarget = false;
             }
             _world.Show(art);
-            _embers.SetActive(art == "hub-backdrop" || art == "workshop-backdrop");
+            _ambient.SetArt(_world.Art);
         }
 
         private void BuildShelter()
@@ -196,6 +206,8 @@ namespace Project.UI
             hero.preserveAspect = true;
             hero.raycastTarget = false;
             _world.PlaceShelterFigure(hero.rectTransform, new Vector2(.76f, .35f));
+            hero.gameObject.AddComponent<ShelterBookmakerIdle>();
+            hero.gameObject.AddComponent<ShelterOutfitIdle>();
 
             BindShortcut(ExpeditionShelterShortcut.Create(_sceneBody, "ExpeditionOpenRating", "Рейтинг", "shelter-rating", .025f, .325f, () => Invoke(rating), .710f, .768f), rating);
             BindShortcut(ExpeditionShelterShortcut.Create(_sceneBody, "ExpeditionOpenFriends", "Друзья", "shelter-friends", .025f, .325f, () => Invoke(friends), .645f, .703f), friends);
@@ -210,13 +222,6 @@ namespace Project.UI
                 aura.SetParent(_sceneBody, false);
                 ExpeditionUi.Ensure<ServerAuraButtonView>(aura.gameObject).InstallReadout();
             }
-            var online = Find("OnlinePlayersBadge");
-            if (online != null)
-            {
-                var status = ExpeditionUi.Rect(_sceneBody, "ExpeditionOnline", .035f, .440f, .325f, .465f);
-                status.gameObject.AddComponent<ExpeditionOnlineStatus>().Bind(online);
-            }
-
             var card = ExpeditionShelterStyle.ThinFrame(ExpeditionUi.Panel(_sceneBody, "ShelterJourney", .025f, .113f, .975f, .264f));
             var preview = ExpeditionUi.Rect(card.transform, "MinePreview", .015f, .055f, .505f, .945f).gameObject.AddComponent<RawImage>();
             var mineArt = Resources.Load<Sprite>("Expedition/Art/mine-backdrop");
@@ -230,11 +235,14 @@ namespace Project.UI
             ExpeditionUi.Text(card.transform, "Hint", "Новые этажи и редкая руда", 26, .525f, .45f, .975f, .67f);
             PaintedIcon(card.transform, "OreReward", "ore", .53f, .07f, .69f, .46f).sprite = ExpeditionResourceIcons.Get("ore");
             var enter = ExpeditionUi.Button(card.transform, "ExpeditionOpenMine", "В ШАХТУ ›", .705f, .105f, .97f, .43f, () => Load("MineScene"), true, 31);
+            ExpeditionButtonSheen.Attach(enter, .35f);
             ExpeditionShelterStyle.ThinFrame(enter.GetComponent<Image>());
             enter.GetComponentInChildren<TMP_Text>().fontStyle = FontStyles.Bold;
             var border = ExpeditionUi.Panel(card.transform, "JourneySteelRim", 0, 0, 1, 1, new Color(1, 1, 1, 1));
             border.fillCenter = false;
             ExpeditionShelterStyle.ThinFrame(border);
+            _starterButton = ExpeditionUi.Button(card.transform, "StarterJourney", "", .025f, .07f, .495f, .39f,
+                PlayerGuidanceCoordinator.OpenStarterStep, true, 25);
 
             BuildNavigation();
         }
@@ -244,6 +252,7 @@ namespace Project.UI
             var button = ExpeditionShelterStyle.Pill(_sceneBody, name, title, Resources.Load<Sprite>("Expedition/Daily/039/" + icon),
                 x0, .790f, x1, .840f, () => ExpeditionDailyPanel.Open(_modalHost, quests), 29);
             button.transform.Find("Icon").name = "DailyIcon";
+            if (!quests) ExpeditionButtonSheen.Attach(button, 2.65f);
             if (quests) DailyQuestBadge.Bind(button);
             else ExpeditionDailyLoginBadge.Bind(button);
         }
@@ -252,6 +261,7 @@ namespace Project.UI
         {
             var button = ExpeditionShelterStyle.Pill(_sceneBody, name, title, Resources.Load<Sprite>(resource), x0, .276f, x1, .334f, action, 32);
             button.transform.Find("Icon").name = "EventIcon";
+            if (name == "ExpeditionOpenShop") ExpeditionButtonSheen.Attach(button, 4.80f);
         }
 
         private void WorldSign(string name, string text, string icon, float x0, float y0, float x1, float y1, UnityEngine.Events.UnityAction action)
@@ -287,7 +297,11 @@ namespace Project.UI
                 {
                     if (index == 0) { if (_scene.name == "MainMenu") ClosePages(); else Load("MainMenu"); }
                     else if (index == 1) ShowAchievements();
-                    else if (index == 2) ShowCharacter();
+                    else if (index == 2)
+                    {
+                        if (ShowStarterEquipShortcut) PlayerGuidanceCoordinator.OpenStarterStep();
+                        else ShowCharacter();
+                    }
                     else if (index == 3) Load("ArenaMenu");
                     else if (PlayerGuidanceService.WorkshopUnlocked) Load("WorkshopScene");
                 }, false, 28);
@@ -313,6 +327,8 @@ namespace Project.UI
                 rule.raycastTarget = false;
                 rule.color = ExpeditionTheme.Amber;
                 _navRules[i] = rule;
+                if (i == 4 && _scene.name == "MainMenu")
+                    button.gameObject.AddComponent<WorkshopNavigationBadge>();
             }
             SetNavigation(_scene.name == "MineScene" ? -1 : _scene.name == "WorkshopScene" ? 4 : _scene.name == "ArenaMenu" ? 3 : 0);
         }
@@ -342,6 +358,27 @@ namespace Project.UI
         {
             var presentation = UnityEngine.Object.FindFirstObjectByType<ExpeditionPresentation>();
             if (presentation != null) presentation.ShowCharacter();
+        }
+        internal static void OpenStarterItem(string itemId)
+        {
+            var presentation = UnityEngine.Object.FindFirstObjectByType<ExpeditionPresentation>();
+            if (presentation == null || ArenaMatch8Bridge.IsParticipationLocked) return;
+            if (presentation._character != null) presentation._character.OpenStarterItem(itemId);
+            else
+            {
+                _starterItemAfterLoad = itemId;
+                _starterItemOwner = LocalAccountCacheScope.Current;
+                _openHeroAfterLoad = true;
+                Load("MainMenu");
+            }
+        }
+        private bool ShowStarterEquipShortcut => _scene.name == "WorkshopScene" && PlayerGuidanceService.Current?.starter_stage == "equip";
+        private void RefreshStarterShortcut()
+        {
+            PlayerGuidanceCoordinator.RefreshStarterButton(_starterButton, true);
+            if (_navButtons[2] != null) ExpeditionUi.Label(_navButtons[2], ShowStarterEquipShortcut ? "Надеть каску" : "Герой");
+            var readyToCraft = _character != null && _character.IsVisible && PlayerGuidanceService.Current?.starter_stage == "craft";
+            if (_navButtons[4] != null) ExpeditionUi.Label(_navButtons[4], readyToCraft ? "Создать каску" : "Мастерская");
         }
         private void CharacterVisibility(bool visible)
         {
@@ -401,6 +438,7 @@ namespace Project.UI
                 _rating != null && _rating.IsVisible ? "arena-backdrop" : _friends != null && _friends.IsVisible ? "friends-backdrop" :
                 _scene.name == "MainMenu" ? "shelter-mine-light" : _scene.name == "MineScene" ? "mine-backdrop" : _scene.name == "WorkshopScene" ? "workshop-backdrop" : "arena-backdrop");
             SetNavigation(hero ? 2 : _achievements != null && _achievements.IsVisible ? 1 : _scene.name == "MineScene" ? -1 : _scene.name == "WorkshopScene" ? 4 : _scene.name == "ArenaMenu" ? 3 : 0);
+            RefreshStarterShortcut();
         }
         private void SetNavigation(int active)
         {
@@ -414,6 +452,7 @@ namespace Project.UI
         }
         private void OnDestroy()
         {
+            PlayerGuidanceService.Changed -= RefreshStarterShortcut;
             if (_character != null) _character.VisibilityChanged -= CharacterVisibility;
             if (_achievements != null) _achievements.VisibilityChanged -= AchievementsVisibility;
             if (_rating != null) _rating.VisibilityChanged -= RatingVisibility;
@@ -446,7 +485,6 @@ namespace Project.UI
         private void BuildArena()
         {
             Background("arena-backdrop");
-            _embers.SetActive(true);
             var mode = Find("ModePanel") as RectTransform;
             if (mode == null) return;
             var courtyard = ExpeditionUi.Panel(_sceneBody, "ArenaCourtyard", .024f, .57f, .976f, .896f);
@@ -723,12 +761,21 @@ namespace Project.UI
         private CancellationTokenSource _profileCts;
         private string _accountScope;
         private float _nextScopeCheck;
+        private float _nextProfileRefresh;
+        private int _accountGeneration, _sessionEpoch;
+        private int _nameRevision, _characterRevision;
+        private string _confirmedName;
+        private CharacterGetRpcResponse _confirmedCharacter;
+        private ShelterSnapshot _snapshot;
         private int _profileVersion;
         private EnergyHeaderPurchaseController _energyPurchase;
         private bool _hydrated, _hydrating, _hydrationFailed;
         private static string _hydratedAccountScope;
-        public static bool AccountHasHydratedThisSession => Project.Nakama.LocalAccountCacheScope.IsCurrent(_hydratedAccountScope);
-        public bool HydratedCurrentAccount => _hydrated && Project.Nakama.LocalAccountCacheScope.IsCurrent(_accountScope);
+        private static int _hydratedGeneration, _hydratedEpoch;
+        public static bool AccountHasHydratedThisSession => Project.Nakama.LocalAccountCacheScope.IsCurrent(_hydratedAccountScope) &&
+            _hydratedGeneration == NakamaBootstrap.Instance.AuthenticationGeneration && _hydratedEpoch == NakamaBootstrap.GetLocalSessionEpoch();
+        public bool HydratedCurrentAccount => _hydrated && Project.Nakama.LocalAccountCacheScope.IsCurrent(_accountScope) &&
+            _accountGeneration == NakamaBootstrap.Instance.AuthenticationGeneration && _sessionEpoch == NakamaBootstrap.GetLocalSessionEpoch();
         public bool HydrationFailed => _hydrationFailed;
 
         public void Build(RectTransform parent, RectTransform modalHost, MainMenuController menu, bool shelterStyle = false)
@@ -786,14 +833,12 @@ namespace Project.UI
             }
             }
             PlayerResourcesService.CachedResourcesChanged += Refresh;
+            PlayerResourcesService.DisplayChanged += Refresh;
             CharacterAppearanceService.UnlockRewardsGranted += OnUnlockRewardsGranted;
+            CharacterProfileService.MutationConfirmed += OnCharacterMutation;
             NicknameService.UsernameChanged += OnName;
             ServerConnectionGuard.Changed += OnConnectionChanged;
-            _accountScope = Project.Nakama.LocalAccountCacheScope.Current;
             Refresh();
-            BeginProfileRefresh();
-            // MineSceneController already refreshes resources; the cache event above updates this header.
-            if (_menu == null && gameObject.scene.name != "MineScene") StartCoroutine(ResourcePoll());
         }
 
         private void BuildShelterHeader(RectTransform parent)
@@ -912,19 +957,37 @@ namespace Project.UI
             if (_cts == null || Time.unscaledTime < _nextScopeCheck) return;
             _nextScopeCheck = Time.unscaledTime + .5f;
             if (SyncAccountScope()) Refresh();
+            if (!_hydrating && _accountScope != null && ServerConnectionGuard.CanPlay && Time.unscaledTime >= _nextProfileRefresh)
+                BeginProfileRefresh();
+        }
+
+        private void OnApplicationPause(bool paused)
+        {
+            if (!paused) _nextProfileRefresh = 0;
         }
 
         private bool SyncAccountScope()
         {
             var scope = Project.Nakama.LocalAccountCacheScope.Current;
-            if (string.Equals(scope, _accountScope, StringComparison.Ordinal)) return false;
+            var generation = NakamaBootstrap.Instance?.AuthenticationGeneration ?? 0;
+            var epoch = NakamaBootstrap.GetLocalSessionEpoch();
+            if (scope == _accountScope && generation == _accountGeneration && epoch == _sessionEpoch) return false;
             _accountScope = scope;
+            _accountGeneration = generation;
+            _sessionEpoch = epoch;
+            _profileVersion++;
+            _profileCts?.Cancel();
+            _snapshot = null;
+            _confirmedCharacter = null;
+            _confirmedName = null;
+            _hydrating = false;
+            _nextProfileRefresh = 0;
             _hydrated = _hydrationFailed = false;
             _name.text = "Загрузка…";
             _level.text = "Уровень —";
             if (_xpValue != null) _xpValue.text = "—";
             SetXpFraction(0);
-            BeginProfileRefresh();
+            _menu?.ClearShelterSnapshot();
             return true;
         }
 
@@ -940,14 +1003,14 @@ namespace Project.UI
         {
             if (_hydrating || _cts == null || _cts.IsCancellationRequested) return;
             _ = RetryInitialSetup();
-            BeginProfileRefresh();
+            _nextProfileRefresh = 0;
         }
         private async Task RetryInitialSetup()
         {
             try { if (NakamaBootstrap.Instance != null) await NakamaBootstrap.Instance.CompleteInitialSetupAsync(_cts.Token); }
             catch { /* The explicit loading error remains visible; the connection guard retries independently. */ }
         }
-        private void OnConnectionChanged(bool available) { if (available && !HydratedCurrentAccount) RetryHydration(); }
+        private void OnConnectionChanged(bool available) { if (available) _nextProfileRefresh = 0; }
 
         private bool CanApplyProfile(CancellationToken token, string scope, int version) =>
             !token.IsCancellationRequested && this != null && version == _profileVersion &&
@@ -985,15 +1048,6 @@ namespace Project.UI
             return value;
         }
 
-        private IEnumerator ResourcePoll()
-        {
-            while (true)
-            {
-                var refresh = RefreshResources(_cts.Token);
-                while (!refresh.IsCompleted) yield return null;
-                yield return new WaitForSecondsRealtime(5);
-            }
-        }
         private async Task RefreshResources(CancellationToken token)
         {
             try { await PlayerResourcesService.GetAsync(token); }
@@ -1007,51 +1061,104 @@ namespace Project.UI
         private async Task RefreshProfile(CancellationToken token, string scope, int version)
         {
             _hydrating = true;
+            _nextProfileRefresh = Time.unscaledTime + 5;
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
                 timeout.CancelAfter(TimeSpan.FromSeconds(15));
-                var profileTask = CharacterProfileService.GetAsync(timeout.Token);
-                var nicknameTask = NicknameService.GetStatusAsync(timeout.Token);
-                var resourcesTask = PlayerResourcesService.GetAsync(timeout.Token);
-                await Task.WhenAll(profileTask, nicknameTask, resourcesTask);
-                if (!CanApplyProfile(token, scope, version)) return;
-                var profile = profileTask.Result; var name = nicknameTask.Result; var resources = resourcesTask.Result;
-                if (!TryApplyHydration(profile, name, resources, scope, version, token))
+                var bootstrap = NakamaBootstrap.Instance;
+                var session = bootstrap.Session;
+                var socket = bootstrap.Socket;
+                var sequence = PlayerResourcesService.NextRequestSequence();
+                var nameRevision = _nameRevision;
+                var characterRevision = _characterRevision;
+                var snapshot = await ShelterSnapshot.ReadAsync(bootstrap, timeout.Token);
+                timeout.Token.ThrowIfCancellationRequested();
+                if (!CanApplyProfile(token, scope, version) || !ReferenceEquals(bootstrap, NakamaBootstrap.Instance) ||
+                    !ReferenceEquals(session, bootstrap.Session) || !ReferenceEquals(socket, bootstrap.Socket) ||
+                    !bootstrap.GameplaySessionAllowed || _accountGeneration != bootstrap.AuthenticationGeneration ||
+                    _sessionEpoch != NakamaBootstrap.GetLocalSessionEpoch()) return;
+                if (snapshot?.Complete != true)
                     throw new InvalidOperationException("Initial account snapshot is incomplete.");
+                snapshot.resources = PlayerResourcesService.ApplySnapshot(scope, sequence, snapshot.resources);
+                ApplyConcurrentChanges(snapshot, nameRevision, characterRevision);
+                if (!TryApplyHydration(snapshot, scope, version, token)) return;
+                NicknameService.RememberUsername(scope, snapshot.username);
+                _nextProfileRefresh = Time.unscaledTime + UnityEngine.Random.Range(60f, 75f);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-            catch (Exception) { if (CanApplyProfile(token, scope, version)) _hydrationFailed = !_hydrated; }
+            catch (Exception)
+            {
+                if (CanApplyProfile(token, scope, version))
+                {
+                    _hydrationFailed = !_hydrated;
+                    _nextProfileRefresh = Time.unscaledTime + UnityEngine.Random.Range(5f, 10f);
+                }
+            }
             finally { if (version == _profileVersion) _hydrating = false; }
         }
-        private bool TryApplyHydration(CharacterGetRpcResponse profile, NicknameStatusRpcResponse name,
-            PlayerResourcesRpcResponse resources, string scope, int version, CancellationToken token)
+        private bool TryApplyHydration(ShelterSnapshot snapshot, string scope, int version, CancellationToken token)
         {
-            if (!CanApplyProfile(token, scope, version) || profile?.ok != true || profile.progression == null ||
-                name?.ok != true || string.IsNullOrWhiteSpace(name.username) || resources?.ok != true) return false;
-            _level.text = "Уровень " + profile.progression.level;
-            PlayerLevelXpTable.GetBarState(profile.progression.xp, out _, out var fraction, out _);
+            if (!CanApplyProfile(token, scope, version) || snapshot?.Complete != true ||
+                _accountGeneration != NakamaBootstrap.Instance.AuthenticationGeneration || _sessionEpoch != NakamaBootstrap.GetLocalSessionEpoch()) return false;
+            _snapshot = snapshot;
+            ApplyHeaderValues(snapshot.level, snapshot.xp, snapshot.username, snapshot.resources, scope);
+            WorkshopNavigationBadge.Remember(scope, snapshot.workshop_ready_at);
+            _menu?.DisplayShelterSnapshot(snapshot);
+            return true;
+        }
+        private void ApplyConcurrentChanges(ShelterSnapshot snapshot, int nameRevision, int characterRevision)
+        {
+            if (nameRevision != _nameRevision) snapshot.username = _confirmedName;
+            if (characterRevision != _characterRevision) MergeCharacter(snapshot, _confirmedCharacter);
+        }
+        private void ApplyHeaderValues(int playerLevel, int xp, string username, PlayerResourcesRpcResponse resources, string scope)
+        {
+            _level.text = "Уровень " + playerLevel;
+            PlayerLevelXpTable.GetBarState(xp, out _, out var fraction, out _);
             if (_xpValue != null)
             {
-                var level = Mathf.Clamp(profile.progression.level, 1, PlayerLevelXpTable.MaxLevel);
+                var level = Mathf.Clamp(playerLevel, 1, PlayerLevelXpTable.MaxLevel);
                 if (level == PlayerLevelXpTable.MaxLevel) { _xpValue.text = "MAX"; fraction = 1; }
                 else
                 {
                     var start = PlayerLevelXpTable.Thresholds[level - 1]; var span = PlayerLevelXpTable.Thresholds[level] - start;
-                    _xpValue.text = Mathf.Clamp(profile.progression.xp - start, 0, span) + " / " + span;
+                    _xpValue.text = Mathf.Clamp(xp - start, 0, span) + " / " + span;
                 }
             }
-            SetXpFraction(fraction); _name.text = name.username;
+            SetXpFraction(fraction); _name.text = username;
             _hydrated = true; _hydrationFailed = false; _hydratedAccountScope = scope;
+            _hydratedGeneration = _accountGeneration; _hydratedEpoch = _sessionEpoch;
             RenderResources(resources);
-            return true;
         }
         private void OnName(string value)
         {
-            // The legacy event carries no account scope. Fetch under the current scope
-            // so a queued notification from a previous login cannot overwrite this name.
-            if (_cts == null || _cts.IsCancellationRequested) return;
-            if (!SyncAccountScope()) BeginProfileRefresh();
+            SyncAccountScope();
+            _confirmedName = value;
+            _nameRevision++;
+            if (_snapshot == null) return;
+            _snapshot.username = value;
+            _name.text = value;
+            _menu?.DisplayShelterSnapshot(_snapshot);
+        }
+        private static void MergeCharacter(ShelterSnapshot snapshot, CharacterGetRpcResponse profile)
+        {
+            snapshot.level = profile.progression.level;
+            snapshot.xp = profile.progression.xp;
+            if (profile.workshop_output_def_ids != null)
+                snapshot.workshop_ready_at = ShelterSnapshot.WorkshopDeadlines(profile);
+        }
+        private void OnCharacterMutation(CharacterGetRpcResponse profile)
+        {
+            SyncAccountScope();
+            if (profile?.progression == null || !LocalAccountCacheScope.IsCurrent(profile.progression.localAccountScope)) return;
+            _confirmedCharacter = profile;
+            _characterRevision++;
+            if (_snapshot == null) return;
+            MergeCharacter(_snapshot, profile);
+            ApplyHeaderValues(_snapshot.level, _snapshot.xp, _snapshot.username, _snapshot.resources, _accountScope);
+            WorkshopNavigationBadge.Remember(_accountScope, _snapshot.workshop_ready_at);
+            _menu?.DisplayShelterSnapshot(_snapshot);
         }
         private void SetXpFraction(float fraction)
         {
@@ -1067,10 +1174,12 @@ namespace Project.UI
                 RenderResources(null);
                 return;
             }
+            if (_snapshot != null) _snapshot.resources = value;
             RenderResources(value);
         }
         private void RenderResources(PlayerResourcesRpcResponse value)
         {
+            value = PlayerResourcesService.ForDisplay(value);
             if (value == null)
             {
                 _energy.text = _gold.text = _ore.text = "—";
@@ -1150,13 +1259,15 @@ namespace Project.UI
             if (EditorResourceClickOverride != null) { EditorResourceClickOverride("energy"); return; }
 #endif
             if (_menu != null) { _menu.OpenEnergyBuyDialog(); return; }
-            _energyPurchase ??= new EnergyHeaderPurchaseController(_modalHost, ExpeditionResourceIcons.Get("energy"), ExpeditionResourceIcons.Get("matter"), ExpeditionResourceIcons.Get("gold"), async token => { await PlayerResourcesService.GetAsync(token); }, _cts.Token);
+            _energyPurchase ??= new EnergyHeaderPurchaseController(_modalHost, ExpeditionResourceIcons.Get("energy"), ExpeditionResourceIcons.Get("matter"), ExpeditionResourceIcons.Get("gold"), null, _cts.Token);
             _energyPurchase.ShowPurchaseDialog();
         }
         private void OnDestroy()
         {
             PlayerResourcesService.CachedResourcesChanged -= Refresh;
+            PlayerResourcesService.DisplayChanged -= Refresh;
             CharacterAppearanceService.UnlockRewardsGranted -= OnUnlockRewardsGranted;
+            CharacterProfileService.MutationConfirmed -= OnCharacterMutation;
             NicknameService.UsernameChanged -= OnName;
             ServerConnectionGuard.Changed -= OnConnectionChanged;
             _profileCts?.Cancel();

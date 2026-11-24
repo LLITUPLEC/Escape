@@ -120,6 +120,13 @@ namespace Project.Editor
             Check(report, !Submit(Quote(retry: "original"), pending: "replacement"), "Retry switched pending request identity.");
             var immutable = Quote(); var view = immutable.Offer; view.price = 1; view.items[0].amount = 999;
             Check(report, immutable.Offer.price == 5 && immutable.Offer.items[0].amount == 20 && Submit(immutable), "Exposed display DTO mutated approval terms.");
+            var recipe = new ShopService.Offer { id = "recipe_relic_capacitor_green", currency = "matter", price = 40 };
+            state.offers = state.offers.Append(recipe).ToArray();
+            var beforeAcquisition = Quote(recipe.id);
+            var pendingReceipt = Quote(recipe.id, "pending-recipe");
+            recipe.recipe_owned = true;
+            Check(report, !Submit(beforeAcquisition) && !Submit(Quote(recipe.id)) && Submit(pendingReceipt, pending: "pending-recipe"),
+                "An acquired recipe still allowed a new purchase, or blocked checking a previous request.");
             Check(report, JsonUtility.ToJson(state.wallet) == wallet && state.next_sequence == 1, "Policy checks mutated wallet or server sequence.");
         }
         private static void Open()

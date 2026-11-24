@@ -1,0 +1,99 @@
+{
+  "duration": 2.55,
+  "patches": [
+    {
+      "id": "harness",
+      "x": 470,
+      "y": 151,
+      "w": 418,
+      "h": 565,
+      "pivotX": 653,
+      "pivotY": 492,
+      "dx": -15,
+      "dy": -23,
+      "angle": -2.1,
+      "keys": [
+        {
+          "t": 0,
+          "value": 0
+        },
+        {
+          "t": 0.15,
+          "value": -0.12
+        },
+        {
+          "t": 0.36,
+          "value": 1
+        },
+        {
+          "t": 0.5,
+          "value": 0.89
+        },
+        {
+          "t": 0.68,
+          "value": -0.11
+        },
+        {
+          "t": 0.83,
+          "value": 0.03
+        },
+        {
+          "t": 1,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "loose-glove",
+      "x": 121,
+      "y": 557,
+      "w": 179,
+      "h": 333,
+      "pivotX": 232,
+      "pivotY": 613,
+      "dx": -2,
+      "dy": -8,
+      "angle": 4,
+      "keys": [
+        {
+          "t": 0,
+          "value": 0
+        },
+        {
+          "t": 0.24,
+          "value": 0
+        },
+        {
+          "t": 0.46,
+          "value": 1
+        },
+        {
+          "t": 0.58,
+          "value": 0.83
+        },
+        {
+          "t": 0.79,
+          "value": -0.12
+        },
+        {
+          "t": 1,
+          "value": 0
+        }
+      ]
+    }
+  ],
+  "effects": [
+    {
+      "kind": "glow",
+      "x": 520,
+      "y": 386,
+      "radius": 26,
+      "color": "FFE5A9B5",
+      "behind": false,
+      "start": 0.31,
+      "peak": 0.42,
+      "end": 0.56,
+      "followPatch": "harness"
+    }
+  ]
+}

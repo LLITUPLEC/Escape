@@ -1,0 +1,30 @@
+{
+  "passed": true,
+  "verifiedRetained": [
+    "1.01.004",
+    "1.01.003"
+  ],
+  "removedOldLocalArtifacts": [
+    "C:\\Users\\ProKrust\\Desktop\\Develope\\Escape\\Builds\\0.3.38\\Escape-Expedition-0.3.38-20261121-142527.apk",
+    "C:\\Users\\ProKrust\\Desktop\\Develope\\Escape\\Builds\\0.3.38\\Escape-Expedition-0.3.38-20261121-142527.apk.sha256",
+    "C:\\Users\\ProKrust\\Desktop\\Develope\\Escape\\Builds\\0.3.38\\Escape-Expedition-0.3.38-20261121-142527.symbols.zip",
+    "C:\\Users\\ProKrust\\Desktop\\Develope\\Escape\\.cache\\release-work\\0.3.38\\editor\\Builds\\0.3.38\\Escape-Expedition-0.3.38-20261121-142527.apk",
+    "C:\\Users\\ProKrust\\Desktop\\Develope\\Escape\\.cache\\release-work\\publication\\escape0338-2be1c106a95946779263a2569890af14.tar.gz",
+    "C:\\Users\\ProKrust\\Desktop\\Develope\\Escape\\Builds\\0.3.38\\RuStore\\Escape-Expedition-0.3.38-RuStore.apk"
+  ],
+  "verifiedVpsBackups": [
+    {
+      "name": "escape-20261123T010000Z.dump.age",
+      "bytes": 187732,
+      "sha256": "50a45513d1b4445d5fa904de4b90d18b9c5206cda4d10661b97c9e824048b48e",
+      "sha256Verified": true
+    },
+    {
+      "name": "escape-20261123T210930Z.dump.age",
+      "bytes": 187916,
+      "sha256": "22ace47b2d147147a791981485e4160a83bb675d298de7d0855cb2288481bbd0",
+      "sha256Verified": true
+    }
+  ],
+  "historicalReportsPreserved": true
+}

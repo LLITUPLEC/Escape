@@ -1,0 +1,7 @@
+{
+  "newMinePayloadReturnsLegacyRoom": true,
+  "webSocketBoardAndTurnReady": true,
+  "syntheticMatchSettled": true,
+  "passed": true,
+  "disposableAccountDeleted": true
+}

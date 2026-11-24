@@ -5,14 +5,33 @@ local function load(n)local ok,m=pcall(require,'modules.'..n);if ok then return 
 local Rules=load('duel_global_boss_rules')
 local Rounds=load('duel_match3_rounds')
 local Ach=load('duel_match3_achievements')
+local ConsumableEffects=load('duel_consumable_effects')
 local M={}
 local d={}
-local FIELDS={'stats','board','spawn_queues','cheat_rows','active_user_id','global_boss','_consumable_bindings',
+local FIELDS={'stats','board','cheat_rows','active_user_id','global_boss','_consumable_bindings','pve_aura','combat_rules','bot_ai',
  'round_number','round_first_user_id',
  'bot_fury_open_mana','bot_survival_mode','bot_kill_plan','last_crit','_action_mana_drain','_ach_five_plus_streak'}
 local function copy(v)if type(v)~='table'then return v end;local o={};for k,x in pairs(v)do o[k]=copy(x)end;return o end
-local function snapshot(s)local v={};for _,k in ipairs(FIELDS)do v[k]=copy(s[k])end;return v end
-local function restore(s,v)for _,k in ipairs(FIELDS)do s[k]=copy(v[k])end end
+local function snapshot(s)
+ local v={}
+ for _,k in ipairs(FIELDS)do v[k]=copy(s[k])end
+ if s.spawn_queues then
+  -- Nakama serializes arrays from 1. Zero-based live columns would drop x=0.
+  v.queue_format=1
+  v.spawn_queues={}
+  for x=0,5 do v.spawn_queues[x+1]=copy(s.spawn_queues[x]) end
+ end
+ return v
+end
+local function restore(s,v)
+ for _,k in ipairs(FIELDS)do s[k]=copy(v[k])end
+ s.spawn_queues={}
+ for x=0,5 do
+  local saved=v.spawn_queues and v.spawn_queues[v.queue_format==1 and x+1 or x]
+  if saved then s.spawn_queues[x]=copy(saved)
+  elseif s.board and d.ensure_queue then d.ensure_queue(s,x) end
+ end
+end
 function M.configure(deps)d=deps end
 local function api(s)return s.global_boss.practice==true and d.api.practice_api(s)or d.api end
 local function reject(dispatcher,p,why)d.reject(dispatcher,p,why)end
@@ -33,8 +52,9 @@ end
 local function start_clock(dispatcher,s,tick)
  if d.commit_prestart and not d.commit_prestart(s,tick)then return false end
  s.turn_deadline_paused=false
- s.turn_deadline_tick=tick+30*d.CFG.TICK_RATE
- s.turn_deadline_unix_ms=math.floor(now_ms()+30000)
+ local seconds = d.turn_seconds and d.turn_seconds(s) or ConsumableEffects.turn_seconds(30, s.stats[s.active_user_id])
+ s.turn_deadline_tick=tick+seconds*d.CFG.TICK_RATE
+ s.turn_deadline_unix_ms=math.floor(now_ms()+seconds*1000)
  s.bot_turn_ready_tick=tick+math.ceil(s._boss_config.think_seconds*d.CFG.TICK_RATE)
  -- The initial state advertises a paused clock. Publish its transition now;
  -- waiting for an unrelated action left the client with turnEndsAt=0.
@@ -75,30 +95,31 @@ function M.join(dispatcher,s,tick)
  s.players_sorted={s.owner_user_id,s.bot_user_id};s.player_levels=s.player_levels or{};s.player_levels[s.bot_user_id]=12
  if a.snapshot then restore(s,a.snapshot);Rounds.restore(s,s.owner_user_id)
  else
-  s.stats[s.owner_user_id]=d.new_stats();d.apply_player(s.stats[s.owner_user_id],s.owner_user_id,s.global_boss.practice==true)
-  local b=d.new_stats();b.hp=e.hp;b.initial_hp=e.max_hp;b.max_hp=e.max_hp;b.base_damage=e.config.base_damage
+  s.stats[s.owner_user_id]=d.new_stats(s)
+  s.pve_aura=d.apply_player(s.stats[s.owner_user_id],s.owner_user_id,s.global_boss.practice==true)
+  local b=d.new_stats(s);b.hp=e.hp;b.initial_hp=e.max_hp;b.max_hp=e.max_hp;b.base_damage=e.config.base_damage
   b.base_armor=e.config.base_armor;b.base_crit=e.config.base_crit;b.base_heal=0;s.stats[s.bot_user_id]=b
   s.board=d.new_board();d.ensure_board(s);s.cheat_rows=d.init_cheat_rows();s.spawn_queues={}
   for x=0,d.CFG.SIZE-1 do d.ensure_queue(s,x)end;d.update_cheat_rows(s)
   Rounds.start(s,s.owner_user_id);s.global_boss.boss_own_turn=0;s.global_boss.next_scream_turn=1;s.global_boss.player_turns=0
-  local sheet,receipt
-  if not s.global_boss.practice then
-   sheet=d.read_sheet(s.owner_user_id);local effects=d.effects.normalize(sheet);receipt=copy(effects.armed or{})
-   receipt.bounty=copy(effects.bounty);effects.armed=nil;sheet.consumables=effects
-   d.effects.apply(s.stats[s.owner_user_id],receipt);s._consumable_bindings={[s.owner_user_id]=receipt}
+  local sheet=d.read_sheet(s.owner_user_id)
+  local effects=d.effects.normalize(sheet)
+  local receipt=copy(effects.armed or {})
+  if receipt.item_id ~= ConsumableEffects.AVICENNA and ConsumableEffects.active(effects.frenzy, os.time()) then
+   receipt.frenzy=copy(effects.frenzy)
   end
-  local started,err=api(s).start(s.owner_user_id,a.id,snapshot(s),receipt,sheet)
+  receipt.bounty=copy(effects.bounty)
+  d.effects.apply(s.stats[s.owner_user_id],receipt)
+  s._consumable_bindings={[s.owner_user_id]=receipt}
+  if not s.global_boss.practice then effects.armed=nil;sheet.consumables=effects end
+  local started,err=api(s).start(s.owner_user_id,a.id,snapshot(s),receipt,not s.global_boss.practice and sheet or nil)
   if not started then
    if err=='boss_defeated'then M.finish(dispatcher,s,tick,'boss_defeated')else s._boss_join_pending=true end
    return s
   end
   a=started;restore(s,a.snapshot)
  end
- s._boss_sequence=a.sequence or 0;s._boss_join_pending=nil;s.started=true;s.cheat_rows_allowed={}
- if d.allow_cheat_rows then
-  local ok,allowed=pcall(d.allow_cheat_rows,s.owner_user_id)
-  s.cheat_rows_allowed[s.owner_user_id]=ok and allowed==true
- end
+ s._boss_sequence=a.sequence or 0;s._boss_join_pending=nil;s.started=true
  if a.battle_started or(a.player_actions or 0)>0 or(a.sequence or 0)>0 then s._prestart_pending=false end
  local p=api(s).get_player(s.owner_user_id,e.id)or{};s.global_boss.my_damage=a.actual_damage or 0;s.global_boss.total_damage=p.total_damage or 0;s.global_boss.qualified=p.qualified==true
  s.stats[s.bot_user_id].hp=e.hp;deadline(s,tick);sync(dispatcher,s,tick,nil,false,nil,'');return s
@@ -130,30 +151,53 @@ local function action(dispatcher,s,tick,a,actor,pass)
  s.stats[s.bot_user_id].hp=e.hp;s._global_boss_damage_raw=0
  s.last_crit=false;s._action_mana_drain=0;s._sync_popup=nil
  s._ach_counters=nil
+ s._native_boss_finish=nil
  s.global_boss.scream_triggered=false;s.global_boss.scream_damage=0;s.global_boss.adaptation_triggered=false
  local extra,keep,steps=false,false,nil
- if boss and not pass and not s.global_boss.boss_turn_prepared then
+ local native=d.native_steps and d.native_steps.active(s)
+ local prepared,finish
+ if native and (boss or pass or s.stats[s.owner_user_id].hp<=0) then
+  local err;prepared,err=d.native_steps.boss_step(s,actor,opp,pass)
+  if not prepared then restore(s,before);return false,err end
+  finish=prepared.finish
+ end
+ if prepared and prepared.kind~='play' then
+  keep=prepared.kind~='pass'
+ elseif not native and boss and not pass and not s.global_boss.boss_turn_prepared then
   Rules.begin_turn(s);keep=true
- elseif boss and not pass and Rules.scream_ready(s)then
+ elseif not native and boss and not pass and Rules.scream_ready(s)then
   Rules.scream(s);keep=true
  elseif s.stats[s.owner_user_id].hp>0 and not pass then
-   if not a then s._bot_pre_mana=s.stats[actor].mana;a=d.choose(s,actor,opp)end
+  if not a then
+   s._bot_pre_mana=s.stats[actor].mana
+   local why;a,why=d.choose(s,actor,opp)
+   if why then restore(s,before);return false,why end
+  end
   if a then
    local valid=d.validate(s,actor,a);if not valid then restore(s,before);return false,'invalid_action'end
-   local st=s.stats[actor];local t=a.actionType
-   if t>=2 and t<=6 then
-    st.mana=math.max(0,st.mana-d.action_cost(s,t))
-    local key=({'cross_cd','square_cd','petard_cd','shield_cd','fury_cd'})[t-1]
-    local cd=({d.CFG.CROSS_ABILITY_COOLDOWN,d.CFG.SQUARE_ABILITY_COOLDOWN,d.CFG.PETARD_ABILITY_COOLDOWN,d.CFG.SHIELD_ABILITY_COOLDOWN,d.CFG.FURY_ABILITY_COOLDOWN})[t-1]
-    st[key]=cd
-   end
-   local ok,err;ok,err,extra,keep,steps=d.resolve(s,a,actor,opp)
+   local t=a.actionType
+   local ok,err;ok,err,extra,keep,steps=d.resolve(s,a,actor,opp,true)
    if not ok then restore(s,before);return false,err end
+   finish,s._native_boss_finish=s._native_boss_finish,nil
    if not boss then Ach.inc_session(s,actor,Ach.map_action_to_stat(t),1) end
+  elseif native then
+   local skipped,err=d.native_steps.boss_step(s,actor,opp,true)
+   if not skipped then restore(s,before);return false,err end
+   finish=skipped.finish
   end
  end
  local reason
- if s.stats[s.owner_user_id].hp<=0 then reason='hero_defeated'
+ if native then
+  if not finish then restore(s,before);return false,'combat_unavailable' end
+  reason=finish.reason
+  s.global_boss.player_turns,s.global_boss.boss_turn_prepared=finish.playerTurns,finish.prepared
+  if finish.switchTurn then
+   d.native_steps.boss_switch(s,actor,opp,finish)
+   Ach.clear_five_plus_streak(s,actor)
+   Rounds.set_active(s,opp)
+   if boss then s.bot_kill_plan=nil;s.bot_fury_open_mana=nil end
+  end
+ elseif s.stats[s.owner_user_id].hp<=0 then reason='hero_defeated'
  elseif not keep then
   if actor==s.owner_user_id then
    s.global_boss.player_turns=(s.global_boss.player_turns or 0)+1
@@ -188,7 +232,8 @@ function M.loop(dispatcher,s,tick,messages)
  end
  if not s.presences[s.owner_user_id]then
   s._boss_disconnect_tick=s._boss_disconnect_tick or tick
-  if tick>=s._boss_disconnect_tick+20*d.CFG.TICK_RATE then M.finish(dispatcher,s,tick,'reconnect_timeout')end
+  local grace=tonumber(s._boss_config.reconnect_grace_seconds)or 20
+  if tick>=s._boss_disconnect_tick+grace*d.CFG.TICK_RATE then M.finish(dispatcher,s,tick,'reconnect_timeout')end
   return s
  end
  s._boss_disconnect_tick=nil
@@ -203,20 +248,35 @@ function M.loop(dispatcher,s,tick,messages)
    elseif m.op_code==d.CFG.OP_SNAPSHOT_REQUEST then sync(dispatcher,s,tick,nil,false,nil,'')
    elseif m.op_code==17 and s.turn_deadline_paused then
     if d.stale(s)then reject(dispatcher,m.sender,'session_stale')else start_clock(dispatcher,s,tick)end
-   elseif m.op_code==d.CFG.OP_ACTION_REQUEST and not s.turn_deadline_paused and s.active_user_id==s.owner_user_id then
-    if d.stale(s)then reject(dispatcher,m.sender,'session_stale')
-    elseif expired(s,tick)then reject(dispatcher,m.sender,'turn_expired')else
-     local a=d.parse(m.data);local valid,why=d.validate(s,m.sender.user_id,a)
-     if not valid then reject(dispatcher,m.sender,why)else local ok,err=action(dispatcher,s,tick,a,s.owner_user_id);if ok==false and err then reject(dispatcher,m.sender,err)end end
+   elseif m.op_code==d.CFG.OP_ACTION_REQUEST then
+    local a=d.parse(m.data)
+    if a and a.actionType=='test_boost' then
+     if not d.test_boost then reject(dispatcher,m.sender,'test_boost_forbidden')
+     elseif d.stale(s) then reject(dispatcher,m.sender,'test_boost_unavailable')
+     else
+      d.test_boost(dispatcher,s,m.sender,function(damage,crit)
+       return api(s).save_test_boost(s.owner_user_id,s.global_boss.attempt_id,s._boss_sequence,damage,crit)
+      end)
+     end
+    elseif not s.turn_deadline_paused and s.active_user_id==s.owner_user_id then
+     if d.stale(s)then reject(dispatcher,m.sender,'session_stale')
+     elseif expired(s,tick)then reject(dispatcher,m.sender,'turn_expired')else
+      local valid,why=d.validate(s,m.sender.user_id,a)
+      if not valid then reject(dispatcher,m.sender,why)else local ok,err=action(dispatcher,s,tick,a,s.owner_user_id);if ok==false and err then reject(dispatcher,m.sender,err)end end
+     end
     end
    end
   end
   if s.ended or s._boss_pending then return s end
  end
- if s.turn_deadline_paused and tick>=s.turn_pause_started_tick+8*d.CFG.TICK_RATE then start_clock(dispatcher,s,tick)end
+ local ready_timeout=d.rule and d.rule(s,"TURN_READY_TIMEOUT_SECONDS")or d.CFG.TURN_READY_TIMEOUT_SECONDS or 8
+ if s.turn_deadline_paused and tick>=s.turn_pause_started_tick+ready_timeout*d.CFG.TICK_RATE then start_clock(dispatcher,s,tick)end
  if not s.turn_deadline_paused then
   if expired(s,tick)then action(dispatcher,s,tick,nil,s.active_user_id,true)
-  elseif s.active_user_id==s.bot_user_id and tick>=s.bot_turn_ready_tick then action(dispatcher,s,tick,nil,s.bot_user_id)end
+  elseif s.active_user_id==s.bot_user_id and tick>=s.bot_turn_ready_tick then
+   local ok,why=action(dispatcher,s,tick,nil,s.bot_user_id)
+   if ok==false and why=='combat_unavailable' then s.bot_turn_ready_tick=tick+d.CFG.TICK_RATE end
+  end
  end
  return s
 end

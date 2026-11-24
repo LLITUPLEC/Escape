@@ -1,4 +1,6 @@
 using System.Collections;
+using Project.Character;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -9,6 +11,7 @@ namespace Project.UI
     [RequireComponent(typeof(RectTransform))]
     public sealed class MonsterModalView : MonoBehaviour
     {
+        internal const int ExpeditionRewardColumns = 4;
         [SerializeField] private float widthOverHeight = 1.16f;
         [SerializeField] private float screenEdgeMargin = 72f;
         [SerializeField] private Image backgroundImage;
@@ -28,9 +31,16 @@ namespace Project.UI
         [SerializeField] private RectTransform barrierRequirementsRoot;
         [SerializeField] private Button fightButton, dismissButton;
         private bool _expeditionStyle, _barrierMode;
-        private RectTransform _sheet;
-        private Image _portrait, _sceneMonster, _sceneGate;
-        private Text _floorLabel;
+        private RectTransform _sheet, _portraitFrame, _statsFrame, _anomalyCard, _abilityCard;
+        private Image _backing, _portrait, _sceneMonster, _sceneGate;
+        private Text _floorLabel, _legacyAbility;
+        private TMP_Text _abilityName, _abilityCost, _abilityDescription;
+        private TMP_Text _dangerText;
+        private Text _legacyDanger;
+        private Image _dangerMarker;
+        private float _dangerAnimationStart;
+        private RectTransform _rewardHintLayer, _rewardHintCard;
+        private TMP_Text _rewardHintTitle, _rewardHintDescription;
         private Coroutine _lateStyleRefresh;
         private ScrollRect _affixDescriptionScroll, _barrierRequirementsScroll;
         public Image BackgroundImage => backgroundImage;
@@ -64,7 +74,21 @@ namespace Project.UI
             ApplyModalAspect();
             if (_expeditionStyle) ApplyDynamicStyles();
         }
-        private void OnDisable() { _lateStyleRefresh = null; }
+        private void OnDisable()
+        {
+            _lateStyleRefresh = null;
+            HideRewardHint();
+        }
+
+        private void Update()
+        {
+            Graphic assessment = _expeditionStyle ? _dangerText : _legacyDanger;
+            if (assessment == null || !assessment.isActiveAndEnabled) return;
+
+            var pulse = Mathf.Sin((Time.unscaledTime - _dangerAnimationStart) * 3f);
+            assessment.rectTransform.localScale = Vector3.one * (1f + .025f * pulse);
+            assessment.canvasRenderer.SetAlpha(.94f + .06f * pulse);
+        }
         private void OnRectTransformDimensionsChange() { ApplyModalAspect(); }
 
         public void ApplyExpeditionStyle()
@@ -107,8 +131,8 @@ namespace Project.UI
             ExpeditionLocalAtmosphere.Install(environment.transform, false);
             // The painted frame has a translucent centre. An independent solid backing must be
             // rendered behind it so the selected-floor controls can never bleed through the sheet.
-            var backing = NewImage(safe, "DossierOpaqueBacking", new Color32(8, 24, 29, 255), .02f, .115f, .98f, .653f);
-            backing.raycastTarget = true;
+            _backing = NewImage(safe, "DossierOpaqueBacking", new Color32(8, 24, 29, 255), .02f, .115f, .98f, .653f);
+            _backing.raycastTarget = true;
             _sheet = backgroundImage != null ? backgroundImage.rectTransform : ExpeditionUi.Rect(safe, "DossierSheet", .015f, .112f, .985f, .574f);
             _sheet.SetParent(safe, false);
             Rect(_sheet, .015f, .112f, .985f, .655f);
@@ -116,6 +140,7 @@ namespace Project.UI
             ExpeditionUi.StylePanel(backgroundImage, ExpeditionTheme.Panel);
             backgroundImage.raycastTarget = true;
             var portraitFrame = ExpeditionUi.Panel(_sheet, "MonsterPortraitFrame", .035f, .635f, .405f, .945f);
+            _portraitFrame = portraitFrame.rectTransform;
             // Clip to the inner well, rather than the outer bevel: even a tall original sprite
             // must stay behind the frame and may never cover its bottom edge with its feet.
             var portraitWell = ExpeditionUi.Rect(portraitFrame.transform, "PortraitWell", .065f, .055f, .935f, .945f);
@@ -138,6 +163,7 @@ namespace Project.UI
             if (characteristicsSectionTitle != null) characteristicsSectionTitle.gameObject.SetActive(false);
             if (anomalySectionTitle != null) anomalySectionTitle.gameObject.SetActive(false);
             var statsFrame = ExpeditionUi.Panel(monster, "MonsterStatsFrame", .435f, .60f, .965f, .805f);
+            _statsFrame = statsFrame.rectTransform;
             var statKeys = new[] { "stat-health", "stat-damage", "stat-armor", "stat-critical", "stat-mana" };
             for (var i = 0; i < statTexts.Length; i++)
             {
@@ -159,7 +185,8 @@ namespace Project.UI
                     statTexts[i].alignment = TextAnchor.MiddleCenter;
                 }
             }
-            var affix = ExpeditionUi.Panel(monster, "AnomalyCard", .435f, .445f, .965f, .585f);
+            var affix = ExpeditionUi.Panel(monster, "AnomalyCard", .035f, .441f, .965f, .582f);
+            _anomalyCard = affix.rectTransform;
             Place(affixIcon, affix.transform, .055f, .22f, .20f, .78f);
             Place(affixTitleText, affix.transform, .245f, .65f, .935f, .88f, 24, ExpeditionTheme.Amber);
             _affixDescriptionScroll = BuildScrollingDescription(affix.transform, affixDescriptionText);
@@ -168,8 +195,18 @@ namespace Project.UI
                 affixDescriptionText.fontStyle = FontStyle.Normal;
                 affixDescriptionText.alignment = TextAnchor.UpperLeft;
             }
-            Place(rewardsSectionTitle, monster, .05f, .395f, .95f, .438f, 28, ExpeditionTheme.Ivory);
-            BuildScrollingValues(monster, rewardsDynamicRoot, "RewardsViewport", .05f, .23f, .95f, .385f);
+            BuildAbilityCard(monster);
+            var threat = ExpeditionUi.Fill(monster, "MonsterDanger", .435f, .587f, .965f, .652f,
+                new Color32(16, 35, 42, 255));
+            _dangerMarker = ExpeditionUi.Fill(threat.transform, "Marker", .02f, .19f, .033f, .81f, ExpeditionTheme.Muted);
+            _dangerText = ExpeditionUi.Text(threat.transform, "Assessment", "", 52, .057f, .02f, .978f, .98f, TextAlignmentOptions.Center);
+            _dangerText.enableAutoSizing = true;
+            _dangerText.fontSizeMin = 38;
+            _dangerText.fontSizeMax = 52;
+            _dangerText.margin = Vector4.zero;
+            _dangerText.textWrappingMode = TextWrappingModes.NoWrap;
+            Place(rewardsSectionTitle, monster, .05f, .399f, .95f, .434f, 28, ExpeditionTheme.Ivory);
+            Place(rewardsDynamicRoot, monster, .045f, .132f, .955f, .395f);
             var barrier = barrierContentRoot != null ? barrierContentRoot.transform : _sheet;
             if (barrierSectionTitle != null) barrierSectionTitle.gameObject.SetActive(false);
             Place(barrierInfoText, barrier, .435f, .723f, .95f, .803f, 23, ExpeditionTheme.Muted);
@@ -190,12 +227,14 @@ namespace Project.UI
             var closeLabel = closeButton != null ? closeButton.GetComponentInChildren<Text>(true) : null;
             if (closeLabel != null) closeLabel.text = "Закрыть";
             monsterRewardsValueFont = ExpeditionTheme.LegacyFont;
+            ApplyDossierGeometry();
             ApplyModalAspect();
         }
 
         /// <summary>Only view data; existing controller continues to own costs, cooldowns and all callbacks.</summary>
         public void SetExpeditionContext(Sprite monster, int floor, string difficulty, bool barrier)
         {
+            HideRewardHint();
             if (!_expeditionStyle) return;
             _barrierMode = barrier;
             ResetScrollToTop(_affixDescriptionScroll);
@@ -209,11 +248,188 @@ namespace Project.UI
             ExpeditionDifficultyAura.Set(_portrait, difficulty, !barrier && monster != null);
             ExpeditionDifficultyAura.Set(_sceneMonster, difficulty, !barrier && monster != null);
             _sceneGate.gameObject.SetActive(barrier);
-            if (dismissButton != null) Rect(dismissButton.transform as RectTransform, .035f, barrier ? .035f : .455f, barrier ? .672f : .405f, barrier ? .12f : .575f);
+            ApplyDossierGeometry();
             if (dismissButton != null) ExpeditionUi.StyleButton(dismissButton, barrier, barrier ? 29 : 23);
             // The controller fills text/costs after this call, including when an already-open
             // barrier becomes a monster dossier. Reapply the view once those writes settle.
             RequestLateStyleRefresh();
+        }
+
+        public void SetMineAbility(string id, string title, string description, int manaCost)
+        {
+            var hasAbility = !string.IsNullOrWhiteSpace(id) && !string.IsNullOrWhiteSpace(title);
+            var cost = manaCost > 0 ? $"{manaCost} маны" : "Без затрат маны";
+            if (!_expeditionStyle)
+            {
+                if (_legacyAbility == null && hasAbility && monsterContentRoot != null)
+                {
+                    _legacyAbility = NewText(monsterContentRoot.transform, "MineAbility", "", 20, ExpeditionTheme.Amber, 0, 0, 1, 1);
+                    _legacyAbility.gameObject.AddComponent<LayoutElement>().preferredHeight = 94;
+                    if (rewardsSectionTitle != null) _legacyAbility.transform.SetSiblingIndex(rewardsSectionTitle.transform.GetSiblingIndex());
+                }
+                if (_legacyAbility != null)
+                {
+                    _legacyAbility.gameObject.SetActive(hasAbility);
+                    _legacyAbility.text = hasAbility ? $"Способность · {title} · {cost}\n{description}" : "";
+                    ApplyModalAspect();
+                }
+                return;
+            }
+            _abilityCard.gameObject.SetActive(hasAbility);
+            _abilityName.text = hasAbility ? title : "";
+            _abilityCost.text = hasAbility ? cost : "";
+            _abilityDescription.text = hasAbility ? description : "";
+            Rect(_anomalyCard, .035f, .441f, hasAbility ? .489f : .965f, .582f);
+        }
+
+        private static readonly (string Label, Color32 Color)[] DangerLevels =
+        {
+            ("Лёгкая цель", new Color32(134, 221, 159, 255)),
+            ("Равный соперник", new Color32(201, 224, 149, 255)),
+            ("Придётся попотеть", new Color32(248, 205, 128, 255)),
+            ("Обходи стороной", new Color32(249, 163, 113, 255)),
+            ("Спустись позже", new Color32(252, 133, 136, 255)),
+        };
+
+        public static int EstimateDanger(StatsMap hero, int hp, int damage, int armor, float critical, int healing)
+        {
+            if (hero == null || hero.hp <= 0 || hp <= 0) return -1;
+
+            // Compare both fighters in the same units. A match-three combo supplies
+            // base damage to both sides; the estimate should not explode for a new
+            // account with no weapon. Armor and healing increase staying power.
+            static float Power(int health, int hit, int guard, float crit, int heal)
+                => Mathf.Max(1, health) * (20f + Mathf.Max(0, hit)) * (1f + Mathf.Clamp01(crit)) *
+                   (1f + Mathf.Log(1f + Mathf.Max(0, guard) / 40f)) *
+                   (1f + Mathf.Min(.35f, Mathf.Max(0, heal) / (float)Mathf.Max(1, health)));
+
+            var ratio = Power(hp, damage, armor, critical, healing) /
+                        Power(hero.hp, hero.damage, hero.armor, hero.crit_chance, hero.healing);
+            return ratio < .62f ? 0 : ratio <= 1.15f ? 1 : ratio <= 1.7f ? 2 : ratio <= 2.6f ? 3 : 4;
+        }
+
+        public void SetDanger(StatsMap hero, int hp, int damage, int armor, float critical, int healing, bool hasMonster)
+        {
+            _dangerAnimationStart = Time.unscaledTime;
+            var tier = hasMonster ? EstimateDanger(hero, hp, damage, armor, critical, healing) : -1;
+            var caption = tier < 0 ? "Оценка недоступна" : DangerLevels[tier].Label;
+            var color = tier < 0 ? ExpeditionTheme.Muted : (Color)DangerLevels[tier].Color;
+            if (_expeditionStyle && _dangerText != null)
+            {
+                _dangerText.transform.parent.gameObject.SetActive(hasMonster);
+                _dangerText.text = caption;
+                _dangerText.color = _dangerMarker.color = color;
+            }
+            else if (monsterContentRoot != null)
+            {
+                if (_legacyDanger == null && hasMonster)
+                {
+                    _legacyDanger = NewText(monsterContentRoot.transform, "MonsterDanger", "", 40, color, 0, 0, 1, 1);
+                    _legacyDanger.gameObject.AddComponent<LayoutElement>().preferredHeight = 60;
+                    _legacyDanger.resizeTextForBestFit = true;
+                    _legacyDanger.resizeTextMinSize = 28;
+                    _legacyDanger.resizeTextMaxSize = 40;
+                    if (rewardsSectionTitle != null) _legacyDanger.transform.SetSiblingIndex(rewardsSectionTitle.transform.GetSiblingIndex());
+                }
+                if (_legacyDanger != null)
+                {
+                    _legacyDanger.gameObject.SetActive(hasMonster);
+                    _legacyDanger.text = "Опасность: " + caption;
+                    _legacyDanger.color = color;
+                    ApplyModalAspect();
+                }
+            }
+        }
+
+        internal void ShowRewardHint(RectTransform reward, string title, string description)
+        {
+            if (reward == null || string.IsNullOrEmpty(title) || _barrierMode) return;
+            var host = _sheet != null ? _sheet : (RectTransform)transform;
+            if (_rewardHintLayer == null)
+            {
+                var outside = NewImage(host, "RewardHintLayer", Color.clear, 0, 0, 1, 1);
+                outside.raycastTarget = true;
+                outside.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+                var dismiss = outside.gameObject.AddComponent<Button>();
+                dismiss.transition = Selectable.Transition.None;
+                dismiss.onClick.AddListener(HideRewardHint);
+                _rewardHintLayer = outside.rectTransform;
+                var card = ExpeditionUi.Panel(_rewardHintLayer, "RewardHintCard", 0, 0, 1, 1);
+                card.raycastTarget = false;
+                _rewardHintCard = card.rectTransform;
+                NewImage(_rewardHintCard, "Backing", new Color32(9, 25, 29, 255), .035f, .08f, .965f, .92f);
+                _rewardHintTitle = ExpeditionUi.Text(_rewardHintCard, "Title", "", 30, .07f, .54f, .93f, .95f);
+                _rewardHintTitle.color = ExpeditionTheme.Amber;
+                _rewardHintTitle.enableAutoSizing = true;
+                _rewardHintTitle.fontSizeMin = 20;
+                _rewardHintTitle.fontSizeMax = 30;
+                _rewardHintDescription = ExpeditionUi.Text(_rewardHintCard, "Description", "", 26, .07f, .08f, .93f, .57f);
+                _rewardHintDescription.enableAutoSizing = true;
+                _rewardHintDescription.fontSizeMin = 18;
+                _rewardHintDescription.fontSizeMax = 26;
+            }
+
+            const float width = .56f;
+            const float height = .133f;
+            var rewardTop = host.InverseTransformPoint(reward.TransformPoint(new Vector2(reward.rect.center.x, reward.rect.yMax)));
+            var center = Mathf.InverseLerp(host.rect.xMin, host.rect.xMax, rewardTop.x);
+            var left = Mathf.Clamp(center - width * .5f, .025f, .975f - width);
+            var bottom = Mathf.Clamp(Mathf.InverseLerp(host.rect.yMin, host.rect.yMax, rewardTop.y) + .013f, .02f, .98f - height);
+            Rect(_rewardHintCard, left, bottom, left + width, bottom + height);
+            _rewardHintTitle.text = title;
+            _rewardHintDescription.text = description;
+            _rewardHintLayer.SetAsLastSibling();
+            _rewardHintLayer.gameObject.SetActive(true);
+        }
+
+        private void HideRewardHint()
+        {
+            if (_rewardHintLayer != null) _rewardHintLayer.gameObject.SetActive(false);
+        }
+
+        private void BuildAbilityCard(Transform parent)
+        {
+            _abilityCard = ExpeditionUi.Panel(parent, "MineAbilityCard", .504f, .441f, .965f, .582f).rectTransform;
+            NewAbilityText("AbilityHeading", "Способность", 20, ExpeditionTheme.Muted, .052f, .796f, .555f, .95f);
+            _abilityCost = NewAbilityText("AbilityManaCost", "", 20, ExpeditionTheme.Muted, .556f, .796f, .949f, .95f);
+            _abilityCost.alignment = TextAlignmentOptions.MidlineRight;
+            _abilityName = NewAbilityText("AbilityName", "", 27, ExpeditionTheme.Amber, .052f, .582f, .948f, .793f);
+            _abilityName.fontStyle = FontStyles.Bold;
+            _abilityDescription = NewAbilityText("AbilityDescription", "", 23, ExpeditionTheme.Ivory, .052f, .087f, .948f, .567f);
+            _abilityDescription.alignment = TextAlignmentOptions.TopLeft;
+            _abilityCard.gameObject.SetActive(false);
+        }
+
+        private TMP_Text NewAbilityText(string name, string value, float fontSize, Color color, float x0, float y0, float x1, float y1)
+        {
+            var text = ExpeditionUi.Text(_abilityCard, name, value, fontSize, x0, y0, x1, y1);
+            text.color = color;
+            text.richText = false;
+            text.margin = Vector4.zero;
+            text.enableAutoSizing = true;
+            text.fontSizeMin = Mathf.Max(16f, fontSize - 5f);
+            text.fontSizeMax = fontSize;
+            return text;
+        }
+
+        private void ApplyDossierGeometry()
+        {
+            Rect(_sheet, .015f, _barrierMode ? .112f : .055f, .985f, _barrierMode ? .655f : .817f);
+            Rect(_backing.rectTransform, .02f, _barrierMode ? .115f : .058f, .98f, _barrierMode ? .653f : .815f);
+            Rect(_portraitFrame, .035f, _barrierMode ? .635f : .689f, .405f, .95f);
+            if (titleText != null) Rect(titleText.rectTransform, .435f, .875f, .95f, .965f);
+            Rect(_floorLabel.rectTransform, .435f, _barrierMode ? .815f : .829f, .95f, .873f);
+            Rect(_statsFrame, .435f, .654f, .965f, .819f);
+            if (statTexts.Length > 5 && statTexts[5] != null)
+                Rect(statTexts[5].rectTransform, .05f, .643f, .405f, .685f);
+            if (supplementalInfoText != null)
+                Rect(supplementalInfoText.rectTransform, _barrierMode ? .43f : .05f, _barrierMode ? .132f : .085f, .965f, _barrierMode ? .22f : .128f);
+            if (fightButton != null)
+                Rect(fightButton.transform as RectTransform, .035f, .025f, .672f, .083f);
+            if (dismissButton != null)
+                Rect(dismissButton.transform as RectTransform, .035f, _barrierMode ? .035f : .586f, _barrierMode ? .672f : .405f, _barrierMode ? .12f : .64f);
+            if (closeButton != null)
+                Rect(closeButton.transform as RectTransform, .70f, _barrierMode ? .035f : .025f, .965f, _barrierMode ? .12f : .083f);
         }
 
         public void RefreshDynamicStyles()
@@ -240,35 +456,30 @@ namespace Project.UI
         {
             if (rewardsDynamicRoot != null)
             {
-                foreach (var row in rewardsDynamicRoot.GetComponentsInChildren<HorizontalLayoutGroup>(true))
-                {
-                    row.spacing = 14; row.padding = new RectOffset(0, 0, 0, 0);
-                    row.childControlHeight = true; row.childForceExpandHeight = true;
-                    var le = row.GetComponent<LayoutElement>();
-                    if (le != null) { le.minHeight = 148; le.preferredHeight = 148; }
-                }
+                PlaceRewardRows();
                 foreach (var cell in rewardsDynamicRoot.GetComponentsInChildren<VerticalLayoutGroup>(true))
                 {
                     if (cell.transform == rewardsDynamicRoot) continue;
                     // Let the row size each cell, but keep its icon and value in a padded inner well.
                     cell.enabled = false;
                     var image = ExpeditionUi.Ensure<Image>(cell.gameObject);
-                    ExpeditionUi.StylePanel(image, ExpeditionTheme.Panel); image.raycastTarget = false;
+                    ExpeditionUi.StylePanel(image, ExpeditionTheme.Panel);
+                    image.raycastTarget = cell.GetComponent<Button>() != null;
                     var icon = cell.transform.Find("Icon")?.GetComponent<Image>();
                     if (icon != null)
                     {
-                        Rect(icon.rectTransform, .20f, .37f, .80f, .87f);
+                        Rect(icon.rectTransform, .19f, .46f, .81f, .91f);
                         icon.preserveAspect = true; icon.raycastTarget = false;
                     }
                     var value = cell.transform.Find("Value")?.GetComponent<Text>();
                     if (value != null)
                     {
-                        Rect(value.rectTransform, .08f, .11f, .92f, .36f);
-                        value.font = ExpeditionTheme.LegacyFont; value.fontSize = 28;
+                        Rect(value.rectTransform, .074f, .08f, .926f, .457f);
+                        value.font = ExpeditionTheme.LegacyFont; value.fontSize = 26;
                         value.alignment = TextAnchor.MiddleCenter;
-                        value.horizontalOverflow = HorizontalWrapMode.Overflow;
+                        value.horizontalOverflow = HorizontalWrapMode.Wrap;
                         value.verticalOverflow = VerticalWrapMode.Truncate;
-                        value.resizeTextForBestFit = true; value.resizeTextMinSize = 21; value.resizeTextMaxSize = 28;
+                        value.resizeTextForBestFit = true; value.resizeTextMinSize = 17; value.resizeTextMaxSize = 26;
                         value.raycastTarget = false;
                     }
                 }
@@ -278,6 +489,26 @@ namespace Project.UI
             StyleFooterButton(dismissButton, _barrierMode, _barrierMode);
             if (barrierRequirementsSectionTitle != null) barrierRequirementsSectionTitle.text = "Требования";
             foreach (var text in GetComponentsInChildren<Text>(true)) if (text.font != ExpeditionTheme.LegacyFont && ExpeditionTheme.LegacyFont != null) text.font = ExpeditionTheme.LegacyFont;
+        }
+
+        private void PlaceRewardRows()
+        {
+            var count = 0;
+            foreach (Transform row in rewardsDynamicRoot)
+                if (row.gameObject.activeSelf) count++;
+            var height = 1f / Mathf.Max(2, count);
+            var width = 1f / ExpeditionRewardColumns;
+            var index = 0;
+            foreach (RectTransform row in rewardsDynamicRoot)
+            {
+                if (!row.gameObject.activeSelf) continue;
+                var group = row.GetComponent<HorizontalLayoutGroup>();
+                if (group != null) group.enabled = false;
+                var top = 1f - index++ * height;
+                Rect(row, 0, top - height * .95f, 1, top);
+                for (var column = 0; column < row.childCount; column++)
+                    Rect(row.GetChild(column) as RectTransform, column * width, 0, (column + 1) * width - .01f, 1);
+            }
         }
 
         private void StyleBarrierRequirements()
@@ -464,9 +695,10 @@ namespace Project.UI
             var maxW = Mathf.Max(0, parent.rect.width - screenEdgeMargin * 2);
             var maxH = Mathf.Max(0, parent.rect.height - screenEdgeMargin * 2);
             if (maxW <= 1 || maxH <= 1) return;
-            var w = Mathf.Min(maxW, maxH * widthOverHeight);
+            var aspect = _legacyAbility != null && _legacyAbility.gameObject.activeSelf ? .96f : widthOverHeight;
+            var w = Mathf.Min(maxW, maxH * aspect);
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(.5f, .5f);
-            rt.sizeDelta = new Vector2(w, w / Mathf.Max(.01f, widthOverHeight)); rt.anchoredPosition = Vector2.zero;
+            rt.sizeDelta = new Vector2(w, w / Mathf.Max(.01f, aspect)); rt.anchoredPosition = Vector2.zero;
         }
     }
 }

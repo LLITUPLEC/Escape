@@ -18,7 +18,9 @@ from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, build_opener
 
 IMAGE = "registry.heroiclabs.com/heroiclabs/nakama:3.37.0"
-CANONICAL_ITEM_CATALOG_SHA256 = "6266d0eb19fcf79d749d2eeea4185fb53fc1d94d3b357d9b7178c4e9aae393f1"
+# Reviewed schema7 catalog: existing item definitions are unchanged; added
+# relics/recipes, craft accelerators and supplies retain strict immutable input.
+CANONICAL_ITEM_CATALOG_SHA256 = "2f8225cf2bdab20cb1261eeadc38d87b7657560e042fc01998bd777f768a2576"
 COLLECTIONS = {"duel_match3_character", "duel_match3_progress", "duel_match3_journal", "duel_match3_stats",
  "duel_global_boss", "duel_global_boss_player", "duel_global_boss_attempt", "duel_mail"}
 

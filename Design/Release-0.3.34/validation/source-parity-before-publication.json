@@ -1,0 +1,35 @@
+{
+  "version": "0.3.34",
+  "checkedUtc": "2026-11-18T18:48:29.559392+00:00",
+  "passed": true,
+  "sourceMutationPerformed": false,
+  "comparisonIncludesEditorQa": true,
+  "editorOnlyDifferencesExempted": false,
+  "selection": "Every regular file under Assets, ProjectSettings and Packages, plus hub.png, character.png and mine.png.",
+  "provenanceNotes": [],
+  "referenceFiles": 2452,
+  "candidateFiles": 2452,
+  "referenceManifestSha256": "0b6445a7c5af2ed3a8faed0037dac7df5b95a070a4051f0d4bad35b7f583f09d",
+  "candidateManifestSha256": "2cc3603cde41c9e3381fb19bf3c8d10d81aa9a178c7626049d054b54faaba6f7",
+  "missing": [],
+  "added": [],
+  "changed": [],
+  "settingsProof": {
+    "passed": true,
+    "path": "ProjectSettings/ProjectSettings.asset",
+    "rootSha256": "7194b988f0b6624e61442c4fd9ae96207c06e69a2f3cbe8e5143a0be476dd935",
+    "cloneSha256": "dae3409580a5e646f95f2df9e9df686184f77a8b2671db6c915b58ffbd52c98f",
+    "description": "Exact whole-file root 0.3.33/code35 to clone 0.3.34/code36 adjustment. All other bytes must match.",
+    "androidTargetSdkRestoredTo0": true
+  },
+  "frozenCloneSnapshot": {
+    "required": true,
+    "exists": true,
+    "passed": true,
+    "snapshotManifestSha256": "2cc3603cde41c9e3381fb19bf3c8d10d81aa9a178c7626049d054b54faaba6f7",
+    "missing": [],
+    "added": [],
+    "changed": [],
+    "exactExpectedBuildCleanup": []
+  }
+}

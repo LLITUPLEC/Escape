@@ -1,0 +1,23 @@
+{
+  "date": "2026-11-18T21:41:01+03:00",
+  "apk": "Escape-Expedition-0.3.34-20261118-182351.apk",
+  "build_warnings": 17,
+  "physical_device_tested": false,
+  "build_errors": 0,
+  "unity_data_entries": 10,
+  "manifest_parsed": true,
+  "debuggable": false,
+  "debuggable_attribute_present": false,
+  "version": "0.3.34",
+  "bytes": 134972119,
+  "native_abis": [
+    "arm64-v8a",
+    "armeabi-v7a"
+  ],
+  "sha256": "fb3ec14eb0b9fd54993cd7a5177ff3ab8c6f4b5ddcb24105689fe34dc0d4e6f5",
+  "development_build": false,
+  "signature_verified": true,
+  "build_result": "Succeeded",
+  "version_code": 36,
+  "build_seconds": 987.1664043
+}

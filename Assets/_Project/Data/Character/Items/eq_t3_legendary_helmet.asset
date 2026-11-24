@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1fddd765c599ff49b3b5ac00ac799ab, type: 3}
+  m_Name: eq_t3_legendary_helmet
+  m_EditorClassIdentifier: Assembly-CSharp::Project.Character.ItemDefinition
+  itemId: eq_t3_legendary_helmet
+  displayName: "Шлем сердца глубин"
+  colorDisplayName: {r: 1, g: 0.679736, b: 0, a: 1}
+  description: "Герметичный шлем с янтарным рудным светильником. Часть легендарного комплекта «Сердце глубин»."
+  kind: 0
+  maxStack: 1
+  tier: 3
+  quality: 3
+  recipeTargetSlot: 0
+  craftRecipeId:
+  craftOre: 0
+  craftGold: 0
+  craftIngotDef:
+  craftIngotN: 0
+  craftTesseractN: 0
+  craftItemId:
+  craftMinutes: 0
+  salePrice: 100
+  icon: {fileID: 21300000, guid: 9df7ce85e056d7cfad7eee563a024996, type: 3}
+  equippable: 1
+  slot: 0
+  modifiers: []
+  hp: 11183
+  damage: 737
+  armor: 485
+  healing: 0
+  critChance: 0

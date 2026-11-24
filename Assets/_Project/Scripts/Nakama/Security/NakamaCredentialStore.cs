@@ -30,6 +30,7 @@ namespace Project.Nakama.Security
             public string userId;
             public string knownEmail;
             public bool useEmail;
+            public bool deviceRegistrationPending;
         }
 
         internal static bool Prepare(string endpoint, string profile)
@@ -88,8 +89,21 @@ namespace Project.Nakama.Security
             if (!string.IsNullOrWhiteSpace(_current.deviceId)) return _current.deviceId;
             var next = Snapshot();
             next.deviceId = (string.IsNullOrEmpty(profile) ? "gen-" : "dev-" + profile + "-") + Guid.NewGuid().ToString("N");
+            next.deviceRegistrationPending = true;
             Commit(next); // Never authenticate/create an account with a credential that wasn't durably saved.
             return next.deviceId;
+        }
+
+        internal static void ConfirmDeviceSession(string deviceId, string userId)
+        {
+            var next = Snapshot();
+            if (next.deviceId != deviceId || next.useEmail || string.IsNullOrWhiteSpace(userId) ||
+                !string.IsNullOrEmpty(next.userId) && next.userId != userId)
+                throw new CredentialStorageException();
+            if (next.userId == userId && !next.deviceRegistrationPending) return;
+            next.userId = userId;
+            next.deviceRegistrationPending = false;
+            Commit(next);
         }
 
         internal static void PersistSession(string auth, string refresh, string userId)
@@ -99,6 +113,7 @@ namespace Project.Nakama.Security
             next.refreshToken = refresh ?? "";
             next.userId = userId;
             next.useEmail = true;
+            next.deviceRegistrationPending = false;
             Commit(next);
         }
 
@@ -131,6 +146,7 @@ namespace Project.Nakama.Security
             var next = Snapshot();
             next.authToken = next.refreshToken = next.userId = next.knownEmail = "";
             next.useEmail = false;
+            next.deviceRegistrationPending = false;
             Commit(next); // Keep the device credential/account association on explicit logout.
         }
 

@@ -1,0 +1,16 @@
+{
+  "storage_readback_exact": true,
+  "private_remote_backup_exact": true,
+  "before_version": "908159e0910fdddf62c11af7d8489972",
+  "after_version": "b1177e7778d3cac21ca81ca8f2b90586",
+  "before_chains": 40,
+  "after_chains": 40,
+  "berserk_cumulative_thresholds": [
+    1,
+    11,
+    61,
+    311
+  ],
+  "runtime_restart": false,
+  "player_rows_written": false
+}

@@ -1,0 +1,11 @@
+{
+  "passed": true,
+  "version": "0.3.27",
+  "checkedUtc": "2026-11-14T10:01:01.853705+00:00",
+  "fileCount": 2216,
+  "snapshotManifestSha256": "bc4645c6e3cabf00acf2ce733af9990b9022d079c00c8f59be112b2588def18a",
+  "missing": [],
+  "added": [],
+  "changed": [],
+  "exactExpectedBuildCleanup": []
+}

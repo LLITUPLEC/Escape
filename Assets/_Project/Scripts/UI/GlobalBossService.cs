@@ -6,7 +6,6 @@ using Project.Match3;
 using Project.Nakama;
 using Project.Utils;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 namespace Project.UI
 {
@@ -118,7 +117,10 @@ namespace Project.UI
                     return JsonUtility.ToJson(new EnterRequest { request_id = _entryId, event_id = _entryEvent, session_epoch = NakamaBootstrap.GetLocalSessionEpoch() });
                 }).ConfigureAwait(false);
                 if (request == null) return;
-                var result = await boot.Client.RpcAsync(session, practice ? "duel_global_boss_practice" : enter ? "duel_global_boss_enter" : "duel_global_boss_get", request, canceller: token).ConfigureAwait(false);
+                var result = enter
+                    ? await BattleCapacity.RpcAsync(session, practice ? "practice" : "boss", BattleCapacity.NewAttempt(),
+                        practice ? "duel_global_boss_practice" : "duel_global_boss_enter", request, token).ConfigureAwait(false)
+                    : await boot.Client.RpcAsync(session, "duel_global_boss_get", request, canceller: token).ConfigureAwait(false);
                 token.ThrowIfCancellationRequested();
                 await MainThreadDispatcher.RunAsync(() =>
                 {
@@ -131,7 +133,7 @@ namespace Project.UI
                         { _error = Message(reply?.err); if (!practice && (reply?.err == "weekly_attempts_exhausted" || reply?.err == "teleport_required" || reply?.err == "boss_unavailable" || reply?.err == "attempt_finished" || reply?.err == "event_changed")) _entryId = _entryEvent = null; return; }
                         if (!practice) _entryId = _entryEvent = null;
                         Match3LaunchContext.ArmGlobalBoss(reply.match_id, reply.event_id, reply.attempt_id, reply.bot_user_id, reply.bot_name, practice);
-                        SceneManager.LoadScene("DuelMatch3");
+                        ExpeditionSceneTransition.Load("DuelMatch3");
                     }
                     else
                     {
@@ -142,7 +144,7 @@ namespace Project.UI
                     }
                 }).ConfigureAwait(false);
             }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested || enter) { }
             catch (Exception)
             {
                 if (ownsRequest) await MainThreadDispatcher.RunAsync(() =>

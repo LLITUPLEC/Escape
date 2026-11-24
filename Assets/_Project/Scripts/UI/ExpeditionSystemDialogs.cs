@@ -42,9 +42,9 @@ namespace Project.UI
             ExpeditionUi.Text(panel, "ExpeditionAccountEyebrow", "ЭКСПЕДИЦИЯ / АККАУНТ", 23, .055f, .945f, .945f, .983f).color = ExpeditionTheme.Amber;
             ExpeditionUi.Panel(panel, "ExpeditionAccountRule", .055f, .985f, .24f, .989f, ExpeditionTheme.Amber);
             PlaceText(panel, "Title", 46, .055f, .84f, .945f, .935f, ExpeditionTheme.Ivory, TextAnchor.MiddleLeft);
-            PlaceText(panel, "Hint", 30, .055f, .65f, .945f, .825f, ExpeditionTheme.Muted, TextAnchor.UpperLeft);
-            StyleInput(email, .055f, .55f, .945f, .625f);
-            StyleInput(password, .055f, .445f, .945f, .52f);
+            PlaceText(panel, "Hint", 30, .055f, .67f, .945f, .825f, ExpeditionTheme.Muted, TextAnchor.UpperLeft);
+            StyleInput(email, .055f, .525f, .945f, .599f);
+            StyleInput(password, .055f, .435f, .945f, .509f);
             if (status != null)
             {
                 ExpeditionUi.SetRect(status.rectTransform, .055f, .295f, .945f, .43f);
@@ -57,6 +57,7 @@ namespace Project.UI
                 ExpeditionUi.StyleButton(buttons[i], i == 0, 34);
                 StyleButtonLabels(buttons[i], i == 0, 34);
             }
+            PrivacyPolicyLink.AddButton(panel, .055f, .608f, .945f, .66f);
         }
 
         public static void ApplySession(GameObject root, RectTransform panel, Text message, Button confirm)
@@ -81,7 +82,7 @@ namespace Project.UI
             }
         }
 
-        public static void ApplyAura(GameObject root, Text header, Text footer)
+        public static void ApplyAura(GameObject root, TMP_Text header, TMP_Text footer)
         {
             if (root == null || header == null || footer == null) return;
             var panel = header.rectTransform.parent as RectTransform;
@@ -100,33 +101,68 @@ namespace Project.UI
             title.fontStyle = FontStyles.Bold;
             title.color = new Color32(185, 240, 223, 255);
 
-            StyleText(header, 32, ExpeditionTheme.Ivory, TextAnchor.MiddleCenter);
-            header.resizeTextForBestFit = true;
-            header.resizeTextMinSize = 20;
-            header.resizeTextMaxSize = 32;
-            header.verticalOverflow = VerticalWrapMode.Truncate;
-            header.supportRichText = false;
-            StyleText(footer, 25, ExpeditionTheme.Ivory, TextAnchor.MiddleCenter);
+            header.color = ExpeditionTheme.Amber;
+            header.fontStyle = FontStyles.Bold;
+            header.enableAutoSizing = true;
+            header.fontSizeMin = 25;
+            header.fontSizeMax = 42;
+            header.richText = false;
+            footer.color = ExpeditionTheme.Muted;
+            footer.richText = false;
             if (Application.isPlaying) panel.gameObject.AddComponent<ExpeditionPanelArrival>();
         }
 
-        public static void AuraEffect(Transform stats, int index, string caption, string icon, float amount)
+        internal static ScrollRect AuraDescription(Transform panel, out TMP_Text label)
+        {
+            var hit = ExpeditionUi.Fill(panel, "Description", .062f, .449f, .938f, .575f, new Color(0, 0, 0, .004f));
+            hit.raycastTarget = true;
+            hit.gameObject.AddComponent<RectMask2D>();
+            label = ExpeditionUi.Text(hit.transform, "Text", string.Empty, 29, 0, 0, 1, 1, TextAlignmentOptions.TopLeft);
+            label.color = ExpeditionTheme.Ivory;
+            label.richText = false;
+            label.overflowMode = TextOverflowModes.Overflow;
+            label.margin = new Vector4(4, 2, 12, 2);
+            var rect = label.rectTransform;
+            rect.anchorMin = new Vector2(0, 1);
+            rect.anchorMax = Vector2.one;
+            rect.pivot = new Vector2(.5f, 1);
+            rect.sizeDelta = Vector2.zero;
+            rect.anchoredPosition = Vector2.zero;
+            var fitter = label.gameObject.AddComponent<ContentSizeFitter>();
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            var scroll = hit.gameObject.AddComponent<ScrollRect>();
+            scroll.viewport = hit.rectTransform;
+            scroll.content = rect;
+            scroll.horizontal = false;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            return scroll;
+        }
+
+        internal static void AuraEffect(Transform stats, int index, int rowCount,
+            string caption, string icon, string text, bool? beneficial)
         {
             var column = index % 2;
-            var top = 1f - index / 2 * .25f;
-            var stone = ExpeditionUi.Panel(stats, "Effect-" + icon, column * .508f, top - .235f, column * .508f + .492f, top);
-            stone.color = new Color32(175, 225, 224, 255);
+            var rowHeight = 1f / rowCount;
+            var top = 1f - index / 2 * rowHeight;
+            var stone = ExpeditionUi.Panel(stats, "Effect-" + icon, column * .508f, top - rowHeight * .94f, column * .508f + .492f, top);
+            stone.color = new Color32(207, 235, 235, 255);
             var glyph = ExpeditionUi.Fill(stone.transform, "EffectGlyph", .035f, .13f, .28f, .87f, Color.white);
             glyph.sprite = ExpeditionTheme.Icon(icon);
+            if (glyph.sprite == null) glyph.sprite = ExpeditionTheme.Icon("blueprint");
             glyph.preserveAspect = true;
-            var sign = amount > 0 ? "+" : "";
-            var value = ExpeditionUi.Text(stone.transform, "EffectValue", $"{sign}{amount:0.#}%", 36, .29f, .47f, .965f, .94f);
-            value.color = amount > 0 ? new Color32(150, 235, 187, 255) : ExpeditionTheme.Coral;
+            var value = ExpeditionUi.Text(stone.transform, "EffectValue", text, 36, .29f, .50f, .965f, .94f);
+            value.color = beneficial == true ? new Color32(151, 237, 167, 255)
+                : beneficial == false ? new Color32(255, 142, 126, 255) : ExpeditionTheme.Amber;
             value.fontStyle = FontStyles.Bold;
+            value.margin = Vector4.zero;
+            value.enableAutoSizing = true;
+            value.fontSizeMin = 15;
+            value.fontSizeMax = 36;
             var label = ExpeditionUi.Text(stone.transform, "EffectName", caption, 24, .29f, .09f, .965f, .48f);
+            label.color = ExpeditionTheme.Ivory;
             label.margin = Vector4.zero;
             label.enableAutoSizing = true;
-            label.fontSizeMin = 19;
+            label.fontSizeMin = 13;
             label.fontSizeMax = 24;
         }
 

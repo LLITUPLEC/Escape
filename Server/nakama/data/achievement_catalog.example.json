@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": 1794441600,
+  "updated_at": 1795199164,
   "categories": [
     { "id": "obsession", "label_ru": "Одержимость", "sort": 0 },
     { "id": "slaughter", "label_ru": "Бойня", "sort": 1 },
@@ -19,7 +19,8 @@
         { "threshold_delta": 10, "description_ru": "Использовать «Крест» 10 раз", "reward_text_ru": "Награда: +20 к здоровью", "rewards": [{ "type": "hp_flat", "value": 20 }] },
         { "threshold_delta": 50, "description_ru": "Использовать «Крест» 50 раз", "reward_text_ru": "Награда: +40 к здоровью", "rewards": [{ "type": "hp_flat", "value": 40 }] },
         { "threshold_delta": 250, "description_ru": "Использовать «Крест» 250 раз", "reward_text_ru": "Награда: +100 к здоровью", "rewards": [{ "type": "hp_flat", "value": 100 }] },
-        { "threshold_delta": 500, "description_ru": "Использовать «Крест» 500 раз", "reward_text_ru": "Награда: +140 к здоровью", "rewards": [{ "type": "hp_flat", "value": 190 }] }
+        { "threshold_delta": 500, "description_ru": "Использовать «Крест» 500 раз", "reward_text_ru": "Награда: +190 к здоровью", "rewards": [{ "type": "hp_flat", "value": 190 }] },
+        { "threshold_delta": 5000, "description_ru": "Использовать «Крест» 5 000 раз", "reward_text_ru": "Награда: +300 к здоровью", "rewards": [{ "type": "hp_flat", "value": 300 }] }
       ]
     },
     {
@@ -33,7 +34,8 @@
         { "threshold_delta": 10, "description_ru": "Использовать «Квадрат» 10 раз", "reward_text_ru": "Награда: +20 к здоровью", "rewards": [{ "type": "hp_flat", "value": 20 }] },
         { "threshold_delta": 50, "description_ru": "Использовать «Квадрат» 50 раз", "reward_text_ru": "Награда: +40 к здоровью", "rewards": [{ "type": "hp_flat", "value": 40 }] },
         { "threshold_delta": 250, "description_ru": "Использовать «Квадрат» 250 раз", "reward_text_ru": "Награда: +100 к здоровью", "rewards": [{ "type": "hp_flat", "value": 100 }] },
-        { "threshold_delta": 500, "description_ru": "Использовать «Квадрат» 500 раз", "reward_text_ru": "Награда: +140 к здоровью", "rewards": [{ "type": "hp_flat", "value": 190 }] }
+        { "threshold_delta": 500, "description_ru": "Использовать «Квадрат» 500 раз", "reward_text_ru": "Награда: +190 к здоровью", "rewards": [{ "type": "hp_flat", "value": 190 }] },
+        { "threshold_delta": 5000, "description_ru": "Использовать «Квадрат» 5 000 раз", "reward_text_ru": "Награда: +300 к здоровью", "rewards": [{ "type": "hp_flat", "value": 300 }] }
       ]
     },
     {
@@ -47,7 +49,8 @@
         { "threshold_delta": 10, "description_ru": "Использовать «Петарду» 10 раз", "reward_text_ru": "Награда: +10 к урону", "rewards": [{ "type": "damage_flat", "value": 10 }] },
         { "threshold_delta": 50, "description_ru": "Использовать «Петарду» 50 раз", "reward_text_ru": "Награда: +20 к урону", "rewards": [{ "type": "damage_flat", "value": 20 }] },
         { "threshold_delta": 250, "description_ru": "Использовать «Петарду» 250 раз", "reward_text_ru": "Награда: +30 к урону", "rewards": [{ "type": "damage_flat", "value": 30 }] },
-        { "threshold_delta": 500, "description_ru": "Использовать «Петарду» 500 раз", "reward_text_ru": "Награда: +40 к урону", "rewards": [{ "type": "damage_flat", "value": 40 }] }
+        { "threshold_delta": 500, "description_ru": "Использовать «Петарду» 500 раз", "reward_text_ru": "Награда: +40 к урону", "rewards": [{ "type": "damage_flat", "value": 40 }] },
+        { "threshold_delta": 5000, "description_ru": "Использовать «Петарду» 5 000 раз", "reward_text_ru": "Награда: +80 к урону", "rewards": [{ "type": "damage_flat", "value": 80 }] }
       ]
     },
     {
@@ -61,7 +64,8 @@
         { "threshold_delta": 10, "description_ru": "Использовать «Ярость» 10 раз", "reward_text_ru": "Награда: +0.5% к шансу критического удара", "rewards": [{ "type": "crit_flat", "value": 0.005 }] },
         { "threshold_delta": 50, "description_ru": "Использовать «Ярость» 50 раз", "reward_text_ru": "Награда: +0.5% к шансу критического удара", "rewards": [{ "type": "crit_flat", "value": 0.005 }] },
         { "threshold_delta": 250, "description_ru": "Использовать «Ярость» 250 раз", "reward_text_ru": "Награда: +0.5% к шансу критического удара", "rewards": [{ "type": "crit_flat", "value": 0.005 }] },
-        { "threshold_delta": 500, "description_ru": "Использовать «Ярость» 500 раз", "reward_text_ru": "Награда: +0.5% к шансу критического удара", "rewards": [{ "type": "crit_flat", "value": 0.005 }] }
+        { "threshold_delta": 500, "description_ru": "Использовать «Ярость» 500 раз", "reward_text_ru": "Награда: +0.5% к шансу критического удара", "rewards": [{ "type": "crit_flat", "value": 0.005 }] },
+        { "threshold_delta": 5000, "description_ru": "Использовать «Ярость» 5 000 раз", "reward_text_ru": "Награда: +1 п. п. к шансу критического удара", "rewards": [{ "type": "crit_flat", "value": 0.01 }] }
       ]
     },
     {
@@ -75,7 +79,8 @@
         { "threshold_delta": 10, "description_ru": "Использовать «Щит» 10 раз", "reward_text_ru": "Награда: +15 к броне", "rewards": [{ "type": "armor_flat", "value": 15 }] },
         { "threshold_delta": 50, "description_ru": "Использовать «Щит» 50 раз", "reward_text_ru": "Награда: +30 к броне", "rewards": [{ "type": "armor_flat", "value": 30 }] },
         { "threshold_delta": 250, "description_ru": "Использовать «Щит» 250 раз", "reward_text_ru": "Награда: +45 к броне", "rewards": [{ "type": "armor_flat", "value": 45 }] },
-        { "threshold_delta": 500, "description_ru": "Использовать «Щит» 500 раз", "reward_text_ru": "Награда: +60 к броне", "rewards": [{ "type": "armor_flat", "value": 60 }] }
+        { "threshold_delta": 500, "description_ru": "Использовать «Щит» 500 раз", "reward_text_ru": "Награда: +60 к броне", "rewards": [{ "type": "armor_flat", "value": 60 }] },
+        { "threshold_delta": 5000, "description_ru": "Использовать «Щит» 5 000 раз", "reward_text_ru": "Награда: +180 к здоровью", "rewards": [{ "type": "hp_flat", "value": 180 }] }
       ]
     },
     {
@@ -89,7 +94,8 @@
         { "threshold_delta": 5, "description_ru": "Выиграть турнир кузнеца 5 раз", "reward_text_ru": "Награда: +2000 золота", "rewards": [{ "type": "gold", "value": 2000 }] },
         { "threshold_delta": 25, "description_ru": "Выиграть турнир кузнеца 25 раз", "reward_text_ru": "Награда: +10000 золота", "rewards": [{ "type": "gold", "value": 10000 }] },
         { "threshold_delta": 100, "description_ru": "Выиграть турнир кузнеца 100 раз", "reward_text_ru": "Награда: +30000 золота", "rewards": [{ "type": "gold", "value": 30000 }] },
-        { "threshold_delta": 500, "description_ru": "Выиграть турнир кузнеца 500 раз", "reward_text_ru": "Награда: +5% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.05 }] }
+        { "threshold_delta": 500, "description_ru": "Выиграть турнир кузнеца 500 раз", "reward_text_ru": "Награда: +5% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.05 }] },
+        { "threshold_delta": 5000, "description_ru": "Выиграть турнир кузнеца 5 000 раз", "reward_text_ru": "Награда: +5% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.05 }] }
       ]
     },
     {
@@ -103,7 +109,8 @@
         { "threshold_delta": 5, "description_ru": "Выиграть турнир руды 5 раз", "reward_text_ru": "Награда: +2000 руды", "rewards": [{ "type": "ore", "value": 2000 }] },
         { "threshold_delta": 25, "description_ru": "Выиграть турнир руды 25 раз", "reward_text_ru": "Награда: +10000 руды", "rewards": [{ "type": "ore", "value": 10000 }] },
         { "threshold_delta": 100, "description_ru": "Выиграть турнир руды 100 раз", "reward_text_ru": "Награда: +30000 руды", "rewards": [{ "type": "ore", "value": 30000 }] },
-        { "threshold_delta": 500, "description_ru": "Выиграть турнир руды 500 раз", "reward_text_ru": "Награда: +5% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.05 }] }
+        { "threshold_delta": 500, "description_ru": "Выиграть турнир руды 500 раз", "reward_text_ru": "Награда: +5% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.05 }] },
+        { "threshold_delta": 5000, "description_ru": "Выиграть турнир руды 5 000 раз", "reward_text_ru": "Награда: +5% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.05 }] }
       ]
     },
     {
@@ -117,7 +124,8 @@
         { "threshold_delta": 5, "description_ru": "Выиграть турнир золота 5 раз", "reward_text_ru": "Награда: +2000 золота", "rewards": [{ "type": "gold", "value": 2000 }] },
         { "threshold_delta": 25, "description_ru": "Выиграть турнир золота 25 раз", "reward_text_ru": "Награда: +10000 золота", "rewards": [{ "type": "gold", "value": 10000 }] },
         { "threshold_delta": 100, "description_ru": "Выиграть турнир золота 100 раз", "reward_text_ru": "Награда: +30000 золота", "rewards": [{ "type": "gold", "value": 30000 }] },
-        { "threshold_delta": 500, "description_ru": "Выиграть турнир золота 500 раз", "reward_text_ru": "Награда: +5% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.05 }] }
+        { "threshold_delta": 500, "description_ru": "Выиграть турнир золота 500 раз", "reward_text_ru": "Награда: +5% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.05 }] },
+        { "threshold_delta": 5000, "description_ru": "Выиграть турнир золота 5 000 раз", "reward_text_ru": "Награда: +5% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.05 }] }
       ]
     },
     {
@@ -131,7 +139,8 @@
         { "threshold_delta": 5, "description_ru": "Выиграть дуэль 5 раз", "reward_text_ru": "Награда: +2000 руды", "rewards": [{ "type": "ore", "value": 2000 }] },
         { "threshold_delta": 25, "description_ru": "Выиграть дуэль 25 раз", "reward_text_ru": "Награда: +10000 руды", "rewards": [{ "type": "ore", "value": 10000 }] },
         { "threshold_delta": 100, "description_ru": "Выиграть дуэль 100 раз", "reward_text_ru": "Награда: +20000 руды", "rewards": [{ "type": "ore", "value": 20000 }] },
-        { "threshold_delta": 500, "description_ru": "Выиграть дуэль 500 раз", "reward_text_ru": "Награда: +5% к урону", "rewards": [{ "type": "damage_pct", "value": 0.05 }] }
+        { "threshold_delta": 500, "description_ru": "Выиграть дуэль 500 раз", "reward_text_ru": "Награда: +5% к урону", "rewards": [{ "type": "damage_pct", "value": 0.05 }] },
+        { "threshold_delta": 5000, "description_ru": "Выиграть дуэль 5 000 раз", "reward_text_ru": "Награда: +5% к урону", "rewards": [{ "type": "damage_pct", "value": 0.05 }] }
       ]
     },
     {
@@ -145,7 +154,8 @@
         { "threshold_delta": 5, "description_ru": "Добить противника крестом в PvP", "reward_text_ru": "Награда: +10 к урону", "rewards": [{ "type": "damage_flat", "value": 10 }] },
         { "threshold_delta": 25, "description_ru": "Добить противника крестом в PvP", "reward_text_ru": "Награда: +25 к урону", "rewards": [{ "type": "damage_flat", "value": 25 }] },
         { "threshold_delta": 100, "description_ru": "Добить противника крестом в PvP", "reward_text_ru": "Награда: +100 к урону", "rewards": [{ "type": "damage_flat", "value": 100 }] },
-        { "threshold_delta": 400, "description_ru": "Добить противника крестом в PvP", "reward_text_ru": "Награда: +165 к урону", "rewards": [{ "type": "damage_flat", "value": 165 }] }
+        { "threshold_delta": 400, "description_ru": "Добить противника крестом в PvP", "reward_text_ru": "Награда: +165 к урону", "rewards": [{ "type": "damage_flat", "value": 165 }] },
+        { "threshold_delta": 4000, "description_ru": "Добить противника крестом в PvP (4 000 раз)", "reward_text_ru": "Награда: +200 к урону", "rewards": [{ "type": "damage_flat", "value": 200 }] }
       ]
     },
     {
@@ -159,7 +169,8 @@
         { "threshold_delta": 5, "description_ru": "Добить противника квадратом в PvP", "reward_text_ru": "Награда: +10 к урону", "rewards": [{ "type": "damage_flat", "value": 10 }] },
         { "threshold_delta": 25, "description_ru": "Добить противника квадратом в PvP", "reward_text_ru": "Награда: +25 к урону", "rewards": [{ "type": "damage_flat", "value": 25 }] },
         { "threshold_delta": 100, "description_ru": "Добить противника квадратом в PvP", "reward_text_ru": "Награда: +100 к урону", "rewards": [{ "type": "damage_flat", "value": 100 }] },
-        { "threshold_delta": 400, "description_ru": "Добить противника квадратом в PvP", "reward_text_ru": "Награда: +165 к урону", "rewards": [{ "type": "damage_flat", "value": 165 }] }
+        { "threshold_delta": 400, "description_ru": "Добить противника квадратом в PvP", "reward_text_ru": "Награда: +165 к урону", "rewards": [{ "type": "damage_flat", "value": 165 }] },
+        { "threshold_delta": 4000, "description_ru": "Добить противника квадратом в PvP (4 000 раз)", "reward_text_ru": "Награда: +200 к урону", "rewards": [{ "type": "damage_flat", "value": 200 }] }
       ]
     },
     {
@@ -173,7 +184,8 @@
         { "threshold_delta": 1, "description_ru": "За одно действие собрать две линии 5+ (можно каскадно)", "reward_text_ru": "Награда: +1% к урону", "rewards": [{ "type": "damage_pct", "value": 0.01 }] },
         { "threshold_delta": 5, "description_ru": "За одно действие собрать две линии 5+ (можно каскадно)", "reward_text_ru": "Награда: +2% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.02 }] },
         { "threshold_delta": 25, "description_ru": "За одно действие собрать две линии 5+ (можно каскадно)", "reward_text_ru": "Награда: +3% к броне", "rewards": [{ "type": "armor_pct", "value": 0.03 }] },
-        { "threshold_delta": 100, "description_ru": "За одно действие собрать две линии 5+ (можно каскадно)", "reward_text_ru": "Награда: +5% к криту", "rewards": [{ "type": "crit_flat", "value": 0.05 }] }
+        { "threshold_delta": 100, "description_ru": "За одно действие собрать две линии 5+ (можно каскадно)", "reward_text_ru": "Награда: +5% к криту", "rewards": [{ "type": "crit_flat", "value": 0.05 }] },
+        { "threshold_delta": 1000, "description_ru": "За одно действие собрать две линии 5+ (можно каскадно) (1 000 раз)", "reward_text_ru": "Награда: +2,5 п. п. к шансу критического удара", "rewards": [{ "type": "crit_flat", "value": 0.025 }] }
       ]
     },
     {
@@ -199,7 +211,8 @@
         { "threshold_delta": 5, "description_ru": "Победить в дуэли «Петардой» 5 раз", "reward_text_ru": "Награда: +20 материи", "rewards": [{ "type": "matter", "value": 20 }] },
         { "threshold_delta": 50, "description_ru": "Победить в дуэли «Петардой» 50 раз", "reward_text_ru": "Награда: +150 материи", "rewards": [{ "type": "matter", "value": 150 }] },
         { "threshold_delta": 100, "description_ru": "Победить в дуэли «Петардой» 100 раз", "reward_text_ru": "Награда: +300 материи", "rewards": [{ "type": "matter", "value": 300 }] },
-        { "threshold_delta": 500, "description_ru": "Победить в дуэли «Петардой» 500 раз", "reward_text_ru": "Награда: +1230 материи и +1% шансу крита", "rewards": [{ "type": "matter", "value": 1230 }, { "type": "crit_flat", "value": 0.01 }] }
+        { "threshold_delta": 500, "description_ru": "Победить в дуэли «Петардой» 500 раз", "reward_text_ru": "Награда: +1230 материи и +1% шансу крита", "rewards": [{ "type": "matter", "value": 1230 }, { "type": "crit_flat", "value": 0.01 }] },
+        { "threshold_delta": 5000, "description_ru": "Победить в дуэли «Петардой» 5 000 раз", "reward_text_ru": "Награда: +2 460 материи и +1,5 п. п. к шансу критического удара", "rewards": [{ "type": "matter", "value": 2460 }, { "type": "crit_flat", "value": 0.015 }] }
       ]
     },
     {
@@ -213,7 +226,8 @@
         { "threshold_delta": 25, "description_ru": "Убить «Ржавый гвоздь» (2 этаж)", "reward_text_ru": "Награда: +50 к здоровью", "rewards": [{ "type": "hp_flat", "value": 50 }] },
         { "threshold_delta": 100, "description_ru": "Убить «Ржавый гвоздь» (2 этаж)", "reward_text_ru": "Награда: +150 к здоровью", "rewards": [{ "type": "hp_flat", "value": 150 }] },
         { "threshold_delta": 250, "description_ru": "Убить «Ржавый гвоздь» (2 этаж)", "reward_text_ru": "Награда: +300 к здоровью", "rewards": [{ "type": "hp_flat", "value": 300 }] },
-        { "threshold_delta": 500, "description_ru": "Убить «Ржавый гвоздь» (2 этаж)", "reward_text_ru": "Награда: +1% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.01 }] }
+        { "threshold_delta": 500, "description_ru": "Убить «Ржавый гвоздь» (2 этаж)", "reward_text_ru": "Награда: +1% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.01 }] },
+        { "threshold_delta": 5000, "description_ru": "Убить «Ржавый гвоздь» (2 этаж) (5 000 раз)", "reward_text_ru": "Награда: +2% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.02 }] }
       ]
     },
     {
@@ -227,7 +241,8 @@
         { "threshold_delta": 5, "description_ru": "Собрать 5+ камней в линию 5 раз", "reward_text_ru": "Награда: +1% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.01 }] },
         { "threshold_delta": 25, "description_ru": "Собрать 5+ камней в линию 25 раз", "reward_text_ru": "Награда: +2% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.02 }] },
         { "threshold_delta": 100, "description_ru": "Собрать 5+ камней в линию 100 раз", "reward_text_ru": "Награда: +3% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.03 }] },
-        { "threshold_delta": 500, "description_ru": "Собрать 5+ камней в линию 500 раз", "reward_text_ru": "Награда: +4% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.04 }] }
+        { "threshold_delta": 500, "description_ru": "Собрать 5+ камней в линию 500 раз", "reward_text_ru": "Награда: +4% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.04 }] },
+        { "threshold_delta": 5000, "description_ru": "Собрать 5+ камней в линию 5 000 раз", "reward_text_ru": "Награда: +5% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.05 }] }
       ]
     },
     {
@@ -241,7 +256,8 @@
         { "threshold_delta": 5, "description_ru": "Собрать 6 камней в линию 5 раз", "reward_text_ru": "Награда: +1% к урону", "rewards": [{ "type": "damage_pct", "value": 0.01 }] },
         { "threshold_delta": 25, "description_ru": "Собрать 6 камней в линию 25 раз", "reward_text_ru": "Награда: +2% к урону", "rewards": [{ "type": "damage_pct", "value": 0.02 }] },
         { "threshold_delta": 100, "description_ru": "Собрать 6 камней в линию 100 раз", "reward_text_ru": "Награда: +3% к урону", "rewards": [{ "type": "damage_pct", "value": 0.03 }] },
-        { "threshold_delta": 300, "description_ru": "Собрать 6 камней в линию 300 раз", "reward_text_ru": "Награда: +4% к урону", "rewards": [{ "type": "damage_pct", "value": 0.04 }] }
+        { "threshold_delta": 300, "description_ru": "Собрать 6 камней в линию 300 раз", "reward_text_ru": "Награда: +4% к урону", "rewards": [{ "type": "damage_pct", "value": 0.04 }] },
+        { "threshold_delta": 3000, "description_ru": "Собрать 6 камней в линию 3 000 раз", "reward_text_ru": "Награда: +5% к урону", "rewards": [{ "type": "damage_pct", "value": 0.05 }] }
       ]
     },
     {
@@ -255,7 +271,8 @@
         { "threshold_delta": 1, "description_ru": "Проиграть в финале любого турнира", "reward_text_ru": "Награда: +5 материи", "rewards": [{ "type": "matter", "value": 5 }] },
         { "threshold_delta": 10, "description_ru": "Проиграть в финале любого турнира", "reward_text_ru": "Награда: +50 материи", "rewards": [{ "type": "matter", "value": 50 }] },
         { "threshold_delta": 25, "description_ru": "Проиграть в финале любого турнира", "reward_text_ru": "Награда: +100 материи", "rewards": [{ "type": "matter", "value": 100 }] },
-        { "threshold_delta": 100, "description_ru": "Проиграть в финале любого турнира", "reward_text_ru": "Награда: +400 материи", "rewards": [{ "type": "matter", "value": 400 }] }
+        { "threshold_delta": 100, "description_ru": "Проиграть в финале любого турнира", "reward_text_ru": "Награда: +400 материи", "rewards": [{ "type": "matter", "value": 400 }] },
+        { "threshold_delta": 1000, "description_ru": "Проиграть в финале любого турнира (1 000 раз)", "reward_text_ru": "Награда: +800 материи", "rewards": [{ "type": "matter", "value": 800 }] }
       ]
     },
     {
@@ -269,7 +286,8 @@
         { "threshold_delta": 10, "description_ru": "Сделать ставку в турнире 10 раз", "reward_text_ru": "Награда: +2000 золота и +2000 руды", "rewards": [{ "type": "gold", "value": 2000 }, { "type": "ore", "value": 2000 }] },
         { "threshold_delta": 50, "description_ru": "Сделать ставку в турнире 50 раз", "reward_text_ru": "Награда: +10000 золота и +10000 руды", "rewards": [{ "type": "gold", "value": 10000 }, { "type": "ore", "value": 10000 }] },
         { "threshold_delta": 250, "description_ru": "Сделать ставку в турнире 250 раз", "reward_text_ru": "Награда: +50000 золота и +50000 руды", "rewards": [{ "type": "gold", "value": 50000 }, { "type": "ore", "value": 50000 }] },
-        { "threshold_delta": 1000, "description_ru": "Сделать ставку в турнире 1000 раз", "reward_text_ru": "Награда: +200000 золота, +200000 руды и +5% к броне", "rewards": [{ "type": "gold", "value": 200000 }, { "type": "ore", "value": 200000 }, { "type": "armor_pct", "value": 0.05 }] }
+        { "threshold_delta": 1000, "description_ru": "Сделать ставку в турнире 1000 раз", "reward_text_ru": "Награда: +200000 золота, +200000 руды и +5% к броне", "rewards": [{ "type": "gold", "value": 200000 }, { "type": "ore", "value": 200000 }, { "type": "armor_pct", "value": 0.05 }] },
+        { "threshold_delta": 10000, "description_ru": "Сделать ставку в турнире 10 000 раз", "reward_text_ru": "Награда: +400 000 золота и +400 000 руды и +5% к здоровью", "rewards": [{ "type": "gold", "value": 400000 }, { "type": "ore", "value": 400000 }, { "type": "hp_pct", "value": 0.05 }] }
       ]
     },
     {
@@ -283,7 +301,8 @@
         { "threshold_delta": 8, "description_ru": "Сделать успешную ставку в турнире 8 раз", "reward_text_ru": "Награда: +7% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.07 }] },
         { "threshold_delta": 40, "description_ru": "Сделать успешную ставку в турнире 40 раз", "reward_text_ru": "Награда: +7% к броне", "rewards": [{ "type": "armor_pct", "value": 0.07 }] },
         { "threshold_delta": 200, "description_ru": "Сделать успешную ставку в турнире 200 раз", "reward_text_ru": "Награда: +7% к хилу", "rewards": [{ "type": "heal_pct", "value": 0.07 }] },
-        { "threshold_delta": 800, "description_ru": "Сделать успешную ставку в турнире 800 раз", "reward_text_ru": "Награда: +7% к урону", "rewards": [{ "type": "damage_pct", "value": 0.07 }] }
+        { "threshold_delta": 800, "description_ru": "Сделать успешную ставку в турнире 800 раз", "reward_text_ru": "Награда: +7% к урону", "rewards": [{ "type": "damage_pct", "value": 0.07 }] },
+        { "threshold_delta": 8000, "description_ru": "Сделать успешную ставку в турнире 8 000 раз", "reward_text_ru": "Награда: +5% к урону", "rewards": [{ "type": "damage_pct", "value": 0.05 }] }
       ]
     },
     {
@@ -297,7 +316,8 @@
         { "threshold_delta": 10, "description_ru": "Сделать неуспешную ставку в турнире 10 раз", "reward_text_ru": "Награда: +10 материи", "rewards": [{ "type": "matter", "value": 10 }] },
         { "threshold_delta": 50, "description_ru": "Сделать неуспешную ставку в турнире 50 раз", "reward_text_ru": "Награда: +40 материи", "rewards": [{ "type": "matter", "value": 40 }] },
         { "threshold_delta": 250, "description_ru": "Сделать неуспешную ставку в турнире 250 раз", "reward_text_ru": "Награда: +100 материи", "rewards": [{ "type": "matter", "value": 100 }] },
-        { "threshold_delta": 1000, "description_ru": "Сделать неуспешную ставку в турнире 1000 раз", "reward_text_ru": "Награда: +300 материи", "rewards": [{ "type": "matter", "value": 300 }] }
+        { "threshold_delta": 1000, "description_ru": "Сделать неуспешную ставку в турнире 1000 раз", "reward_text_ru": "Награда: +300 материи", "rewards": [{ "type": "matter", "value": 300 }] },
+        { "threshold_delta": 10000, "description_ru": "Сделать неуспешную ставку в турнире 10 000 раз", "reward_text_ru": "Награда: +600 материи", "rewards": [{ "type": "matter", "value": 600 }] }
       ]
     },
     {
@@ -309,9 +329,10 @@
       "event": { "primitive": "consecutive_own_turns", "streak": 3 },
       "steps": [
         { "threshold_delta": 1, "description_ru": "Сделать 3 хода подряд", "reward_text_ru": "Награда: +1000 здоровья", "rewards": [{ "type": "hp_flat", "value": 1000 }] },
-        { "threshold_delta": 5, "description_ru": "Сделать 3 хода подряд", "reward_text_ru": "Награда: +300 брони", "rewards": [{ "type": "armor_flat", "value": 300 }] },
+        { "threshold_delta": 5, "description_ru": "Сделать 3 хода подряд", "reward_text_ru": "Награда: +100 к броне", "rewards": [{ "type": "armor_flat", "value": 100 }] },
         { "threshold_delta": 25, "description_ru": "Сделать 3 хода подряд", "reward_text_ru": "Награда: +5% к броне", "rewards": [{ "type": "armor_pct", "value": 0.05 }] },
-        { "threshold_delta": 100, "description_ru": "Сделать 3 хода подряд", "reward_text_ru": "Награда: +10% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.10 }] }
+        { "threshold_delta": 100, "description_ru": "Сделать 3 хода подряд", "reward_text_ru": "Награда: +10% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.10 }] },
+        { "threshold_delta": 1000, "description_ru": "Сделать 3 хода подряд (1 000 раз)", "reward_text_ru": "Награда: +5% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.05 }] }
       ]
     },
     {
@@ -325,7 +346,8 @@
         { "threshold_delta": 1, "description_ru": "Успешно поставить на все возможные пары турнира и выиграть его", "reward_text_ru": "Награда: +2% к урону", "rewards": [{ "type": "damage_pct", "value": 0.02 }] },
         { "threshold_delta": 5, "description_ru": "Успешно поставить на все возможные пары турнира и выиграть его", "reward_text_ru": "Награда: +4% к урону", "rewards": [{ "type": "damage_pct", "value": 0.04 }] },
         { "threshold_delta": 25, "description_ru": "Успешно поставить на все возможные пары турнира и выиграть его", "reward_text_ru": "Награда: +6% к урону", "rewards": [{ "type": "damage_pct", "value": 0.06 }] },
-        { "threshold_delta": 100, "description_ru": "Успешно поставить на все возможные пары турнира и выиграть его", "reward_text_ru": "Награда: +8% к урону", "rewards": [{ "type": "damage_pct", "value": 0.08 }] }
+        { "threshold_delta": 100, "description_ru": "Успешно поставить на все возможные пары турнира и выиграть его", "reward_text_ru": "Награда: +8% к урону", "rewards": [{ "type": "damage_pct", "value": 0.08 }] },
+        { "threshold_delta": 1000, "description_ru": "Успешно поставить на все возможные пары турнира и выиграть его (1 000 раз)", "reward_text_ru": "Награда: +5% к урону", "rewards": [{ "type": "damage_pct", "value": 0.05 }] }
       ]
     },
     {
@@ -333,14 +355,15 @@
       "category": "dnn",
       "title_ru": "Цветочный",
       "counter_key": "dnn.arena_all_bets_lost_final_loss",
-      "threshold_mode": "absolute_total",
+      "threshold_mode": "cumulative_delta",
       "min_journal_version": 2,
       "event": {"primitive": "arena_all_bets_lost_final_loss"},
       "steps": [
         { "threshold_delta": 1, "description_ru": "Проиграть все возможные ставки и сыгранный финал одного турнира", "reward_text_ru": "Награда: +1% к урону", "rewards": [{ "type": "damage_pct", "value": 0.01 }] },
         { "threshold_delta": 5, "description_ru": "Проиграть все возможные ставки и сыгранный финал одного турнира", "reward_text_ru": "Награда: +2% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.02 }] },
         { "threshold_delta": 20, "description_ru": "Проиграть все возможные ставки и сыгранный финал одного турнира", "reward_text_ru": "Награда: +3% к броне", "rewards": [{ "type": "armor_pct", "value": 0.03 }] },
-        { "threshold_delta": 50, "description_ru": "Проиграть все возможные ставки и сыгранный финал одного турнира", "reward_text_ru": "Награда: +4% к урону", "rewards": [{ "type": "damage_pct", "value": 0.04 }] }
+        { "threshold_delta": 50, "description_ru": "Проиграть все возможные ставки и сыгранный финал одного турнира", "reward_text_ru": "Награда: +4% к урону", "rewards": [{ "type": "damage_pct", "value": 0.04 }] },
+        { "threshold_delta": 500, "description_ru": "Проиграть все возможные ставки и сыгранный финал одного турнира (500 раз)", "reward_text_ru": "Награда: +5% к урону", "rewards": [{ "type": "damage_pct", "value": 0.05 }] }
       ]
     },
     {
@@ -348,14 +371,15 @@
       "category": "dnn",
       "title_ru": "Бешеный",
       "counter_key": "dnn.petard_50_pvp",
-      "threshold_mode": "absolute_total",
+      "threshold_mode": "cumulative_delta",
       "min_journal_version": 2,
       "event": {"primitive": "pvp_petard_damage", "min_damage": 50, "exclude_modes": ["pvp_pro", "pvp_race", "pve"]},
       "steps": [
         { "threshold_delta": 1, "description_ru": "Нанести «Петардой» не менее 50 урона за удар в классическом PvP или турнире", "reward_text_ru": "Награда: +1% к урону", "rewards": [{ "type": "damage_pct", "value": 0.01 }] },
         { "threshold_delta": 10, "description_ru": "Нанести «Петардой» не менее 50 урона за удар в классическом PvP или турнире", "reward_text_ru": "Награда: +2% к урону", "rewards": [{ "type": "damage_pct", "value": 0.02 }] },
         { "threshold_delta": 50, "description_ru": "Нанести «Петардой» не менее 50 урона за удар в классическом PvP или турнире", "reward_text_ru": "Награда: +3% к урону", "rewards": [{ "type": "damage_pct", "value": 0.03 }] },
-        { "threshold_delta": 250, "description_ru": "Нанести «Петардой» не менее 50 урона за удар в классическом PvP или турнире", "reward_text_ru": "Награда: +5% к урону", "rewards": [{ "type": "damage_pct", "value": 0.05 }] }
+        { "threshold_delta": 250, "description_ru": "Нанести «Петардой» не менее 50 урона за удар в классическом PvP или турнире", "reward_text_ru": "Награда: +5% к урону", "rewards": [{ "type": "damage_pct", "value": 0.05 }] },
+        { "threshold_delta": 2500, "description_ru": "Нанести «Петардой» не менее 50 урона за удар в классическом PvP или турнире (2 500 раз)", "reward_text_ru": "Награда: +5% к урону", "rewards": [{ "type": "damage_pct", "value": 0.05 }] }
       ]
     },
     {
@@ -363,14 +387,15 @@
       "category": "slaughter",
       "title_ru": "Крепкий",
       "counter_key": "slaughter.damage_blocked_arena",
-      "threshold_mode": "absolute_total",
+      "threshold_mode": "cumulative_delta",
       "min_journal_version": 2,
       "event": {"primitive": "arena_damage_blocked", "exclude_modes": ["pvp_pro", "pvp_race", "pve"]},
       "steps": [
-        { "threshold_delta": 100, "description_ru": "Заблокировать бронёй и щитом 100 урона в классическом PvP или турнире", "reward_text_ru": "Награда: +50 к броне", "rewards": [{ "type": "armor_flat", "value": 50 }] },
-        { "threshold_delta": 500, "description_ru": "Заблокировать бронёй и щитом 500 урона в классическом PvP или турнире", "reward_text_ru": "Награда: +150 к броне", "rewards": [{ "type": "armor_flat", "value": 150 }] },
-        { "threshold_delta": 2000, "description_ru": "Заблокировать бронёй и щитом 2 000 урона в классическом PvP или турнире", "reward_text_ru": "Награда: +300 к броне", "rewards": [{ "type": "armor_flat", "value": 300 }] },
-        { "threshold_delta": 5000, "description_ru": "Заблокировать бронёй и щитом 5 000 урона в классическом PvP или турнире", "reward_text_ru": "Награда: +5% к броне", "rewards": [{ "type": "armor_pct", "value": 0.05 }] }
+        { "threshold_delta": 100, "description_ru": "Заблокировать бронёй и щитом 100 урона в классическом PvP или турнире", "reward_text_ru": "Награда: +10 к броне", "rewards": [{ "type": "armor_flat", "value": 10 }] },
+        { "threshold_delta": 500, "description_ru": "Заблокировать бронёй и щитом 500 урона в классическом PvP или турнире", "reward_text_ru": "Награда: +50 к броне", "rewards": [{ "type": "armor_flat", "value": 50 }] },
+        { "threshold_delta": 2000, "description_ru": "Заблокировать бронёй и щитом 2 000 урона в классическом PvP или турнире", "reward_text_ru": "Награда: +150 к броне", "rewards": [{ "type": "armor_flat", "value": 150 }] },
+        { "threshold_delta": 5000, "description_ru": "Заблокировать бронёй и щитом 5 000 урона в классическом PvP или турнире", "reward_text_ru": "Награда: +3% к броне", "rewards": [{ "type": "armor_pct", "value": 0.03 }] },
+        { "threshold_delta": 50000, "description_ru": "Заблокировать бронёй и щитом 50 000 урона в классическом PvP или турнире", "reward_text_ru": "Награда: +4% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.04 }] }
       ]
     },
     {
@@ -378,14 +403,15 @@
       "category": "slaughter",
       "title_ru": "Обезумевший",
       "counter_key": "slaughter.critical_hits",
-      "threshold_mode": "absolute_total",
+      "threshold_mode": "cumulative_delta",
       "min_journal_version": 2,
       "event": {"primitive": "critical_damage_hit"},
       "steps": [
         { "threshold_delta": 10, "description_ru": "Нанести урон критическим ударом 10 раз в бою", "reward_text_ru": "Награда: +1% к урону", "rewards": [{ "type": "damage_pct", "value": 0.01 }] },
         { "threshold_delta": 100, "description_ru": "Нанести урон критическим ударом 100 раз в бою", "reward_text_ru": "Награда: +2% к урону", "rewards": [{ "type": "damage_pct", "value": 0.02 }] },
         { "threshold_delta": 500, "description_ru": "Нанести урон критическим ударом 500 раз в бою", "reward_text_ru": "Награда: +3% к урону", "rewards": [{ "type": "damage_pct", "value": 0.03 }] },
-        { "threshold_delta": 2000, "description_ru": "Нанести урон критическим ударом 2 000 раз в бою", "reward_text_ru": "Награда: +2 п. п. к шансу критического удара", "rewards": [{ "type": "crit_flat", "value": 0.02 }] }
+        { "threshold_delta": 2000, "description_ru": "Нанести урон критическим ударом 2 000 раз в бою", "reward_text_ru": "Награда: +2 п. п. к шансу критического удара", "rewards": [{ "type": "crit_flat", "value": 0.02 }] },
+        { "threshold_delta": 20000, "description_ru": "Нанести урон критическим ударом 20 000 раз в бою", "reward_text_ru": "Награда: +2,5 п. п. к шансу критического удара", "rewards": [{ "type": "crit_flat", "value": 0.025 }] }
       ]
     },
     {
@@ -393,14 +419,15 @@
       "category": "obsession",
       "title_ru": "Обеззаразить",
       "counter_key": "pve.kill.mine_3",
-      "threshold_mode": "absolute_total",
+      "threshold_mode": "cumulative_delta",
       "min_journal_version": 2,
       "event": {"primitive": "pve_bot_kill", "bot_id": "mine_3"},
       "steps": [
         { "threshold_delta": 20, "description_ru": "Победить «Гнилой свищ» на 3-м этаже шахты", "reward_text_ru": "Награда: +25 к броне", "rewards": [{ "type": "armor_flat", "value": 25 }] },
         { "threshold_delta": 60, "description_ru": "Победить «Гнилой свищ» на 3-м этаже шахты", "reward_text_ru": "Награда: +75 к броне", "rewards": [{ "type": "armor_flat", "value": 75 }] },
         { "threshold_delta": 150, "description_ru": "Победить «Гнилой свищ» на 3-м этаже шахты", "reward_text_ru": "Награда: +150 к броне", "rewards": [{ "type": "armor_flat", "value": 150 }] },
-        { "threshold_delta": 350, "description_ru": "Победить «Гнилой свищ» на 3-м этаже шахты", "reward_text_ru": "Награда: +1% к броне", "rewards": [{ "type": "armor_pct", "value": 0.01 }] }
+        { "threshold_delta": 350, "description_ru": "Победить «Гнилой свищ» на 3-м этаже шахты", "reward_text_ru": "Награда: +1% к броне", "rewards": [{ "type": "armor_pct", "value": 0.01 }] },
+        { "threshold_delta": 3500, "description_ru": "Победить «Гнилой свищ» на 3-м этаже шахты (3 500 раз)", "reward_text_ru": "Награда: +2% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.02 }] }
       ]
     },
     {
@@ -408,14 +435,15 @@
       "category": "obsession",
       "title_ru": "Смыть копоть",
       "counter_key": "pve.kill.mine_7",
-      "threshold_mode": "absolute_total",
+      "threshold_mode": "cumulative_delta",
       "min_journal_version": 2,
       "event": {"primitive": "pve_bot_kill", "bot_id": "mine_7"},
       "steps": [
         { "threshold_delta": 15, "description_ru": "Победить «Чёрную копоть» на 7-м этаже шахты", "reward_text_ru": "Награда: +15 к урону", "rewards": [{ "type": "damage_flat", "value": 15 }] },
         { "threshold_delta": 45, "description_ru": "Победить «Чёрную копоть» на 7-м этаже шахты", "reward_text_ru": "Награда: +40 к урону", "rewards": [{ "type": "damage_flat", "value": 40 }] },
         { "threshold_delta": 120, "description_ru": "Победить «Чёрную копоть» на 7-м этаже шахты", "reward_text_ru": "Награда: +90 к урону", "rewards": [{ "type": "damage_flat", "value": 90 }] },
-        { "threshold_delta": 300, "description_ru": "Победить «Чёрную копоть» на 7-м этаже шахты", "reward_text_ru": "Награда: +1% к урону", "rewards": [{ "type": "damage_pct", "value": 0.01 }] }
+        { "threshold_delta": 300, "description_ru": "Победить «Чёрную копоть» на 7-м этаже шахты", "reward_text_ru": "Награда: +1% к урону", "rewards": [{ "type": "damage_pct", "value": 0.01 }] },
+        { "threshold_delta": 3000, "description_ru": "Победить «Чёрную копоть» на 7-м этаже шахты (3 000 раз)", "reward_text_ru": "Награда: +2% к урону", "rewards": [{ "type": "damage_pct", "value": 0.02 }] }
       ]
     },
     {
@@ -423,14 +451,15 @@
       "category": "obsession",
       "title_ru": "Перерезать жилу",
       "counter_key": "pve.kill.mine_12",
-      "threshold_mode": "absolute_total",
+      "threshold_mode": "cumulative_delta",
       "min_journal_version": 2,
       "event": {"primitive": "pve_bot_kill", "bot_id": "mine_12"},
       "steps": [
         { "threshold_delta": 3, "description_ru": "Победить «Жилу» на 12-м этаже шахты", "reward_text_ru": "Награда: +50 к здоровью", "rewards": [{ "type": "hp_flat", "value": 50 }] },
         { "threshold_delta": 12, "description_ru": "Победить «Жилу» на 12-м этаже шахты", "reward_text_ru": "Награда: +150 к здоровью", "rewards": [{ "type": "hp_flat", "value": 150 }] },
         { "threshold_delta": 40, "description_ru": "Победить «Жилу» на 12-м этаже шахты", "reward_text_ru": "Награда: +300 к здоровью", "rewards": [{ "type": "hp_flat", "value": 300 }] },
-        { "threshold_delta": 100, "description_ru": "Победить «Жилу» на 12-м этаже шахты", "reward_text_ru": "Награда: +2% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.02 }] }
+        { "threshold_delta": 100, "description_ru": "Победить «Жилу» на 12-м этаже шахты", "reward_text_ru": "Награда: +2% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.02 }] },
+        { "threshold_delta": 1000, "description_ru": "Победить «Жилу» на 12-м этаже шахты (1 000 раз)", "reward_text_ru": "Награда: +3% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.03 }] }
       ]
     },
     {
@@ -438,14 +467,15 @@
       "category": "resources",
       "title_ru": "Рудная жила",
       "counter_key": "res.ore_earned",
-      "threshold_mode": "absolute_total",
+      "threshold_mode": "cumulative_delta",
       "min_journal_version": 2,
       "event": {"primitive": "resource_transaction", "counter_key": "res.ore_earned"},
       "steps": [
         { "threshold_delta": 500, "description_ru": "Получить 500 ед. руды", "reward_text_ru": "Награда: +10 к броне", "rewards": [{ "type": "armor_flat", "value": 10 }] },
         { "threshold_delta": 5000, "description_ru": "Получить 5 000 ед. руды", "reward_text_ru": "Награда: +25 к броне", "rewards": [{ "type": "armor_flat", "value": 25 }] },
         { "threshold_delta": 25000, "description_ru": "Получить 25 000 ед. руды", "reward_text_ru": "Награда: +60 к броне", "rewards": [{ "type": "armor_flat", "value": 60 }] },
-        { "threshold_delta": 500000, "description_ru": "Получить 500 000 ед. руды", "reward_text_ru": "Награда: +2% к броне", "rewards": [{ "type": "armor_pct", "value": 0.02 }] }
+        { "threshold_delta": 500000, "description_ru": "Получить 500 000 ед. руды", "reward_text_ru": "Награда: +2% к броне", "rewards": [{ "type": "armor_pct", "value": 0.02 }] },
+        { "threshold_delta": 5000000, "description_ru": "Получить 5 000 000 ед. руды", "reward_text_ru": "Награда: +3% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.03 }] }
       ]
     },
     {
@@ -453,14 +483,15 @@
       "category": "resources",
       "title_ru": "Золотая россыпь",
       "counter_key": "res.gold_earned",
-      "threshold_mode": "absolute_total",
+      "threshold_mode": "cumulative_delta",
       "min_journal_version": 2,
       "event": {"primitive": "resource_transaction", "counter_key": "res.gold_earned"},
       "steps": [
         { "threshold_delta": 1000, "description_ru": "Получить 1 000 ед. золота", "reward_text_ru": "Награда: +20 к здоровью", "rewards": [{ "type": "hp_flat", "value": 20 }] },
         { "threshold_delta": 10000, "description_ru": "Получить 10 000 ед. золота", "reward_text_ru": "Награда: +50 к здоровью", "rewards": [{ "type": "hp_flat", "value": 50 }] },
         { "threshold_delta": 50000, "description_ru": "Получить 50 000 ед. золота", "reward_text_ru": "Награда: +100 к здоровью", "rewards": [{ "type": "hp_flat", "value": 100 }] },
-        { "threshold_delta": 250000, "description_ru": "Получить 250 000 ед. золота", "reward_text_ru": "Награда: +2% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.02 }] }
+        { "threshold_delta": 250000, "description_ru": "Получить 250 000 ед. золота", "reward_text_ru": "Награда: +2% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.02 }] },
+        { "threshold_delta": 2500000, "description_ru": "Получить 2 500 000 ед. золота", "reward_text_ru": "Награда: +3% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.03 }] }
       ]
     },
     {
@@ -468,14 +499,15 @@
       "category": "resources",
       "title_ru": "Материя разлома",
       "counter_key": "res.matter_earned",
-      "threshold_mode": "absolute_total",
+      "threshold_mode": "cumulative_delta",
       "min_journal_version": 2,
       "event": {"primitive": "resource_transaction", "counter_key": "res.matter_earned"},
       "steps": [
         { "threshold_delta": 5, "description_ru": "Получить 5 ед. материи", "reward_text_ru": "Награда: +5 к урону", "rewards": [{ "type": "damage_flat", "value": 5 }] },
         { "threshold_delta": 25, "description_ru": "Получить 25 ед. материи", "reward_text_ru": "Награда: +10 к урону", "rewards": [{ "type": "damage_flat", "value": 10 }] },
         { "threshold_delta": 100, "description_ru": "Получить 100 ед. материи", "reward_text_ru": "Награда: +25 к урону", "rewards": [{ "type": "damage_flat", "value": 25 }] },
-        { "threshold_delta": 500, "description_ru": "Получить 500 ед. материи", "reward_text_ru": "Награда: +2% к урону", "rewards": [{ "type": "damage_pct", "value": 0.02 }] }
+        { "threshold_delta": 500, "description_ru": "Получить 500 ед. материи", "reward_text_ru": "Награда: +2% к урону", "rewards": [{ "type": "damage_pct", "value": 0.02 }] },
+        { "threshold_delta": 5000, "description_ru": "Получить 5 000 ед. материи", "reward_text_ru": "Награда: +3% к урону", "rewards": [{ "type": "damage_pct", "value": 0.03 }] }
       ]
     },
     {
@@ -483,14 +515,15 @@
       "category": "resources",
       "title_ru": "Золотой оборот",
       "counter_key": "res.gold_spent",
-      "threshold_mode": "absolute_total",
+      "threshold_mode": "cumulative_delta",
       "min_journal_version": 2,
       "event": {"primitive": "resource_transaction", "counter_key": "res.gold_spent"},
       "steps": [
         { "threshold_delta": 1000, "description_ru": "Потратить 1 000 ед. золота", "reward_text_ru": "Награда: +10 к броне", "rewards": [{ "type": "armor_flat", "value": 10 }] },
         { "threshold_delta": 10000, "description_ru": "Потратить 10 000 ед. золота", "reward_text_ru": "Награда: +25 к броне", "rewards": [{ "type": "armor_flat", "value": 25 }] },
         { "threshold_delta": 50000, "description_ru": "Потратить 50 000 ед. золота", "reward_text_ru": "Награда: +60 к броне", "rewards": [{ "type": "armor_flat", "value": 60 }] },
-        { "threshold_delta": 250000, "description_ru": "Потратить 250 000 ед. золота", "reward_text_ru": "Награда: +2% к броне", "rewards": [{ "type": "armor_pct", "value": 0.02 }] }
+        { "threshold_delta": 250000, "description_ru": "Потратить 250 000 ед. золота", "reward_text_ru": "Награда: +2% к броне", "rewards": [{ "type": "armor_pct", "value": 0.02 }] },
+        { "threshold_delta": 2500000, "description_ru": "Потратить 2 500 000 ед. золота", "reward_text_ru": "Награда: +3% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.03 }] }
       ]
     },
     {
@@ -498,14 +531,15 @@
       "category": "resources",
       "title_ru": "Руда в дело",
       "counter_key": "res.ore_spent",
-      "threshold_mode": "absolute_total",
+      "threshold_mode": "cumulative_delta",
       "min_journal_version": 2,
       "event": {"primitive": "resource_transaction", "counter_key": "res.ore_spent"},
       "steps": [
-        { "threshold_delta": 500, "description_ru": "Потратить 500 ед. руды", "reward_text_ru": "Награда: +10 к лечению", "rewards": [{ "type": "heal_flat", "value": 10 }] },
-        { "threshold_delta": 5000, "description_ru": "Потратить 5 000 ед. руды", "reward_text_ru": "Награда: +25 к лечению", "rewards": [{ "type": "heal_flat", "value": 25 }] },
-        { "threshold_delta": 25000, "description_ru": "Потратить 25 000 ед. руды", "reward_text_ru": "Награда: +60 к лечению", "rewards": [{ "type": "heal_flat", "value": 60 }] },
-        { "threshold_delta": 150000, "description_ru": "Потратить 150 000 ед. руды", "reward_text_ru": "Награда: +2% к лечению", "rewards": [{ "type": "heal_pct", "value": 0.02 }] }
+        { "threshold_delta": 1000, "description_ru": "Потратить 1000 ед. руды", "reward_text_ru": "Награда: +10 к лечению", "rewards": [{ "type": "heal_flat", "value": 10 }] },
+        { "threshold_delta": 10000, "description_ru": "Потратить 10 000 ед. руды", "reward_text_ru": "Награда: +25 к лечению", "rewards": [{ "type": "heal_flat", "value": 25 }] },
+        { "threshold_delta": 50000, "description_ru": "Потратить 50 000 ед. руды", "reward_text_ru": "Награда: +60 к лечению", "rewards": [{ "type": "heal_flat", "value": 60 }] },
+        { "threshold_delta": 250000, "description_ru": "Потратить 250 000 ед. руды", "reward_text_ru": "Награда: +2% к лечению", "rewards": [{ "type": "heal_pct", "value": 0.02 }] },
+        { "threshold_delta": 2500000, "description_ru": "Потратить 2 500 000 ед. руды", "reward_text_ru": "Награда: +3% к лечению", "rewards": [{ "type": "heal_pct", "value": 0.03 }] }
       ]
     },
     {
@@ -513,14 +547,15 @@
       "category": "resources",
       "title_ru": "Цена редкости",
       "counter_key": "res.matter_spent",
-      "threshold_mode": "absolute_total",
+      "threshold_mode": "cumulative_delta",
       "min_journal_version": 2,
       "event": {"primitive": "resource_transaction", "counter_key": "res.matter_spent"},
       "steps": [
         { "threshold_delta": 5, "description_ru": "Потратить 5 ед. материи", "reward_text_ru": "Награда: +5 к урону", "rewards": [{ "type": "damage_flat", "value": 5 }] },
         { "threshold_delta": 25, "description_ru": "Потратить 25 ед. материи", "reward_text_ru": "Награда: +10 к урону", "rewards": [{ "type": "damage_flat", "value": 10 }] },
         { "threshold_delta": 100, "description_ru": "Потратить 100 ед. материи", "reward_text_ru": "Награда: +25 к урону", "rewards": [{ "type": "damage_flat", "value": 25 }] },
-        { "threshold_delta": 500, "description_ru": "Потратить 500 ед. материи", "reward_text_ru": "Награда: +1 п. п. к шансу критического удара", "rewards": [{ "type": "crit_flat", "value": 0.01 }] }
+        { "threshold_delta": 500, "description_ru": "Потратить 500 ед. материи", "reward_text_ru": "Награда: +1 п. п. к шансу критического удара", "rewards": [{ "type": "crit_flat", "value": 0.01 }] },
+        { "threshold_delta": 5000, "description_ru": "Потратить 5 000 ед. материи", "reward_text_ru": "Награда: +1,5 п. п. к шансу критического удара", "rewards": [{ "type": "crit_flat", "value": 0.015 }] }
       ]
     },
     {
@@ -528,14 +563,15 @@
       "category": "resources",
       "title_ru": "Рудный трофей",
       "counter_key": "res.tournament_ore_earned",
-      "threshold_mode": "absolute_total",
+      "threshold_mode": "cumulative_delta",
       "min_journal_version": 2,
       "event": {"primitive": "resource_transaction", "counter_key": "res.tournament_ore_earned"},
       "steps": [
         { "threshold_delta": 2000, "description_ru": "Выиграть 2 000 ед. руды в турнирах", "reward_text_ru": "Награда: +25 к здоровью", "rewards": [{ "type": "hp_flat", "value": 25 }] },
         { "threshold_delta": 10000, "description_ru": "Выиграть 10 000 ед. руды в турнирах", "reward_text_ru": "Награда: +60 к здоровью", "rewards": [{ "type": "hp_flat", "value": 60 }] },
         { "threshold_delta": 50000, "description_ru": "Выиграть 50 000 ед. руды в турнирах", "reward_text_ru": "Награда: +120 к здоровью", "rewards": [{ "type": "hp_flat", "value": 120 }] },
-        { "threshold_delta": 250000, "description_ru": "Выиграть 250 000 ед. руды в турнирах", "reward_text_ru": "Награда: +2% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.02 }] }
+        { "threshold_delta": 250000, "description_ru": "Выиграть 250 000 ед. руды в турнирах", "reward_text_ru": "Награда: +2% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.02 }] },
+        { "threshold_delta": 2500000, "description_ru": "Выиграть 2 500 000 ед. руды в турнирах", "reward_text_ru": "Награда: +3% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.03 }] }
       ]
     },
     {
@@ -543,14 +579,15 @@
       "category": "resources",
       "title_ru": "Золотой трофей",
       "counter_key": "res.tournament_gold_earned",
-      "threshold_mode": "absolute_total",
+      "threshold_mode": "cumulative_delta",
       "min_journal_version": 2,
       "event": {"primitive": "resource_transaction", "counter_key": "res.tournament_gold_earned"},
       "steps": [
         { "threshold_delta": 2000, "description_ru": "Выиграть 2 000 ед. золота в турнирах", "reward_text_ru": "Награда: +10 к броне", "rewards": [{ "type": "armor_flat", "value": 10 }] },
         { "threshold_delta": 10000, "description_ru": "Выиграть 10 000 ед. золота в турнирах", "reward_text_ru": "Награда: +25 к броне", "rewards": [{ "type": "armor_flat", "value": 25 }] },
         { "threshold_delta": 50000, "description_ru": "Выиграть 50 000 ед. золота в турнирах", "reward_text_ru": "Награда: +60 к броне", "rewards": [{ "type": "armor_flat", "value": 60 }] },
-        { "threshold_delta": 250000, "description_ru": "Выиграть 250 000 ед. золота в турнирах", "reward_text_ru": "Награда: +2% к броне", "rewards": [{ "type": "armor_pct", "value": 0.02 }] }
+        { "threshold_delta": 250000, "description_ru": "Выиграть 250 000 ед. золота в турнирах", "reward_text_ru": "Награда: +2% к броне", "rewards": [{ "type": "armor_pct", "value": 0.02 }] },
+        { "threshold_delta": 2500000, "description_ru": "Выиграть 2 500 000 ед. золота в турнирах", "reward_text_ru": "Награда: +3% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.03 }] }
       ]
     },
     {
@@ -558,14 +595,15 @@
       "category": "resources",
       "title_ru": "Рудный взнос",
       "counter_key": "res.tournament_ore_spent",
-      "threshold_mode": "absolute_total",
+      "threshold_mode": "cumulative_delta",
       "min_journal_version": 2,
       "event": {"primitive": "resource_transaction", "counter_key": "res.tournament_ore_spent"},
       "steps": [
         { "threshold_delta": 500, "description_ru": "Потратить 500 ед. руды на вступительные взносы", "reward_text_ru": "Награда: +10 к лечению", "rewards": [{ "type": "heal_flat", "value": 10 }] },
         { "threshold_delta": 2500, "description_ru": "Потратить 2 500 ед. руды на вступительные взносы", "reward_text_ru": "Награда: +25 к лечению", "rewards": [{ "type": "heal_flat", "value": 25 }] },
         { "threshold_delta": 15000, "description_ru": "Потратить 15 000 ед. руды на вступительные взносы", "reward_text_ru": "Награда: +60 к лечению", "rewards": [{ "type": "heal_flat", "value": 60 }] },
-        { "threshold_delta": 75000, "description_ru": "Потратить 75 000 ед. руды на вступительные взносы", "reward_text_ru": "Награда: +2% к лечению", "rewards": [{ "type": "heal_pct", "value": 0.02 }] }
+        { "threshold_delta": 75000, "description_ru": "Потратить 75 000 ед. руды на вступительные взносы", "reward_text_ru": "Награда: +2% к лечению", "rewards": [{ "type": "heal_pct", "value": 0.02 }] },
+        { "threshold_delta": 750000, "description_ru": "Потратить 750 000 ед. руды на вступительные взносы", "reward_text_ru": "Награда: +3% к лечению", "rewards": [{ "type": "heal_pct", "value": 0.03 }] }
       ]
     },
     {
@@ -573,14 +611,15 @@
       "category": "resources",
       "title_ru": "Золотой взнос",
       "counter_key": "res.tournament_gold_spent",
-      "threshold_mode": "absolute_total",
+      "threshold_mode": "cumulative_delta",
       "min_journal_version": 2,
       "event": {"primitive": "resource_transaction", "counter_key": "res.tournament_gold_spent"},
       "steps": [
         { "threshold_delta": 500, "description_ru": "Потратить 500 ед. золота на вступительные взносы", "reward_text_ru": "Награда: +20 к здоровью", "rewards": [{ "type": "hp_flat", "value": 20 }] },
         { "threshold_delta": 2500, "description_ru": "Потратить 2 500 ед. золота на вступительные взносы", "reward_text_ru": "Награда: +50 к здоровью", "rewards": [{ "type": "hp_flat", "value": 50 }] },
         { "threshold_delta": 15000, "description_ru": "Потратить 15 000 ед. золота на вступительные взносы", "reward_text_ru": "Награда: +100 к здоровью", "rewards": [{ "type": "hp_flat", "value": 100 }] },
-        { "threshold_delta": 75000, "description_ru": "Потратить 75 000 ед. золота на вступительные взносы", "reward_text_ru": "Награда: +2% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.02 }] }
+        { "threshold_delta": 75000, "description_ru": "Потратить 75 000 ед. золота на вступительные взносы", "reward_text_ru": "Награда: +2% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.02 }] },
+        { "threshold_delta": 750000, "description_ru": "Потратить 750 000 ед. золота на вступительные взносы", "reward_text_ru": "Награда: +3% к здоровью", "rewards": [{ "type": "hp_pct", "value": 0.03 }] }
       ]
     }
   ]

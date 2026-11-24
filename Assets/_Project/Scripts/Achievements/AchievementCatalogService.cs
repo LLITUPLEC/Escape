@@ -18,9 +18,9 @@ namespace Project.Achievements
         public const string RpcCatalogGet = "duel_match3_achievement_catalog_get";
         public const string RpcAchievementSync = "duel_match3_achievement_sync";
 
-        private const string CatalogCacheKey = "achievements.server_catalog.v3";
-        private const string CatalogCacheUpdatedAtKey = "achievements.server_catalog.updated_at.v3";
-        private const string CatalogCacheSourceKey = "achievements.server_catalog.source.v3";
+        private const string CatalogCacheKey = "achievements.server_catalog.v4";
+        private const string CatalogCacheUpdatedAtKey = "achievements.server_catalog.updated_at.v4";
+        private const string CatalogCacheSourceKey = "achievements.server_catalog.source.v4";
 
         private static readonly SemaphoreSlim RefreshGate = new(1, 1);
         private static long _lastAppliedUpdatedAt = -1;
@@ -260,11 +260,27 @@ namespace Project.Achievements
         private static AchievementChainDefinition[] ParseCatalogChains(string json, out AchievementCatalogRpcResponse response)
         {
             response = JsonUtility.FromJson<AchievementCatalogRpcResponse>(json);
-            if (response == null || !response.ok || response.chains == null || response.chains.Length == 0)
+            if (response == null || !response.ok)
                 return null;
+            return BuildChains(response.chains);
+        }
 
-            var built = new List<AchievementChainDefinition>(response.chains.Length);
-            foreach (var ch in response.chains)
+        internal static AchievementChainDefinition[] LoadBundledCatalog()
+        {
+            var text = Resources.Load<TextAsset>("Expedition/AchievementCatalog");
+            if (text == null)
+                throw new InvalidOperationException("Bundled achievement catalog is missing");
+            var catalog = JsonUtility.FromJson<AchievementCatalogRpcResponse>(text.text);
+            return BuildChains(catalog?.chains)
+                ?? throw new InvalidOperationException("Bundled achievement catalog contains no valid chains");
+        }
+
+        private static AchievementChainDefinition[] BuildChains(AchievementChainDto[] chains)
+        {
+            if (chains == null || chains.Length == 0)
+                return null;
+            var built = new List<AchievementChainDefinition>(chains.Length);
+            foreach (var ch in chains)
             {
                 var def = BuildChainDefinition(ch);
                 if (def != null)
@@ -308,6 +324,7 @@ namespace Project.Achievements
                 rewards,
                 usesTotalThresholds: string.Equals(ch.threshold_mode, "absolute_total", StringComparison.Ordinal));
             definition.RewardTypes = rewardTypes;
+            definition.Rewards = Array.ConvertAll(ch.steps, step => step.rewards);
             return definition;
         }
 
@@ -346,13 +363,7 @@ namespace Project.Achievements
             public int threshold_delta;
             public string description_ru;
             public string reward_text_ru;
-            public AchievementRewardDto[] rewards;
-        }
-
-        [Serializable]
-        private sealed class AchievementRewardDto
-        {
-            public string type;
+            public AchievementCatalogReward[] rewards;
         }
 
         [Serializable]

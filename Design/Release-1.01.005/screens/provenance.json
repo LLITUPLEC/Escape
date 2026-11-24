@@ -1,0 +1,29 @@
+{
+  "releaseVersion": "1.01.005",
+  "images": {
+    "hub.png": {
+      "source": "Design/Release-1.01.004/screens/hub.png",
+      "scenario": "Убежище",
+      "capture": "Сохранён опубликованный кадр 1.01.004",
+      "width": 1080,
+      "height": 1920,
+      "sha256": "e26331deb78f1fdb918f078f5ddd79a1e341db38b3695fd1c09ecac9844535a4"
+    },
+    "character.png": {
+      "source": ".cache/qa/appearance-layout-2026-11-24/candidate/appearance-arena_regent-female-1080x1920-motion.png",
+      "scenario": "Карточка женского варианта «Венца арены»",
+      "capture": "Кадр анимации в Unity Edit Mode с автономными данными",
+      "width": 1080,
+      "height": 1920,
+      "sha256": "e0bcb918ef21ed3083ab426c73cd5b3b5dafeb12ea5429203bb22951e12fa45f"
+    },
+    "mine.png": {
+      "source": ".cache/qa/tier3-ui/tier3-blue-ready.png",
+      "scenario": "Повышение шлема «Стальной лоб» до ТИР‑3",
+      "capture": "Кадр модалки повышения в Unity Edit Mode с автономными данными",
+      "width": 1080,
+      "height": 1920,
+      "sha256": "0d61bc4842b5bd6639f05b9739b70056790f8a40c307e08be18d30688809805e"
+    }
+  }
+}

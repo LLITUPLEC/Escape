@@ -1,0 +1,13 @@
+{
+  "state": "succeeded",
+  "output": "C:\\Users\\ProKrust\\Desktop\\Develope\\Escape\\Builds\\0.3.29\\Escape-Expedition-0.3.29-20261115-200328.apk",
+  "result": "Succeeded",
+  "message": "",
+  "startedUtc": "2026-11-15T20:03:28.6089226Z",
+  "finishedUtc": "2026-11-15T20:22:29.8703696Z",
+  "bytes": 1371686539,
+  "seconds": 1133.374352,
+  "errors": 0,
+  "warnings": 20,
+  "development": false
+}

@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Runtime.Serialization;
 using System.Threading;
 using Project.Character;
+using Project.Friends;
 using Project.Nakama;
 using Project.UI;
 using TMPro;
@@ -60,6 +61,16 @@ namespace Project.Editor
                 var scope = LocalAccountCacheScope.Current;
                 Check(scope != null && bootstrap.Client == null && !bootRoot.activeInHierarchy, "Disabled bootstrap has an account scope without running authentication", report);
                 Check(!bootstrap.InitialSetupCompleted && !bootstrap.InitialSetupFailed, "Pending initial setup is neither successful nor failed", report);
+                Set(bootstrap, "<Client>k__BackingField", new global::Nakama.Client("http", "offline.invalid", 7350, "offline-fixture"));
+                try
+                {
+                    var socket = (global::Nakama.ISocket)Invoke(bootstrap, "CreateAndWireSocket", Array.Empty<object>());
+                    Check(!socket.IsConnected && (TimeSpan)Get(socket, "_sendTimeoutSec") == TimeSpan.FromSeconds(12),
+                        "The configured Nakama socket allows the full twelve-second heartbeat deadline without connecting", report);
+                }
+                finally { Set(bootstrap, "<Client>k__BackingField", null); }
+                VerifyResourceDisplay(bootstrap, scope, report);
+                VerifyAdmissionUi(report);
 
                 var headerRoot = new GameObject("OfflineHydrationHeader"); headerRoot.SetActive(false);
                 var header = headerRoot.AddComponent<ExpeditionResourceHeader>();
@@ -68,23 +79,34 @@ namespace Project.Editor
                     var label = new GameObject(field, typeof(RectTransform), typeof(TextMeshProUGUI));
                     label.transform.SetParent(headerRoot.transform, false); Set(header, field, label.GetComponent<TMP_Text>());
                 }
-                Set(header, "_accountScope", scope); Set(header, "_profileVersion", 7);
+                Invoke(header, "SyncAccountScope", Array.Empty<object>()); Set(header, "_profileVersion", 7);
                 Invoke(header, "RenderResources", new object[] { null });
                 Check(Label(header, "_energy") == "—" && Label(header, "_gold") == "—" && Label(header, "_ore") == "—", "Unhydrated resources show dashes without loading a persisted default", report);
-                var profile = JsonUtility.FromJson<CharacterGetRpcResponse>("{\"ok\":true,\"progression\":{\"level\":12,\"xp\":0}}");
-                var name = JsonUtility.FromJson<NicknameStatusRpcResponse>("{\"ok\":true,\"username\":\"Шахтёр QA\"}");
-                var resources = JsonUtility.FromJson<PlayerResourcesRpcResponse>("{\"ok\":true,\"energy\":37,\"gold\":246,\"ore\":19}");
-                bool Apply(CharacterGetRpcResponse p, NicknameStatusRpcResponse n, PlayerResourcesRpcResponse r, string owner, int version, CancellationToken token) =>
-                    (bool)Invoke(header, "TryApplyHydration", new object[] { p, n, r, owner, version, token });
-                Check(!Apply(null, name, resources, scope, 7, default) && !Apply(profile, null, resources, scope, 7, default) && !Apply(profile, name, null, scope, 7, default), "All three authoritative snapshots are required before hydration", report);
-                Check(!Apply(new CharacterGetRpcResponse { ok = true }, name, resources, scope, 7, default) && !Apply(profile, new NicknameStatusRpcResponse { ok = true }, resources, scope, 7, default) && !Apply(profile, name, new PlayerResourcesRpcResponse(), scope, 7, default), "Incomplete or failed RPC DTOs never reveal account data", report);
-                Check(!Apply(profile, name, resources, "previous-account", 7, default) && !Apply(profile, name, resources, scope, 6, default) && !Apply(profile, name, resources, scope, 7, new CancellationToken(true)), "Stale account, superseded request and cancelled response are rejected", report);
+                var snapshot = JsonUtility.FromJson<ShelterSnapshot>("{\"ok\":true,\"username\":\"Шахтёр QA\",\"level\":12,\"xp\":0,\"resources\":{\"ok\":true,\"energy\":37,\"gold\":246,\"ore\":19},\"workshop_ready_at\":[0,1600000000]}");
+                bool Apply(ShelterSnapshot value, string owner, int version, CancellationToken token) =>
+                    (bool)Invoke(header, "TryApplyHydration", new object[] { value, owner, version, token });
+                Check(!Apply(null, scope, 7, default) && !Apply(new ShelterSnapshot { ok = true, level = 1, resources = snapshot.resources }, scope, 7, default) &&
+                    !Apply(new ShelterSnapshot { ok = true, level = 1, username = "invalid" }, scope, 7, default), "Missing name or wallet cannot hydrate the account", report);
+                Check(!Apply(new ShelterSnapshot { ok = true, username = "invalid", resources = snapshot.resources }, scope, 7, default) &&
+                    !Apply(new ShelterSnapshot { level = 1, username = "invalid", resources = snapshot.resources }, scope, 7, default), "Incomplete progression and failed responses are rejected", report);
+                Check(!Apply(snapshot, "previous-account", 7, default) && !Apply(snapshot, scope, 6, default) && !Apply(snapshot, scope, 7, new CancellationToken(true)), "Stale account, superseded request and cancelled response are rejected", report);
                 Check(!header.HydratedCurrentAccount && !ExpeditionResourceHeader.AccountHasHydratedThisSession && Label(header, "_energy") == "—", "Rejected responses cannot mark loading complete or expose partial values", report);
-                Check(Apply(profile, name, resources, scope, 7, default) && header.HydratedCurrentAccount && ExpeditionResourceHeader.AccountHasHydratedThisSession, "A complete same-account server snapshot opens the hydration gate", report);
+                Check(Apply(snapshot, scope, 7, default) && header.HydratedCurrentAccount && ExpeditionResourceHeader.AccountHasHydratedThisSession, "A complete same-account server snapshot opens the hydration gate", report);
                 Check(Label(header, "_name") == "Шахтёр QA" && Label(header, "_level") == "Уровень 12" && Label(header, "_energy") == "37" && Label(header, "_gold") == "246" && Label(header, "_ore") == "19", "Hydration renders actual name, level and resources from JsonUtility RPC DTOs", report);
+                Invoke(header, "OnName", new object[] { "Новый ник QA" });
+                var mutation = new CharacterGetRpcResponse { ok = true, progression = new Progression { level = 13, xp = 10000, localAccountScope = scope } };
+                Invoke(header, "OnCharacterMutation", new object[] { mutation });
+                var late = JsonUtility.FromJson<ShelterSnapshot>("{\"ok\":true,\"username\":\"old\",\"level\":12,\"xp\":0,\"resources\":{\"ok\":true}}");
+                Invoke(header, "ApplyConcurrentChanges", new object[] { late, 0, 0 });
+                Check(Label(header, "_name") == "Новый ник QA" && Label(header, "_level") == "Уровень 13" && late.username == "Новый ник QA" &&
+                      late.level == 13 && late.xp == 10000, "Confirmed rename and character progress survive an older in-flight snapshot", report);
+                Set(header, "_sessionEpoch", NakamaBootstrap.GetLocalSessionEpoch() + 1);
+                Check(!header.HydratedCurrentAccount && !Apply(late, scope, 7, default), "A new login epoch rejects a delayed same-account reply", report);
+                Set(header, "_sessionEpoch", NakamaBootstrap.GetLocalSessionEpoch());
                 userId.SetValue(session, "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
-                Check(!header.HydratedCurrentAccount && !ExpeditionResourceHeader.AccountHasHydratedThisSession && !Apply(profile, name, resources, scope, 7, default), "Changing account immediately invalidates the old hydration witness and in-flight data", report);
+                Check(!header.HydratedCurrentAccount && !ExpeditionResourceHeader.AccountHasHydratedThisSession && !Apply(snapshot, scope, 7, default), "Changing account immediately invalidates the old hydration witness and in-flight data", report);
 
+                VerifyInviteRefresh(report);
                 VerifyCover(scene, report);
                 VerifyConnectionNotice(report);
                 VerifyTournamentFooter(report);
@@ -100,6 +122,94 @@ namespace Project.Editor
                 EditorSceneManager.CloseScene(scene, true);
                 if (config != null) UnityEngine.Object.DestroyImmediate(config);
             }
+        }
+
+        private static void VerifyResourceDisplay(NakamaBootstrap bootstrap, string scope, Report report)
+        {
+            var service = typeof(PlayerResourcesService);
+            var wallet = new PlayerResourcesRpcResponse { ok = true, gold = 100, ore = 5, energy = 2, energy_max = 10 };
+            var previous = new Dictionary<FieldInfo, object>();
+            void Fixture(string name, object value)
+            {
+                var field = service.GetField(name, S);
+                previous.Add(field, field.GetValue(null)); field.SetValue(null, value);
+            }
+            Fixture("_loadedScope", scope);
+            Fixture("_cached", wallet);
+            Fixture("_lastAppliedSequence", 50L);
+            Fixture("_confirmedGeneration", bootstrap.AuthenticationGeneration);
+            Fixture("_confirmedEpoch", NakamaBootstrap.GetLocalSessionEpoch());
+            try
+            {
+                using var purchase = PlayerResourcesService.BeginPreview(gold: -60, energy: 100);
+                using var reward = PlayerResourcesService.BeginPreview(ore: 20);
+                var shown = PlayerResourcesService.ForDisplay(wallet);
+                Check(purchase != null && reward != null && shown.gold == 40 && shown.ore == 25 && shown.energy == 10,
+                    "Overlapping shop and reward previews appear immediately and respect the energy cap", report);
+                Check(PlayerResourcesService.TryReadCached(out var stored) && ReferenceEquals(stored, wallet) && wallet.gold == 100 &&
+                    wallet.ore == 5 && wallet.energy == 2 && PlayerResourcesService.BeginPreview(ore: -24) == null,
+                    "Projections leave the confirmed wallet unchanged and cannot finance another action", report);
+                purchase.Dispose();
+                Check(PlayerResourcesService.ForDisplay(wallet).gold == 100 && PlayerResourcesService.ForDisplay(wallet).ore == 25,
+                    "A rejected purchase rolls back independently of another pending reward", report);
+                var original = bootstrap.Session;
+                try
+                {
+                    Set(bootstrap, "<Session>k__BackingField", null);
+                    Check(ReferenceEquals(wallet, PlayerResourcesService.ForDisplay(wallet)), "Logout immediately hides every pending projection", report);
+                }
+                finally { Set(bootstrap, "<Session>k__BackingField", original); }
+                service.GetField("_lastAppliedSequence", S).SetValue(null, 51L);
+                Check(ReferenceEquals(wallet, PlayerResourcesService.ForDisplay(wallet)), "A newer confirmed balance supersedes in-flight projections", report);
+            }
+            finally { foreach (var pair in previous) pair.Key.SetValue(null, pair.Value); }
+        }
+
+        private static void VerifyAdmissionUi(Report report)
+        {
+            var decision = typeof(BattleCapacity).GetMethod("IsQueued", S);
+            bool Queued(string json) => (bool)decision.Invoke(null, new object[] { json });
+            Check(Queued("{\"ok\":false,\"err\":\"capacity_queued\"}") && !Queued("{\"ok\":true}") &&
+                !Queued("{\"ok\":false,\"err\":\"not_enough_energy\"}") && !Queued(null),
+                "Only an explicit capacity rejection can retry a game operation", report);
+            var transient = typeof(BattleCapacity).Assembly.GetType("Project.Nakama.BattleCapacityQueue").GetMethod("IsTransientWaitError", S);
+            bool Retry(Exception error) => (bool)transient.Invoke(null, new object[] { error });
+            Check(Retry(new TimeoutException()) && Retry(new OperationCanceledException()) && !Retry(new InvalidOperationException()),
+                "An ambiguous queue poll is retryable without repeating the paid operation", report);
+            var type = typeof(BattleCapacity).Assembly.GetType("Project.Nakama.CapacityWaitDialog");
+            using var cancel = new CancellationTokenSource();
+            var count = 0;
+            var view = (Component)type.GetMethod("Open", S).Invoke(null, new object[] { cancel, (Action)(() => count++) });
+            try
+            {
+                var button = view.GetComponentInChildren<Button>();
+                button.onClick.Invoke(); button.onClick.Invoke();
+                Check(cancel.IsCancellationRequested && count == 1, "Leaving the waiting dialog cancels exactly once", report);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(view.gameObject); }
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/MainMenu/MainMenuHudOverlay.prefab");
+            var badge = Array.Find(prefab.GetComponentsInChildren<Transform>(true), t => t.name == "OnlinePlayersBadge");
+            Check(badge == null || !badge.gameObject.activeSelf, "The shelter HUD ships without a visible online counter", report);
+        }
+
+        private static void VerifyInviteRefresh(Report report)
+        {
+            var root = new GameObject("OfflineFriends"); root.SetActive(false);
+            var friends = root.AddComponent<FriendsPanelController>();
+            var reads = 0;
+            Func<CancellationToken, System.Threading.Tasks.Task<int>> read = _ =>
+                System.Threading.Tasks.Task.FromResult(++reads == 1 ? 4 : 0);
+            Set(friends, "EditorReadIncomingCount", read);
+            Set(friends, "_incomingAccountScope", LocalAccountCacheScope.Current);
+            Invoke(friends, "RefreshIncomingInviteBadgeAsync", Array.Empty<object>());
+            var delay = (float)Get(friends, "_nextIncomingRefresh") - Time.unscaledTime;
+            for (var i = 0; i < 10; i++) Invoke(friends, "Update", Array.Empty<object>());
+            Check(friends.IncomingInvites.Count == 4 && reads == 1 && delay >= 60 && delay <= 75,
+                "Existing friend requests display at entry and idle frames reuse their count for 60–75 seconds", report);
+            Invoke(friends, "FriendshipChanged", Array.Empty<object>());
+            Check((float)Get(friends, "_nextIncomingRefresh") == 0, "A real-time friendship change invalidates the scheduled read", report);
+            Invoke(friends, "RefreshIncomingInviteBadgeAsync", Array.Empty<object>());
+            Check(friends.IncomingInvites.Count == 0 && reads == 2, "The refreshed authoritative count removes the last handled invite", report);
         }
 
         private static void VerifyCover(Scene scene, Report report)

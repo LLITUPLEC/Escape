@@ -1,0 +1,239 @@
+{
+  "passed": true,
+  "checks": [
+    {
+      "passed": true,
+      "check": "migration and empty admin stats"
+    },
+    {
+      "passed": true,
+      "check": "disposable email account created"
+    },
+    {
+      "passed": true,
+      "check": "private RPC rejects game-token and anonymous callers"
+    },
+    {
+      "passed": true,
+      "check": "game WebSocket records email and guest entries"
+    },
+    {
+      "passed": true,
+      "check": "heartbeat repetition is idempotent and socket cannot add another entry"
+    },
+    {
+      "passed": true,
+      "check": "durable counters and authenticated entry details"
+    },
+    {
+      "passed": true,
+      "check": "filter online players by nickname"
+    },
+    {
+      "passed": true,
+      "check": "server item catalog"
+    },
+    {
+      "passed": true,
+      "check": "durable prize delivery and replay"
+    },
+    {
+      "passed": true,
+      "check": "changed retry cannot replace prize"
+    },
+    {
+      "passed": true,
+      "check": "exactly one in-game prize letter"
+    },
+    {
+      "passed": true,
+      "check": "existing inbox claim grants resources and item"
+    },
+    {
+      "passed": true,
+      "check": "ban succeeds through native Nakama"
+    },
+    {
+      "passed": true,
+      "check": "ban marks the account offline"
+    },
+    {
+      "passed": true,
+      "check": "ban revokes the old session"
+    },
+    {
+      "passed": true,
+      "check": "ban rejects a new email login"
+    },
+    {
+      "passed": true,
+      "check": "admin deletion removes the account"
+    },
+    {
+      "passed": true,
+      "check": "account deletion removes login history and preserves anonymous totals"
+    },
+    {
+      "passed": true,
+      "check": "expanded admin settings registry exposes bot, combat and economy controls"
+    },
+    {
+      "passed": true,
+      "check": "private save and readback preserve every boolean false value"
+    },
+    {
+      "passed": true,
+      "check": "stale admin CAS cannot overwrite newer settings"
+    },
+    {
+      "passed": true,
+      "check": "typed boolean validation rejects a string false without changing settings"
+    },
+    {
+      "passed": true,
+      "check": "out-of-range combat settings are rejected"
+    },
+    {
+      "passed": true,
+      "check": "structural read-only setting cannot be changed through the admin RPC"
+    },
+    {
+      "passed": true,
+      "check": "invalid admin changes leave the protected settings version unchanged"
+    },
+    {
+      "passed": true,
+      "check": "actual Race info advertises disabled fallback and a versioned positive wait time"
+    },
+    {
+      "passed": true,
+      "check": "disabled optional bots remove synthetic online counts through the live RPC"
+    },
+    {
+      "passed": true,
+      "check": "human Race admission remains available while optional bots are disabled"
+    },
+    {
+      "passed": true,
+      "check": "new client retains the exact paid receipt and can continue searching for a human"
+    },
+    {
+      "passed": true,
+      "check": "earlier client receives a readable denial and an exact canonical fee refund"
+    },
+    {
+      "passed": true,
+      "check": "nondefault combat rules and optional bots save through the actual private RPC"
+    },
+    {
+      "passed": true,
+      "check": "re-enabled Race fallback and configured wait are published by the real server"
+    },
+    {
+      "passed": true,
+      "check": "enabled Race creates a paid admission"
+    },
+    {
+      "passed": true,
+      "check": "enabled optional fallback creates a real authoritative bot match"
+    },
+    {
+      "passed": true,
+      "check": "real unstarted bot match cancellation refunds its fee once"
+    },
+    {
+      "passed": true,
+      "check": "actual WSS BoardSync publishes nondefault combat settings for a new human match"
+    },
+    {
+      "passed": true,
+      "check": "admin changes combat settings while an admitted human match exists"
+    },
+    {
+      "passed": true,
+      "check": "existing match accepts its original free ability and keeps its captured cooldown and clock after an admin save"
+    },
+    {
+      "passed": true,
+      "check": "the next actual human match receives the newer saved combat settings"
+    },
+    {
+      "passed": true,
+      "check": "disposable account enters the real tournament queue before erasure"
+    },
+    {
+      "passed": true,
+      "check": "disposable account enters the real tournament queue before erasure"
+    },
+    {
+      "passed": true,
+      "check": "real queued accounts have a durable shared registry"
+    },
+    {
+      "passed": true,
+      "check": "isolated CAS adds both legal empty Lua sequence encodings"
+    },
+    {
+      "passed": true,
+      "check": "native account erasure succeeds with both [] and Lua{} empty queues"
+    },
+    {
+      "passed": true,
+      "check": "erasure updates shared CAS, removes only its owner and preserves the other queued human"
+    },
+    {
+      "passed": true,
+      "check": "the remaining queued account also erases through the installed trigger"
+    },
+    {
+      "passed": true,
+      "check": "classic: both clients matched to the same private match"
+    },
+    {
+      "passed": true,
+      "check": "classic: both clients receive identical initial authoritative board"
+    },
+    {
+      "passed": true,
+      "check": "classic: fresh authoritative battle starts at round one for both clients"
+    },
+    {
+      "passed": true,
+      "check": "classic: both clients matched to the same private match"
+    },
+    {
+      "passed": true,
+      "check": "classic: both clients receive identical initial authoritative board"
+    },
+    {
+      "passed": true,
+      "check": "classic: fresh authoritative battle starts at round one for both clients"
+    },
+    {
+      "passed": true,
+      "check": "temporary account and its user-owned storage removed"
+    },
+    {
+      "passed": true,
+      "check": "temporary account and its user-owned storage removed"
+    },
+    {
+      "passed": true,
+      "check": "temporary account and its user-owned storage removed"
+    },
+    {
+      "passed": true,
+      "check": "temporary account and its user-owned storage removed"
+    },
+    {
+      "passed": true,
+      "check": "temporary account and its user-owned storage removed"
+    },
+    {
+      "passed": true,
+      "check": "temporary account and its user-owned storage removed"
+    }
+  ],
+  "errors": [],
+  "scope": "Disposable local Nakama only"
+}

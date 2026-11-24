@@ -1,0 +1,40 @@
+{
+  "passed": true,
+  "sha256": "773698c57beefa64531af0cbdfbd29db06a41c2d8dfa8793f78ee1c2269c1ba2",
+  "isolated": {
+    "aura-schedule": {
+      "exit": 0,
+      "checks": 22,
+      "errors": 0
+    },
+    "arena": {
+      "exit": 0,
+      "checks": 116,
+      "errors": 0
+    },
+    "race": {
+      "exit": 0,
+      "checks": 19,
+      "errors": 0
+    }
+  },
+  "publicPanel": {
+    "assets": 4,
+    "exactSha256": true,
+    "privateNoStore": true,
+    "csp": true
+  },
+  "runtimeSmoke": "35 checks",
+  "scheduleEnabled": true,
+  "scheduleSlots": 6,
+  "cycleMinutes": 720,
+  "manualPreserved": true,
+  "playerRpc": {
+    "passed": true,
+    "title": "Гнев Бездны",
+    "scheduleId": "wrath-of-the-abyss",
+    "endsAtUnix": 1794654000,
+    "via": "HTTPS player RPC",
+    "probeAccountRemoved": true
+  }
+}

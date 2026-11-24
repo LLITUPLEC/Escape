@@ -1,0 +1,703 @@
+{
+  "passed": true,
+  "checkedUtc": "2026-11-17T05:22:18.860468+00:00",
+  "version": "0.3.32",
+  "apk": "Escape-Expedition-0.3.32-20261117-050357.apk",
+  "apkSha256": "3e7d41e9fd6ad9daeedb8f23731a65fed1112ded0c2304d9fbb990db272e47b0",
+  "unityVersion": "6000.3.9f1",
+  "verifiedRuntimeSymbols": [
+    "ExpeditionSceneWorld",
+    "ShelterBookmakerIdle",
+    "ShelterBookmakerFlourish",
+    "ShelterOutfitIdle",
+    "ShelterOutfitEffects",
+    "GameEntryHeartbeatPayload",
+    "AcknowledgeGameEntry"
+  ],
+  "rigs": [
+    {
+      "resource": "expedition/appearanceidle/alchemist-female-body/rig",
+      "duration": 3.3,
+      "pieceCount": 2,
+      "effectCount": 3,
+      "packedTextSha256": "d16fb25e50341912a646b28765354dd72134a8c81ba32f83e39a3895a653d589",
+      "matchesSourceBytes": true,
+      "matchesSourceJson": true
+    },
+    {
+      "resource": "expedition/appearanceidle/alchemist-male-body/rig",
+      "duration": 3.3,
+      "pieceCount": 2,
+      "effectCount": 3,
+      "packedTextSha256": "958bfe0b09259c128ba9a40c31126a8839a9c821d06c867d1aaac096441ff801",
+      "matchesSourceBytes": true,
+      "matchesSourceJson": true
+    },
+    {
+      "resource": "expedition/appearanceidle/beastbreaker-female-body/rig",
+      "duration": 2.9,
+      "pieceCount": 3,
+      "effectCount": 1,
+      "packedTextSha256": "257ab0e9b04f9b605fac672142baa331f223f6903fa333f63e431ca9dac84b71",
+      "matchesSourceBytes": true,
+      "matchesSourceJson": true
+    },
+    {
+      "resource": "expedition/appearanceidle/beastbreaker-male-body/rig",
+      "duration": 2.9,
+      "pieceCount": 3,
+      "effectCount": 1,
+      "packedTextSha256": "7ad5d8036a876f55f9a3fec317952c83999f556daffca907082886fef9e851fc",
+      "matchesSourceBytes": true,
+      "matchesSourceJson": true
+    },
+    {
+      "resource": "expedition/appearanceidle/dawnwarden-female-body/rig",
+      "duration": 2.8,
+      "pieceCount": 2,
+      "effectCount": 3,
+      "packedTextSha256": "7289834c50ce4e556d0353ef73e9c549b294327263c70c41ee7c37c0b4985d90",
+      "matchesSourceBytes": true,
+      "matchesSourceJson": true
+    },
+    {
+      "resource": "expedition/appearanceidle/dawnwarden-male-body/rig",
+      "duration": 2.8,
+      "pieceCount": 2,
+      "effectCount": 3,
+      "packedTextSha256": "195c69135ec77b2f95e145fdc8d4d94e9ed0f0111597d2198def43ae0eeb9753",
+      "matchesSourceBytes": true,
+      "matchesSourceJson": true
+    },
+    {
+      "resource": "expedition/appearanceidle/emberoracle-female-body/rig",
+      "duration": 2.65,
+      "pieceCount": 1,
+      "effectCount": 2,
+      "packedTextSha256": "bf62d6edc867fb5f95542e58f9b8a6e1983dd964e714a86907cf0924e38b02d1",
+      "matchesSourceBytes": true,
+      "matchesSourceJson": true
+    },
+    {
+      "resource": "expedition/appearanceidle/emberoracle-male-body/rig",
+      "duration": 2.65,
+      "pieceCount": 1,
+      "effectCount": 2,
+      "packedTextSha256": "fff5467f80c3697c4bce1eda7780e994db184dbbe3242d5b37e8a2740f23f721",
+      "matchesSourceBytes": true,
+      "matchesSourceJson": true
+    },
+    {
+      "resource": "expedition/appearanceidle/frostwraith-female-body/rig",
+      "duration": 2.95,
+      "pieceCount": 2,
+      "effectCount": 3,
+      "packedTextSha256": "b6e499ac32a7704f385b62707a0c8cf79b9d1d814e56f01cef7b123ec87585e5",
+      "matchesSourceBytes": true,
+      "matchesSourceJson": true
+    },
+    {
+      "resource": "expedition/appearanceidle/frostwraith-male-body/rig",
+      "duration": 2.95,
+      "pieceCount": 2,
+      "effectCount": 3,
+      "packedTextSha256": "2136218821db35fadccdd246acbb891bd2847d623eb513e3d97ac2afe27c59d6",
+      "matchesSourceBytes": true,
+      "matchesSourceJson": true
+    },
+    {
+      "resource": "expedition/appearanceidle/hero/rig",
+      "duration": 2.55,
+      "pieceCount": 2,
+      "effectCount": 1,
+      "packedTextSha256": "c2bd8b3ce0495b54c0f2ed43546e33820ef8793781e6718907dcffc8da7c8026",
+      "matchesSourceBytes": true,
+      "matchesSourceJson": true
+    },
+    {
+      "resource": "expedition/appearanceidle/hero-female/rig",
+      "duration": 2.55,
+      "pieceCount": 2,
+      "effectCount": 1,
+      "packedTextSha256": "a941172f8f53952960843d5e2609d0547188bf6d8e5f7fd43741132ddb4b5fe6",
+      "matchesSourceBytes": true,
+      "matchesSourceJson": true
+    },
+    {
+      "resource": "expedition/appearanceidle/phoenix-female-body/rig",
+      "duration": 2.9,
+      "pieceCount": 3,
+      "effectCount": 7,
+      "packedTextSha256": "f2a723ed243159e75b5eee5ba7d50da59c076b230685c6e2447b98432a28b8df",
+      "matchesSourceBytes": true,
+      "matchesSourceJson": true
+    },
+    {
+      "resource": "expedition/appearanceidle/phoenix-male-body/rig",
+      "duration": 2.9,
+      "pieceCount": 3,
+      "effectCount": 7,
+      "packedTextSha256": "b0325857d11f55d5643024fe1aa8ccf7015b873cb0abcc526267b50ff933320d",
+      "matchesSourceBytes": true,
+      "matchesSourceJson": true
+    },
+    {
+      "resource": "expedition/appearanceidle/railwarden-female-body/rig",
+      "duration": 2.9,
+      "pieceCount": 2,
+      "effectCount": 2,
+      "packedTextSha256": "2765439c762531fc81f7c3af3278555c50090acb9ba3195d0d952c6f850a06f8",
+      "matchesSourceBytes": true,
+      "matchesSourceJson": true
+    },
+    {
+      "resource": "expedition/appearanceidle/railwarden-male-body/rig",
+      "duration": 2.9,
+      "pieceCount": 2,
+      "effectCount": 2,
+      "packedTextSha256": "e1acd77fd3aab06c6a6b6626168964679b0413207567b9c8a50815b07b4c8dfc",
+      "matchesSourceBytes": true,
+      "matchesSourceJson": true
+    },
+    {
+      "resource": "expedition/appearanceidle/stormforged-female-body/rig",
+      "duration": 2.6,
+      "pieceCount": 2,
+      "effectCount": 4,
+      "packedTextSha256": "3dfb4753d9fa469d80d08cb125a7b5cc1ec7d279979fbd31082dbd94cee5b5bc",
+      "matchesSourceBytes": true,
+      "matchesSourceJson": true
+    },
+    {
+      "resource": "expedition/appearanceidle/stormforged-male-body/rig",
+      "duration": 2.6,
+      "pieceCount": 2,
+      "effectCount": 4,
+      "packedTextSha256": "b4117d8a563c8f8bdc49fe0df42eaf1c38a42a08a884ff8a31d97f8b1bbb57dc",
+      "matchesSourceBytes": true,
+      "matchesSourceJson": true
+    },
+    {
+      "resource": "expedition/appearanceidle/voidranger-female-body/rig",
+      "duration": 2.8,
+      "pieceCount": 2,
+      "effectCount": 2,
+      "packedTextSha256": "36d4ddf788b90ea1c902b0907a8d93ea4a4cd68a11fd9c6a9400076cc108ce79",
+      "matchesSourceBytes": true,
+      "matchesSourceJson": true
+    },
+    {
+      "resource": "expedition/appearanceidle/voidranger-male-body/rig",
+      "duration": 2.8,
+      "pieceCount": 2,
+      "effectCount": 2,
+      "packedTextSha256": "07d88b9d4e863d79a99ab3b5799a2af87a4a4b43d22346c47922a7489ea110c8",
+      "matchesSourceBytes": true,
+      "matchesSourceJson": true
+    }
+  ],
+  "animationLayers": [
+    {
+      "resource": "expedition/appearanceidle/alchemist-female-body/vial-object",
+      "width": 192,
+      "height": 250,
+      "textureBytes": 21504,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 254,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "897f1367384c3cc092e8ae8df291bf241510bcba580fbc7611553dfd45546da6"
+    },
+    {
+      "resource": "expedition/appearanceidle/alchemist-female-body/vial-underlay",
+      "width": 192,
+      "height": 250,
+      "textureBytes": 21504,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 254,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "de32e517bb48211f3fffa728c5837ac783bd86c7510462294e270365f5558d24"
+    },
+    {
+      "resource": "expedition/appearanceidle/alchemist-male-body/vial-object",
+      "width": 192,
+      "height": 250,
+      "textureBytes": 21504,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 253,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "db041b47d94a00122d648e740f7e7ef7bf5787425cabafcf9dee60ffc4433fab"
+    },
+    {
+      "resource": "expedition/appearanceidle/alchemist-male-body/vial-underlay",
+      "width": 192,
+      "height": 250,
+      "textureBytes": 21504,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 254,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "1c9fd475bc3e2cbf80ecd04d02a74e38d59a1daf596e757a59aa30451b478825"
+    },
+    {
+      "resource": "expedition/appearanceidle/bookmakerfemale/card-front-fingers",
+      "width": 110,
+      "height": 62,
+      "textureBytes": 3344,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 253,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "17f977ade9dab253a00aeac3f534502d5a609fb50fff62bd405a684751d0b2da"
+    },
+    {
+      "resource": "expedition/appearanceidle/bookmakerfemale/card-left",
+      "width": 108,
+      "height": 192,
+      "textureBytes": 9216,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 255,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "9f6b400f092b0c97930fcf0ce7a09ecbb5399a9045d875cd838a096f9fde70df"
+    },
+    {
+      "resource": "expedition/appearanceidle/bookmakerfemale/card-middle",
+      "width": 108,
+      "height": 192,
+      "textureBytes": 9216,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 255,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "392c1c23796643b68b68065ec12bb560dbcf0777b626d734e33df68e9addd802"
+    },
+    {
+      "resource": "expedition/appearanceidle/bookmakerfemale/card-rear",
+      "width": 250,
+      "height": 257,
+      "textureBytes": 28896,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 254,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "4dbcff6a39f334805e402debe3a4cb85cf2cc8a327468e1f6986985f1f8924cc"
+    },
+    {
+      "resource": "expedition/appearanceidle/bookmakerfemale/card-right",
+      "width": 108,
+      "height": 192,
+      "textureBytes": 9216,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 255,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "631860e25ac55d1f198786aa00217cb8fac626e1decc59451ca51bd41c8800b7"
+    },
+    {
+      "resource": "expedition/appearanceidle/bookmakerfemale/head-rest",
+      "width": 344,
+      "height": 280,
+      "textureBytes": 43616,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 254,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "960a3e8236d291bdf0c73c3fdb1cda9274a646f0ca5654ed2188685aaf7d859b"
+    },
+    {
+      "resource": "expedition/appearanceidle/bookmakerfemale/head-smile",
+      "width": 80,
+      "height": 64,
+      "textureBytes": 2464,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 253,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "568e4c55f8e07d1aff763e0b32f77fc8db770aeeb2b0016f61649ba98f3886f9"
+    },
+    {
+      "resource": "expedition/appearanceidle/bookmakerfemale/head-underlay",
+      "width": 344,
+      "height": 280,
+      "textureBytes": 43616,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 254,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "bc8f1ea64041d1e1442b447516b0c54310acedebc0d8cf051749d78ad4fd38be"
+    },
+    {
+      "resource": "expedition/appearanceidle/bookmakermale/card-front-fingers",
+      "width": 89,
+      "height": 46,
+      "textureBytes": 1920,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 253,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "0cccd8ec462ca3733d6b8878f36ef5d460d7501042bd33a4991a8fae9dbe20bc"
+    },
+    {
+      "resource": "expedition/appearanceidle/bookmakermale/card-left",
+      "width": 108,
+      "height": 192,
+      "textureBytes": 9216,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 255,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "642673d53f2698995993903ef1cb60c3ccd7c2643ea45e9b950ab07f435d16c1"
+    },
+    {
+      "resource": "expedition/appearanceidle/bookmakermale/card-middle",
+      "width": 108,
+      "height": 192,
+      "textureBytes": 9216,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 255,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "6f97aaa42232e18fdcfa45e432deec304e5f46e5540468a52498182dbd4902a0"
+    },
+    {
+      "resource": "expedition/appearanceidle/bookmakermale/card-rear",
+      "width": 250,
+      "height": 257,
+      "textureBytes": 28896,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 253,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "bbba122911402589151c7c037fe52463b9db48cd6503db0e63f56636c21f0e7f"
+    },
+    {
+      "resource": "expedition/appearanceidle/bookmakermale/card-right",
+      "width": 108,
+      "height": 192,
+      "textureBytes": 9216,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 255,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "0bce9b7fe4c39747893afd0ce9d3996fcf2d062f845bc40fe0b1e4e80efb43f8"
+    },
+    {
+      "resource": "expedition/appearanceidle/bookmakermale/head-rest",
+      "width": 332,
+      "height": 270,
+      "textureBytes": 40320,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 254,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "0e8b754f884ee0c954ffe6d0d82c482d6d59f2da7f743c9e2708e5e3ee832a92"
+    },
+    {
+      "resource": "expedition/appearanceidle/bookmakermale/head-smile",
+      "width": 78,
+      "height": 62,
+      "textureBytes": 2288,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 253,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "4060da85efcdef4ec2ad2128388b252f4a932c2976a20f9ac40abd8ad574da00"
+    },
+    {
+      "resource": "expedition/appearanceidle/bookmakermale/head-underlay",
+      "width": 332,
+      "height": 270,
+      "textureBytes": 40320,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 254,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "d65b5e22979642190ed0d9b39f8acb6d9ad5a3af72ca2550e9f13960be85c4ef"
+    },
+    {
+      "resource": "expedition/appearanceidle/phoenix-female-body/hammer-grip-object",
+      "width": 496,
+      "height": 348,
+      "textureBytes": 77024,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 254,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "1ec5885ef5ee330b055b00004ac55b187227d1187488d2f1e5e0bd132b1343ad"
+    },
+    {
+      "resource": "expedition/appearanceidle/phoenix-female-body/hammer-grip-underlay",
+      "width": 496,
+      "height": 348,
+      "textureBytes": 77024,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 254,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "2875449f22fd559fdeacf0a25b4641aa166430c2290da8b47f5506fb1be44928"
+    },
+    {
+      "resource": "expedition/appearanceidle/phoenix-female-body/hammer-head-object",
+      "width": 443,
+      "height": 281,
+      "textureBytes": 55648,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 254,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "3986e33097716ee40dcedadf1c91d52d6737dab9cfa281fd9527c8f4c39427c0"
+    },
+    {
+      "resource": "expedition/appearanceidle/phoenix-female-body/hammer-head-underlay",
+      "width": 443,
+      "height": 281,
+      "textureBytes": 55648,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 15,
+      "packedAlphaMaximum": 15,
+      "decodedRgbaSha256": "016ca32cb999e38c049f188f533ac85332abbccd473f6874866a1a5c6c550afa"
+    },
+    {
+      "resource": "expedition/appearanceidle/phoenix-male-body/hammer-grip-object",
+      "width": 496,
+      "height": 348,
+      "textureBytes": 77024,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 254,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "73bdbcbad22bca49f777a89a8902db17576de50731e71a0b293372bf9d2a2c76"
+    },
+    {
+      "resource": "expedition/appearanceidle/phoenix-male-body/hammer-grip-underlay",
+      "width": 496,
+      "height": 348,
+      "textureBytes": 77024,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 254,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "650a2792fd978073792257cf23ce70650506ff743b3b5c94a2c8a248a4cf1fd7"
+    },
+    {
+      "resource": "expedition/appearanceidle/phoenix-male-body/hammer-head-object",
+      "width": 443,
+      "height": 281,
+      "textureBytes": 55648,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 254,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "472918f1b2bce3b0e93c3f90e6f42d836e2cc920b6fa3b45a074fe8d2b3fb3fd"
+    },
+    {
+      "resource": "expedition/appearanceidle/phoenix-male-body/hammer-head-underlay",
+      "width": 443,
+      "height": 281,
+      "textureBytes": 55648,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 0,
+      "packedAlphaMaximum": 0,
+      "decodedRgbaSha256": "ed50b60b401c26783678a12b9b38d8b36b85815faff84d82b2f991a90c1e656d"
+    }
+  ],
+  "outfitBodySprites": [
+    {
+      "resource": "expedition/appearance/alchemist-female-body",
+      "width": 683,
+      "height": 1024,
+      "textureBytes": 311904,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 254,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "f71da86f602932cd83e15d8a5229c9e63c073924523fec2ef1e623eecb3e85e5"
+    },
+    {
+      "resource": "expedition/appearance/alchemist-male-body",
+      "width": 683,
+      "height": 1024,
+      "textureBytes": 311904,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 254,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "915e3cb1610b7b6c2473c797d9e93c4a22df9c01046da18f94c3b3f2628cc2e8"
+    },
+    {
+      "resource": "expedition/appearance/beastbreaker-female-body",
+      "width": 683,
+      "height": 1024,
+      "textureBytes": 311904,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 254,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "767fdbb961a3c87ce54faaec26fcd0c4eebb09b705c533cf070356d1cea8af6e"
+    },
+    {
+      "resource": "expedition/appearance/beastbreaker-male-body",
+      "width": 683,
+      "height": 1024,
+      "textureBytes": 311904,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 254,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "7645c1c8e9135b52c87103b87c4f5feeb47b96348a102e6843de1ccfa2b92e5e"
+    },
+    {
+      "resource": "expedition/appearance/bookmaker-female-body",
+      "width": 683,
+      "height": 1024,
+      "textureBytes": 311904,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 254,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "fef492cfc97f99c82ff9920791e98256f7f8fd18e956c2601be08d632cbd5f46"
+    },
+    {
+      "resource": "expedition/appearance/bookmaker-male-body",
+      "width": 683,
+      "height": 1024,
+      "textureBytes": 311904,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 254,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "dfe75b3772e3e0734eaee98d9a4decd46fba9a6d863833f3ea897fac4e42f750"
+    },
+    {
+      "resource": "expedition/appearance/dawnwarden-female-body",
+      "width": 683,
+      "height": 1024,
+      "textureBytes": 311904,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 254,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "e20792e473e9c687cb248fe82704d5ba33cee42c921d0e67b7df3f19d504524f"
+    },
+    {
+      "resource": "expedition/appearance/dawnwarden-male-body",
+      "width": 683,
+      "height": 1024,
+      "textureBytes": 311904,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 254,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "d630e8a95dd929fc88cc30c130dc1fd491b031f07bcefdd80a5a9c770c7d5703"
+    },
+    {
+      "resource": "expedition/appearance/emberoracle-female-body",
+      "width": 683,
+      "height": 1024,
+      "textureBytes": 311904,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 255,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "5bb69a9f5eb413bed75373bf70a646733af41e7d55bd8804f04809468cb2a55b"
+    },
+    {
+      "resource": "expedition/appearance/emberoracle-male-body",
+      "width": 683,
+      "height": 1024,
+      "textureBytes": 311904,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 255,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "4bc8142e8f1b060d87278dc2b6d54ab38932e14f68a8ee13610429d59ff5cde8"
+    },
+    {
+      "resource": "expedition/appearance/frostwraith-female-body",
+      "width": 683,
+      "height": 1024,
+      "textureBytes": 311904,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 255,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "8cb20712084b0f79b4026a81bf89cf5a50bbbcb8a17d0e50e9d7604f6e836649"
+    },
+    {
+      "resource": "expedition/appearance/frostwraith-male-body",
+      "width": 683,
+      "height": 1024,
+      "textureBytes": 311904,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 255,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "de9975ed8ce935f46f4a458298c34655b285d9467f1e0219406d4fc233c7ad6b"
+    },
+    {
+      "resource": "expedition/appearance/phoenix-female-body",
+      "width": 683,
+      "height": 1024,
+      "textureBytes": 311904,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 254,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "88f86c598883ffdc7a7ff18d13af4fdb6cc0f2484703118421a9d2eb78256457"
+    },
+    {
+      "resource": "expedition/appearance/phoenix-male-body",
+      "width": 683,
+      "height": 1024,
+      "textureBytes": 311904,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 254,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "d32e1099393c0451cd9a061144e8d02d50a1c10bd343cb295a98dfd140e77acb"
+    },
+    {
+      "resource": "expedition/appearance/railwarden-female-body",
+      "width": 683,
+      "height": 1024,
+      "textureBytes": 311904,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 254,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "30c0dc59a38a842d5a71d58a9d2a51726c6877f89005a0daf9051c71d3cc6fbd"
+    },
+    {
+      "resource": "expedition/appearance/railwarden-male-body",
+      "width": 683,
+      "height": 1024,
+      "textureBytes": 311904,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 254,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "f71aaaae36b7f671b04749aa46e2912885c1e23b6343c409773457afcb37cf26"
+    },
+    {
+      "resource": "expedition/appearance/stormforged-female-body",
+      "width": 683,
+      "height": 1024,
+      "textureBytes": 311904,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 255,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "1b041dd8902e87294d5ffd550df0965dda5e3f6ef797e2896e008f1156be6a3a"
+    },
+    {
+      "resource": "expedition/appearance/stormforged-male-body",
+      "width": 683,
+      "height": 1024,
+      "textureBytes": 311904,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 255,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "799afa6d0d62764bb81f50e61dfe5e562d482c3cffd1d39263eafce1d026aeba"
+    },
+    {
+      "resource": "expedition/appearance/voidranger-female-body",
+      "width": 683,
+      "height": 1024,
+      "textureBytes": 311904,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 255,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "ccbd8759306d3444a34e75886e03b352e64da156aead7d3660d72c1a84688d0a"
+    },
+    {
+      "resource": "expedition/appearance/voidranger-male-body",
+      "width": 683,
+      "height": 1024,
+      "textureBytes": 311904,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 255,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "c440c3229486c19cf5238e9ab2bfcaa81541ec781e9b09f16cb387e0469f791b"
+    },
+    {
+      "resource": "expedition/art/hero",
+      "width": 1024,
+      "height": 1536,
+      "textureBytes": 700416,
+      "textureFormatId": 50,
+      "sourceAlphaMaximum": 254,
+      "packedAlphaMaximum": 255,
+      "decodedRgbaSha256": "183e52752d34ef5eaadd982c2cfce3473a5d531f502ce1194a934cb6f03e85e4"
+    }
+  ],
+  "shelterBackdrop": {
+    "resource": "expedition/art/shelter-mine-light",
+    "width": 941,
+    "height": 1672,
+    "textureBytes": 700848,
+    "textureFormatId": 50,
+    "sourceAlphaMaximum": 255,
+    "packedAlphaMaximum": 255,
+    "decodedRgbaSha256": "9a07479711763f95245a582f9370751f348c18c2580dc36197c7436ef8ed98a3"
+  }
+}

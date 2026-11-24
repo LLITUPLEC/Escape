@@ -22,12 +22,13 @@ namespace Project.UI
             scaler.matchWidthOrHeight = .5f;
             ExpeditionUi.Fill(root.transform, "OpaqueCover", 0, 0, 1, 1, new Color32(7, 20, 24, 255)).raycastTarget = true;
             var image = ExpeditionUi.Rect(root.transform, "CurrentWorld", 0, 0, 1, 1).gameObject.AddComponent<Image>();
-            var art = scene.name == "MainMenu" ? "shelter-mine-light" : scene.name == "MineScene" ? "mine-backdrop" :
+            var art = scene.name == "MainMenu" ? ExpeditionSceneWorld.ShelterArt : scene.name == "MineScene" ? "mine-backdrop" :
                 scene.name == "WorkshopScene" ? "workshop-backdrop" : scene.name == "DuelMatch3" ? "battle-world-v4" : "arena-backdrop";
             image.sprite = Resources.Load<Sprite>("Expedition/Art/" + art);
             image.raycastTarget = false;
             if (image.sprite != null)
             {
+                if (art == ExpeditionSceneWorld.ShelterArt) image.rectTransform.pivot = new Vector2(1f, .5f);
                 var fit = image.gameObject.AddComponent<AspectRatioFitter>();
                 fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
                 fit.aspectRatio = image.sprite.rect.width / image.sprite.rect.height;

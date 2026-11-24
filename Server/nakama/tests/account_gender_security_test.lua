@@ -2,25 +2,37 @@
 package.path = "Server/nakama/?.lua;" .. package.path
 local function copy(v) if type(v) ~= "table" then return v end local r = {} for k,x in pairs(v) do r[k] = copy(x) end return r end
 local before, after, rpcs, db, accounts, versions, fault, race = {}, {}, {}, {}, {}, 0, false, nil
+local authority_db, auth_ids = {}, 0
 local nk = {
   json_encode = copy, json_decode = function(v) if type(v) == "table" then return v end error("bad json") end,
   logger_error = function() end,
+  uuid_v4 = function()
+    auth_ids = auth_ids + 1
+    return string.format("00000000-0000-4000-8000-%012d", auth_ids)
+  end,
   register_req_before = function(fn, name) assert(not before[name], "duplicate before " .. name); before[name] = fn end,
   register_req_after = function(fn, name) assert(not after[name], "duplicate after " .. name); after[name] = fn end,
   account_get_id = function(uid) assert(accounts[uid], "unknown account"); return copy(accounts[uid]) end,
   storage_read = function(keys)
     if fault then error("storage unavailable") end
-    local r = {} for _,key in ipairs(keys) do if db[key.user_id] then r[#r+1] = copy(db[key.user_id]) end end return r
+    local r = {}
+    for _, key in ipairs(keys) do
+      local collection = key.collection == "duel_session_authority" and authority_db or db
+      if collection[key.user_id] then r[#r+1] = copy(collection[key.user_id]) end
+    end
+    return r
   end,
   storage_write = function(writes)
     if fault then error("storage unavailable") end
     for _,w in ipairs(writes) do
-      assert(w.collection == "duel_account_identity" and w.key == "gender_v1")
       assert(w.permission_read == 0 and w.permission_write == 0)
-      if race then local competing = race; race = nil; competing(w) end
-      local old = db[w.user_id]
+      assert((w.collection == "duel_account_identity" and w.key == "gender_v1") or
+        (w.collection == "duel_session_authority" and w.key == "v1"))
+      local collection = w.collection == "duel_session_authority" and authority_db or db
+      if race and collection == db then local competing = race; race = nil; competing(w) end
+      local old = collection[w.user_id]
       assert(w.version == "*" and not old or old and w.version == old.version, "CAS conflict")
-      versions = versions + 1; db[w.user_id] = { version = tostring(versions), value = copy(w.value) }
+      versions = versions + 1; collection[w.user_id] = { version = tostring(versions), value = copy(w.value) }
     end
   end,
 }
@@ -28,7 +40,8 @@ package.loaded.nakama = nk
 -- This suite isolates immutable gender. The real two-record auth initialization
 -- and Guidance CAS/fault behavior are covered by player_guidance_security_test.
 package.loaded["modules.duel_player_guidance"] = { new_account_write = function() return nil end }
-package.loaded["modules.duel_api_rate_limit"] = { register_rpc = function(fn, name) assert(not rpcs[name]); rpcs[name] = fn end }
+local function register_rpc(fn, name) assert(not rpcs[name]); rpcs[name] = fn end
+package.loaded["modules.duel_api_rate_limit"] = { register_rpc = register_rpc, register_transient_rpc = register_rpc }
 local Gender = assert(loadfile("Server/nakama/modules/duel_account_gender.lua"))()
 local get = rpcs.duel_account_gender_get
 local choose = rpcs.duel_account_gender_register
@@ -48,6 +61,17 @@ test("legacy guest cannot opt into the new registration choice", function()
   account("old")
   local r = choose({user_id="old"}, {gender="female"})
   assert(not r.ok and r.gender == "male" and db.old.value.finalized)
+end)
+test("read-only registration qualification matches identity rules without initializing or finalizing", function()
+  account("old")
+  assert(Gender.registration_complete_read_only("old") and db.old == nil)
+  fresh("new")
+  local version = db.new.version
+  assert(not Gender.registration_complete_read_only("new") and db.new.version == version)
+  accounts.new.email = "new@example.test"
+  assert(Gender.registration_complete_read_only("new") and db.new.version == version and not db.new.value.finalized)
+  after.LinkEmail({user_id="new"})
+  assert(Gender.registration_complete_read_only("new") and db.new.value.finalized)
 end)
 test("new device choice finalizes on successful linking and retries idempotently", function()
   fresh("new")
@@ -136,14 +160,21 @@ test("real client-storage guard forbids initial creation replacement and deletio
   assert(before.DeleteStorageObjects({}, {object_ids={{collection="duel_account_identity",key="gender_v1"}}}) == nil)
 end)
 test("gender storage failure does not bypass existing email session replacement", function()
-  account("self", "self@example.test")
-  accounts.self.user.metadata.session_epoch = "3"
+  local uid = "00000000-0000-4000-8000-000000000010"
+  account(uid, "self@example.test")
+  accounts[uid].user.metadata.session_epoch = "3"
   local notifications = 0
-  nk.account_update_id = function(uid, metadata) accounts[uid].user.metadata = metadata end
-  nk.notification_send = function(uid, subject, data, code) assert(uid == "self" and code == 10001 and data.session_epoch == 4); notifications=notifications+1 end
+  nk.notification_send = function(user_id, subject, data, code)
+    assert(user_id == uid and code == 10001 and data.session_epoch == 5)
+    notifications = notifications + 1
+  end
   package.loaded["modules.duel_account_gender"] = { after_email = function() error("storage failure") end }
   assert(loadfile("Server/nakama/modules/duel_session.lua"))()
-  after.AuthenticateEmail({user_id="self"}, {created=false}, {})
-  assert(accounts.self.user.metadata.session_epoch == "4" and notifications == 1)
+  for epoch = 4, 5 do
+    local request = before.AuthenticateEmail({}, { account = {} })
+    after.AuthenticateEmail({ user_id = uid, vars = request.account.vars }, { created = false }, request)
+    assert(authority_db[uid].value.epoch == epoch)
+  end
+  assert(accounts[uid].user.metadata.session_epoch == "3" and notifications == 1)
 end)
 print("Account gender security: " .. passed .. " passed")

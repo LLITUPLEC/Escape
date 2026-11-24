@@ -32,6 +32,8 @@ $badging = & (Join-Path $sdk 'build-tools/36.0.0/aapt.exe') dump badging $apk.Fu
 if ($LASTEXITCODE -ne 0) { throw 'aapt could not parse the APK manifest' }
 $badgingText = $badging -join [Environment]::NewLine
 $package = [regex]::Match($badgingText, '(?m)^package:.*$')
+$packageId = [regex]::Match($package.Value, "(?:^|\s)name='([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+)'").Groups[1].Value
+if ([string]::IsNullOrEmpty($packageId)) { throw 'Could not read Android package ID from the APK' }
 $versionName = [regex]::Match($package.Value, "(?:^|\s)versionName='([^']*)'").Groups[1].Value
 $versionCodeText = [regex]::Match($package.Value, "(?:^|\s)versionCode='([0-9]+)'").Groups[1].Value
 $versionCode = [long]0
@@ -57,6 +59,8 @@ $xmlText | Set-Content -LiteralPath (Join-Path $reportDir 'apk-manifest-xmltree.
 $badging | Set-Content -LiteralPath (Join-Path $reportDir 'apk-manifest.txt') -Encoding utf8
 $signature = & $java -jar (Join-Path $sdk 'build-tools/36.0.0/lib/apksigner.jar') verify --verbose --print-certs $apk.FullName 2>&1
 if ($LASTEXITCODE -ne 0) { throw 'APK signature verification failed' }
+$signerDigests = [regex]::Matches(($signature -join "`n"), '(?im)^Signer #[0-9]+ certificate SHA-256 digest: ([a-f0-9]{64})\s*$')
+$signerSha256 = if ($signerDigests.Count -eq 1) { $signerDigests[0].Groups[1].Value.ToLowerInvariant() } else { $null }
 $signature | Set-Content -LiteralPath (Join-Path $reportDir 'apk-signature.txt') -Encoding utf8
 $hash = (Get-FileHash -LiteralPath $apk.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
 @{
@@ -64,6 +68,8 @@ $hash = (Get-FileHash -LiteralPath $apk.FullName -Algorithm SHA256).Hash.ToLower
     apk = $apk.Name
     version = $versionName
     version_code = $versionCode
+    package_id = $packageId
+    signer_sha256 = $signerSha256
     bytes = $apk.Length
     sha256 = $hash
     build_result = $status.result

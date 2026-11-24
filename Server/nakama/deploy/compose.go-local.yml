@@ -1,0 +1,16 @@
+name: escape-go-local
+
+services:
+  nakama:
+    # Match the server image used to check the exported Linux plugin.
+    image: heroiclabs/nakama:3.37.0@sha256:b475a1d7baf6f27be53abe30a59a29f10860ac3101780e626f90ff60107546a9
+    volumes:
+      - type: bind
+        source: ${ESCAPE_LOCAL_RUNTIME_DIR:-./runtime}
+        target: /nakama/data/modules
+        read_only: true
+    command:
+      - >-
+        test -s /nakama/data/modules/escape_classic.so &&
+        /nakama/nakama migrate up --config /nakama/config/server.yml &&
+        exec /nakama/nakama --config /nakama/config/server.yml

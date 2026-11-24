@@ -1,0 +1,140 @@
+{
+  "duration": 3.3,
+  "patches": [
+    {
+      "id": "vial",
+      "x": 776,
+      "y": 0,
+      "w": 192,
+      "h": 250,
+      "pivotX": 875,
+      "pivotY": 207,
+      "dx": 0,
+      "dy": 0,
+      "angle": 8.2,
+      "keys": [
+        {
+          "t": 0,
+          "value": 0
+        },
+        {
+          "t": 0.12,
+          "value": -0.22
+        },
+        {
+          "t": 0.29,
+          "value": 0.88
+        },
+        {
+          "t": 0.41,
+          "value": 1
+        },
+        {
+          "t": 0.51,
+          "value": 0.39
+        },
+        {
+          "t": 0.63,
+          "value": 0.72
+        },
+        {
+          "t": 0.72,
+          "value": 0.26
+        },
+        {
+          "t": 0.91,
+          "value": -0.07
+        },
+        {
+          "t": 1,
+          "value": 0
+        }
+      ],
+      "layered": true
+    },
+    {
+      "id": "peek",
+      "x": 378,
+      "y": 17,
+      "w": 291,
+      "h": 288,
+      "pivotX": 526,
+      "pivotY": 232,
+      "dx": 7,
+      "dy": -6,
+      "angle": 2.1,
+      "keys": [
+        {
+          "t": 0,
+          "value": 0
+        },
+        {
+          "t": 0.18,
+          "value": 0
+        },
+        {
+          "t": 0.39,
+          "value": 0.76
+        },
+        {
+          "t": 0.54,
+          "value": 1
+        },
+        {
+          "t": 0.69,
+          "value": 0.65
+        },
+        {
+          "t": 0.87,
+          "value": -0.08
+        },
+        {
+          "t": 1,
+          "value": 0
+        }
+      ]
+    }
+  ],
+  "effects": [
+    {
+      "kind": "glow",
+      "x": 836,
+      "y": 89,
+      "radius": 43,
+      "color": "A4F777D3",
+      "behind": false,
+      "start": 0.18,
+      "peak": 0.40,
+      "end": 0.8,
+      "followPatch": "vial"
+    },
+    {
+      "kind": "ring",
+      "x": 833,
+      "y": 100,
+      "radius": 8,
+      "color": "DEFFCEDD",
+      "behind": false,
+      "start": 0.27,
+      "peak": 0.41,
+      "end": 0.56,
+      "dx": 1,
+      "dy": -20,
+      "followPatch": "vial"
+    },
+    {
+      "kind": "ring",
+      "x": 842,
+      "y": 101,
+      "radius": 6,
+      "color": "C5FFC4DD",
+      "behind": false,
+      "start": 0.47,
+      "peak": 0.61,
+      "end": 0.76,
+      "dx": -2,
+      "dy": -18,
+      "followPatch": "vial"
+    }
+  ]
+}

@@ -10,6 +10,7 @@ local h=assert(source:find("  -- Одно лечение за ход",b,true));l
 local random_value=.99
 local env=setmetatable({CFG=CFG,Ach=Ach,Runtime={ConsumableEffects=Effects},is_pvp_race=function(s)return s.pvp_race==true end,
  math=setmetatable({random=function()return random_value end},{__index=math})},{__index=_G})
+dofile("Server/nakama/tests/core_combat_rules_fixture.lua")(env)
 local chunk=assert(loadstring(source:sub(a,b-1).."\nlocal function heal_turn(state,actor_id)\n"..source:sub(h,e-1)..[[
  end
  return {armor=get_armor,outgoing=roll_outgoing_damage,damage=deal_damage,heal=heal_turn}

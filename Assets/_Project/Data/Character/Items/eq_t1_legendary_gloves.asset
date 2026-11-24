@@ -28,7 +28,7 @@ MonoBehaviour:
   craftIngotN: 0
   craftTesseractN: 1
   craftItemId: eq_t1_epic_gloves
-  craftMinutes: 300
+  craftMinutes: 420
   salePrice: 100
   icon: {fileID: 21300000, guid: b574bd01ab9d54c91e4265f15e2adb86, type: 3}
   equippable: 1

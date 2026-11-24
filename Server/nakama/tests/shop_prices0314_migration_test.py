@@ -51,7 +51,9 @@ class Tests(unittest.TestCase):
         self.assertEqual([o["id"] for o in merged["offers"]], [o["id"] for o in current["offers"]])
         for before, after in zip(current["offers"], merged["offers"]):
             if before["id"] not in migration.FINGERPRINTS: self.assertEqual(before, after)
-        expected = deepcopy(NEW); expected["operator_metadata"] = current["operator_metadata"]
+        canonical_offers = {o["id"]: o for o in NEW["offers"]}
+        expected = {**NEW, "operator_metadata": current["operator_metadata"],
+                    "offers": [canonical_offers[o["id"]] for o in current["offers"]]}
         self.assertEqual(merged, expected)
 
     def test_admin_price_text_quantity_and_metadata_edits_are_preserved(self):
@@ -111,7 +113,7 @@ class Tests(unittest.TestCase):
         offers = {o["id"]: o for o in NEW["offers"]}
         for offer in offers.values():
             if offer["currency"] != "matter": continue
-            direct_gold = offer["gold"] + sum(DEFS[i["def_id"]].get("sale_price", 0) * i["amount"] for i in offer.get("items", []))
+            direct_gold = offer.get("gold", 0) + sum(DEFS[i["def_id"]].get("sale_price", 0) * i["amount"] for i in offer.get("items", []))
             self.assertLessEqual(direct_gold, offer["price"] * 250, offer["id"])
         for color, price in (("green", 3), ("blue", 4), ("purple", 5)):
             self.assertEqual((offers["ingots_" + color]["price"], offers["ingots_" + color]["items"][0]["amount"]), (price, 20))

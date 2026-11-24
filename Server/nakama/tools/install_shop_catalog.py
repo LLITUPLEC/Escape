@@ -13,7 +13,10 @@ from storage_admin import AdminError, Console, SYSTEM_USER_ID, read_json, write_
 
 COLLECTION, KEY = "duel_shop_catalog", "v1"
 DEFAULT = Path(__file__).resolve().parents[1] / "data/duel_shop_catalog.json"
-ITEMS = {"ingot_green", "ingot_blue", "ingot_purple", "tesseract", "global_boss_teleport", "elixir_assault", "elixir_stone", "elixir_gambit", "scroll_pve_bounty"}
+RELIC_RECIPES = {f"recipe_relic_{family}_green" for family in ("capacitor", "bastion", "echo")}
+ITEMS = {"ingot_green", "ingot_blue", "ingot_purple", "tesseract", "global_boss_teleport", "elixir_assault",
+         "elixir_stone", "elixir_gambit", "scroll_pve_bounty", "scroll_pve_frenzy", "mead_tournament",
+         "avicenna_postulates"} | RELIC_RECIPES
 
 
 def validate(value):
@@ -26,6 +29,9 @@ def validate(value):
         seen.add(offer["id"])
         if offer.get("currency") not in ("matter", "gold", "rub") or type(offer.get("price")) is not int or not 1 <= offer["price"] <= 1_000_000_000:
             raise AdminError("Shop currency or price is invalid")
+        ore_price = offer.get("ore_price", 0)
+        if type(ore_price) is not int or not 0 <= ore_price <= 1_000_000_000 or (ore_price and offer["currency"] != "gold"):
+            raise AdminError("Additional ore price requires a gold offer")
         if offer.get("tab") not in ("bundles", "resources", "supplies", "rub") or (offer["tab"] == "rub") != (offer["currency"] == "rub"):
             raise AdminError("Shop tab and currency disagree")
         if not isinstance(offer.get("title"), str) or not offer["title"]:
@@ -35,9 +41,13 @@ def validate(value):
                 raise AdminError("Shop reward must be a bounded nonnegative integer")
         if offer["currency"] != "rub" and offer.get("matter", 0):
             raise AdminError("Only disabled real-money offers may grant matter")
-        for item in offer.get("items", []):
+        items = offer.get("items", [])
+        for item in items:
             if item.get("def_id") not in ITEMS or type(item.get("amount")) is not int or not 1 <= item["amount"] <= 1_000_000:
-                raise AdminError("Shop item is outside the fixed recipe-free allowlist")
+                raise AdminError("Shop item is outside the fixed allowlist")
+            if item["def_id"] in RELIC_RECIPES and (offer["tab"] != "supplies" or offer["currency"] != "matter"
+                    or len(items) != 1 or item["amount"] != 1):
+                raise AdminError("A relic recipe must be the only item in a supplies offer for matter")
     return value
 
 

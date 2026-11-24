@@ -103,8 +103,8 @@ namespace Project.UI
             _contractTitle.fontStyle = FontStyles.Bold;
             _contractDescription = Label(contract, "ContractDescription", "", 26, .207f, .64f, .96f, .803f);
             _contractDescription.color = ExpeditionTheme.Ivory;
-            _contractProgress = Label(contract, "ContractProgress", "", 25, .053f, .495f, .40f, .602f);
-            _contractStatus = Label(contract, "ContractStatus", "", 23, .402f, .495f, .945f, .602f, TextAlignmentOptions.Right);
+            _contractProgress = Label(contract, "ContractProgress", "", 25, .053f, .495f, .58f, .602f);
+            _contractStatus = Label(contract, "ContractStatus", "", 23, .58f, .495f, .945f, .602f, TextAlignmentOptions.Right);
             _contractRewards = new RewardStrip(this, contract, "ContractRewards", .05f, .10f, .62f, .46f, RewardStyle.Compact);
             _questClaim = ExpeditionUi.Button(contract, "ClaimQuest", "ПОЛУЧИТЬ", .65f, .135f, .958f, .405f,
                 () => Claim("quest", _selectedQuest), true, 26);
@@ -190,7 +190,7 @@ namespace Project.UI
             if (_fixture || DailyRewardsService.EstimatedServerTime < state.reset_at) _resetRequested = false;
             RefreshTime(state);
             _status.text = !_fixture && DailyRewardsService.Error != null ? DailyRewardsService.Error : busy ? "Обновляем награды…" :
-                _quests ? "Награды за задания можно забрать по отдельности." : "Пропуски сохраняют маршрут. После седьмой стоянки он начнётся заново.";
+                _quests ? QuestRewardSource(state) : "Пропуски сохраняют маршрут. После седьмой стоянки он начнётся заново.";
             if (state.receipt?.pending_items?.Length > 0) _status.text = "Предметы ждут свободного места в инвентаре.";
             if (_quests) RefreshQuests(state, busy); else RefreshLogin(state, busy);
         }
@@ -213,7 +213,9 @@ namespace Project.UI
                 card.Icon.sprite = QuestIcon(q);
                 card.Status.text = q.claimed ? "Получено" : q.ready ? "Готово" : "В работе";
                 card.Status.color = q.claimed ? Green : q.ready ? ExpeditionTheme.Amber : ExpeditionTheme.Muted;
-                card.Fill.fillAmount = q.target > 0 ? Mathf.Clamp01((float)q.progress / q.target) : 0; card.Fill.color = q.claimed ? Green : ExpeditionTheme.Amber;
+                var progress = q.target > 0 ? (float)q.progress / q.target : 0;
+                if (q.pve_target > 0) progress = Mathf.Max(progress, (float)q.pve_progress / q.pve_target);
+                card.Fill.fillAmount = Mathf.Clamp01(progress); card.Fill.color = q.claimed ? Green : ExpeditionTheme.Amber;
                 Accent(card.Notice.image, selected);
                 card.Rewards.Bind(q.reward, q.claimed);
                 if (q.claimed) claimed++;
@@ -222,7 +224,9 @@ namespace Project.UI
             _contractTitle.text = QuestName(current);
             _contractDescription.text = QuestDescription(current);
             _contractIcon.sprite = QuestIcon(current);
-            _contractProgress.text = $"{Math.Min(current.progress, current.target)} / {current.target}";
+            _contractProgress.text = current.pve_target > 0
+                ? $"PvP {Math.Min(current.pvp_progress, current.target)}/{current.target}  ·  Шахта {Math.Min(current.pve_progress, current.pve_target)}/{current.pve_target}"
+                : $"{Math.Min(current.progress, current.target)} / {current.target}";
             _contractStatus.text = current.claimed ? "Награда получена" : current.ready ? "Готово к получению" : "Задание выполняется";
             _contractStatus.color = current.claimed ? Green : current.ready ? ExpeditionTheme.Amber : ExpeditionTheme.Muted;
             _contractRewards.Bind(current.reward, current.claimed);
@@ -290,9 +294,24 @@ namespace Project.UI
         private static Sprite QuestIcon(DailyRewardsService.Quest q) =>
             ExpeditionTheme.Icon(q.id == "mine" ? "mine" : q.id == "abilities" ? "energy" : "arena");
         private static string QuestName(DailyRewardsService.Quest q) => q.id == "mine" ? "Разведка шахты" : q.id == "abilities" ? "Боевая практика" : q.id == "pvp" ? "Проверка в бою" : q.label;
+        private static string QuestRewardSource(DailyRewardsService.State state)
+        {
+            var mine = state.reward_difficulty switch
+            {
+                "easy" => "Лёгкая шахта",
+                "medium" => "Средняя шахта",
+                "hard" => "Тяжёлая шахта",
+                _ => null
+            };
+            return mine != null && state.reward_floor > 0
+                ? $"Награды по прогрессу · {mine}, этаж {state.reward_floor}"
+                : "Награды за задания можно забрать по отдельности.";
+        }
         private static string QuestDescription(DailyRewardsService.Quest q) => q.id == "mine" ? "Побеждайте монстров на любых доступных этажах шахты." :
             q.id == "abilities" ? "Применяйте способности. Прогресс учитывается после завершения боя." :
-            q.id == "pvp" ? "Победите или сделайте не менее 3 своих ходов в каждом завершённом бою PvP." : q.label;
+            q.id == "pvp" ? q.pve_target > 0
+                ? "Побеждайте в шахте или завершайте PvP-бои с победой либо тремя своими ходами."
+                : "Победите или сделайте не менее 3 своих ходов в каждом завершённом бою PvP." : q.label;
         private void Claim(string kind, int index)
         {
             if (_fixture) return;

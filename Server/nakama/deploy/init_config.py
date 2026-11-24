@@ -8,9 +8,11 @@ import secrets
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--client-key-file", type=Path, required=True)
-parser.add_argument("--debug-preview-email-file", type=Path,
-                    help="Optional private file with one default preview email per line")
+parser.add_argument("--test-accounts-file", type=Path,
+                    help="Optional private JSON with up to two operator-verified email/user ID bindings")
 parser.add_argument("--catalog-dir", type=Path)
+parser.add_argument("--require-console-mfa", action="store_true",
+                    help="Require the private Nakama Console admin to enroll a second factor")
 parser.add_argument("--caddy-proxy-ip", required=True,
                     help="Exact gateway IP of escape_default, as seen by host Caddy requests")
 args = parser.parse_args()
@@ -45,24 +47,30 @@ config = {
         "refresh_encryption_key": secrets.token_hex(32),
         "token_expiry_sec": 7200,
         "refresh_token_expiry_sec": 604800,
+        "single_session": True,
     },
     "console": {
         "username": "escape-admin",
         "password": secrets.token_urlsafe(32),
         "signing_key": secrets.token_hex(32),
     },
+    "mfa": {"storage_encryption_key": secrets.token_hex(16), "admin_account_enabled": args.require_console_mfa},
     "runtime": {
         "path": "/nakama/data/modules",
         "http_key": secrets.token_hex(32),
         "lua_min_count": 4,
         "lua_max_count": 16,
+        # Escape module closures cache catalog snapshots and transient state.
+        # Give each pooled Lua VM its own module state.
+        "lua_read_only_globals": False,
     },
 }
-if args.debug_preview_email_file:
-    addresses = [line.strip() for line in args.debug_preview_email_file.read_text(encoding="utf-8-sig").splitlines()
-                 if line.strip()]
-    if addresses:
-        config["runtime"]["env"] = ["ESCAPE_DEBUG_PREVIEW_EMAILS=" + ",".join(addresses)]
+if args.test_accounts_file:
+    test_accounts = json.loads(args.test_accounts_file.read_text(encoding="utf-8-sig"))
+    if (not isinstance(test_accounts, dict) or test_accounts.get("schema") != 2
+            or not isinstance(test_accounts.get("accounts"), list) or len(test_accounts["accounts"]) > 2):
+        parser.error("Test accounts require schema 2 and at most two account records")
+    config["runtime"]["env"] = ["ESCAPE_TEST_ACCOUNTS=" + json.dumps(test_accounts, separators=(",", ":"))]
 # Only static design data is seeded, never player profiles or example inventories.
 # Keep catalogs system-owned and create-only so a redeploy preserves live edits.
 data_dir = args.catalog_dir or root.parent / "data"

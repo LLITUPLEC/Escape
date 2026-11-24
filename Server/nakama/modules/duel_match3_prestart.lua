@@ -7,12 +7,12 @@ function M.new(d)
   function P.commit(state,tick)
     if state._prestart_pending~=true then return true end
     if state.ended then return false,"match_ended"end
-    if d.can_start then local allowed,why=d.can_start(state);if not allowed then return false,why end end
     if tick and tick<(state._start_retry_tick or 0)then return false,"battle_start_pending"end
+    if d.can_start then local allowed,why=d.can_start(state);if not allowed then return false,why end end
     if state.global_boss and state.global_boss.practice~=true then
       local ok,err=d.boss.mark_started(state.owner_user_id,state.global_boss.attempt_id)
       if not ok then state._start_requested=true;state._start_retry_tick=(tick or 0)+(d.tick_rate or 6);return false,err end
-    elseif not state.global_boss then
+    elseif not state.global_boss and state.friendly_match ~= true then
       local ok,err=d.consumables.bind_match(state,state.players_sorted)
       if not ok then state._start_requested=true;state._start_retry_tick=(tick or 0)+(d.tick_rate or 6);return false,err end
       d.consumables.apply_match(state)
@@ -37,7 +37,7 @@ function M.new(d)
     local ok,err,receipt,progress=true
     if state.global_boss then
       if state.global_boss.practice~=true then ok,err=d.boss.refund(state.owner_user_id,state.global_boss.attempt_id,"admission_cancelled")end
-    elseif state.pvp_race then
+    elseif state.pvp_race and state.friendly_match ~= true then
       ok,err=d.race.cancel_before_start(uid,state.stats_result_id,state.match_id)
       if ok and d.progress then progress=d.progress(uid)end
     elseif state.mode=="pve"and state.pve_run and state.pve_run.launch_token then

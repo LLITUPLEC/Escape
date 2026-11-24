@@ -1,0 +1,16 @@
+{
+  "passed": true,
+  "historical_pcm_matches": 19,
+  "adult_voice_clip_references": 9,
+  "runtime_override_pcm_matches": 20,
+  "protected_countdown_binding": true,
+  "bank_references": 20,
+  "existing_battle_scene_references": 13,
+  "unique_clip_guids": 21,
+  "protected_hashes_match": 11,
+  "elevator_unchanged": true,
+  "existing_battle_importers_preserved_at_install": true,
+  "service_has_no_update_polling": true,
+  "same_cue_same_frame_coalescing": true,
+  "runtime_playback_or_device_listening_performed": false
+}
