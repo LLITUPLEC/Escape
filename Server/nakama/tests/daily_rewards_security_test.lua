@@ -43,6 +43,11 @@ local function set_mine(easy, medium, hard)
   progress.mine={current_difficulty="easy",selected_floor=1,unlocked={easy=easy,medium=medium,hard=hard}}
   put(CFG.PVE_PROGRESS_COLLECTION,CFG.PVE_PROGRESS_KEY,"alice",progress)
 end
+local function set_level(level)
+  local progress=wallet("alice")
+  progress.level=level
+  put(CFG.PVE_PROGRESS_COLLECTION,CFG.PVE_PROGRESS_KEY,"alice",progress)
+end
 local function total(u,id) local v=sheet(u);local n=0;for i,x in pairs(v.inventory or {}) do if x==id then n=n+(v.inventory_counts[i] or 1) end end;for _,r in ipairs(v.inventory_pending_loot or {}) do if r.def_id==id then n=n+r.amount end end;return n end
 local passed=0
 local function test(name,fn)init();fn();passed=passed+1;print("PASS "..name)end
@@ -82,7 +87,30 @@ end)
 test("progress before opening is trusted and quest claims exact once",function()
   seed_done();local s=get();for _,q in ipairs(s.quests)do assert(q.ready);assert(claim("quest",q.id).ok);assert(claim("quest",q.id).already_claimed)end
   assert(get().completion_ready);assert(claim("completion").ok);assert(claim("completion").already_claimed)
-  local p=wallet("alice");assert(p.gold==250 and p.ore==125);assert(total("alice","ingot_green")==2 and total("alice","scroll_pve_bounty")==1)
+  local p=wallet("alice");assert(p.gold==250 and p.ore==125 and p.matter==4)
+  assert(total("alice","ingot_green")==2 and total("alice","scroll_pve_bounty")==1)
+end)
+test("completion matter follows the level at commit and is fixed after claim",function()
+  set_level(10);seed_done()
+  for _,q in ipairs(get().quests) do assert(claim("quest",q.id).ok) end
+  assert(get().completion_ready and get().completion_reward.matter==13 and wallet("alice").matter==0)
+  before_write=function() set_level(11) end
+  local issued=claim("completion")
+  assert(issued.ok and issued.receipt.matter==14 and issued.completion_reward.matter==14)
+  set_level(12)
+  local replay=claim("completion")
+  local progress=wallet("alice")
+  assert(replay.already_claimed and replay.completion_reward.matter==14 and get().completion_reward.matter==14)
+  assert(progress.matter==14 and progress.resource_medals["res.matter_earned"]==14 and total("alice","scroll_pve_bounty")==1)
+  now=now+86400
+  assert(get().completion_reward.matter==15 and not get().completion_claimed)
+end)
+test("a legacy completion stays claimed without inventing a matter grant",function()
+  local day=Daily.day()
+  put(Daily.COLLECTION,Daily.KEY,"alice",{schema=1,quest_day=day,completion_day=day,quest_claimed={mine=true,abilities=true,pvp=true}})
+  local snapshot=get()
+  assert(snapshot.completion_claimed and snapshot.completion_reward.matter==0 and snapshot.completion_reward.items[1].amount==1)
+  assert(claim("completion").already_claimed and wallet("alice").matter==0)
 end)
 test("mine progress can complete the PvP slot once without combining partial routes",function()
   local snapshot=get();local q=snapshot.quests[3]

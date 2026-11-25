@@ -122,5 +122,6 @@ return function(deps)
   api.duel_friends_race_invite = friends.duel_friends_race_invite
   api.duel_friends_race_respond = friends.duel_friends_race_respond
   api.duel_friends_race_clear = friends.duel_friends_race_clear
+  api.cancel_tournament_invites = friends.cancel_tournament_invites
   return api
 end

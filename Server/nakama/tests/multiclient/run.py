@@ -1378,8 +1378,9 @@ class Suite:
         self.seed_money(a, matter=100)
         entry = self.rpc(a, "duel_match3_race_enter")
         paid = self.storage("duel_race_entry", "active", a["uid"])
-        self.check(entry.get("ok") and paid.get("status") == "pending" and entry.get("matter") == 98,
-                   "public Race still reserves the normal entry fee")
+        self.check(entry.get("ok") and paid.get("status") == "pending" and paid.get("debit_at_start") is True
+                   and entry.get("matter") == 100,
+                   "public Race keeps the normal entry fee reserved for battle start")
         before = [account_state(p) for p in (a, b)]
         mid, _ = join_friend_match("race")
         cancel = self.rpc(a, "duel_match3_cancel", {"match_id": mid})
@@ -1584,7 +1585,7 @@ class Suite:
         sources = {item["def_id"] for reward in first.get("login", {}).get("rewards", []) for item in reward.get("items", [])}
         self.check({"elixir_assault", "elixir_stone", "elixir_gambit", "scroll_pve_bounty"}.issubset(sources),
             "all four consumables have reachable server-defined login-cycle sources without admin grants")
-        self.seed_money(p, gold=11, ore=13, matter=7)
+        self.seed_money(p, gold=11, ore=13, matter=7, xp=100548)
         forged = get(p, {"mine_wins": 999, "user_id": other["uid"]})
         invalid = self.rpc(p, "duel_daily_claim", {"kind": "login", "day": day, "reward": {"matter": 999}})
         stale = self.rpc(p, "duel_daily_claim", {"kind": "login", "day": day - 1})
@@ -1644,8 +1645,9 @@ class Suite:
         pending = {r["def_id"]: r["amount"] for r in sheet.get("inventory_pending_loot", [])}
         balance = self.rpc(p, "duel_player_resources_get")
         self.check(all(r.get("ok") for r in claims) and pending == {"ingot_green": 2, "scroll_pve_bounty": 1}
-            and balance.get("gold") == 411 and balance.get("ore") == 238 and balance.get("matter") == 7,
-            "completed daily set awards exact currencies and retains one ingot/scroll delivery at full capacity")
+            and balance.get("gold") == 411 and balance.get("ore") == 238 and balance.get("matter") == 20
+            and (completion_response or {}).get("receipt", {}).get("matter") == 13,
+            "completed daily set adds 13 matter at level 10 once and retains one scroll delivery at full capacity")
         final = get(p)
         self.check(final.get("completion_claimed") and all(q.get("claimed") for q in final.get("quests", [])),
             "daily final snapshot cannot be manually farmed through refresh or repeated claim")

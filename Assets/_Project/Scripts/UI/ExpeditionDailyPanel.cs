@@ -29,6 +29,8 @@ namespace Project.UI
         private int _selectedQuest = -1, _previewDay = -1, _displayedToday;
         private ItemCatalog _catalog;
         private TMP_Text _subtitle, _status, _focusKicker, _focusTitle, _focusStatus, _bonusStatus;
+        private TMP_Text _bonusScroll, _bonusMatterAmount, _bonusDescription;
+        private RectTransform _bonusMatterRow;
         private TMP_Text _contractTitle, _contractDescription, _contractProgress, _contractStatus;
         private Image _contractIcon;
         private RewardStrip _focusRewards, _contractRewards;
@@ -112,11 +114,29 @@ namespace Project.UI
 
             _bonusFrame = Card(parent, "DailyCompletionBonus", .045f, .079f, .955f, .233f, true); var bonus = _bonusFrame.rectTransform;
             Picture(bonus, "CompletionEmblem", ConsumablePresentation.Icon(ConsumablePresentation.Bounty), .035f, .14f, .16f, .86f);
-            Label(bonus, "BonusKicker", "Награда за все три задания", 21, .19f, .73f, .965f, .93f).color = ExpeditionTheme.Amber;
-            Label(bonus, "BonusName", "Свиток щедрой добычи ×1", 27, .19f, .48f, .965f, .74f).fontStyle = FontStyles.Bold;
-            Label(bonus, "BonusDescription", "Золото и руда PvE ×1,5 на 1 час", 20, .19f, .24f, .66f, .47f).color = ExpeditionTheme.Muted;
-            _bonusStatus = Label(bonus, "BonusState", "", 18, .19f, .045f, .66f, .24f);
+            Label(bonus, "BonusKicker", "Награда за все три задания", 21, .19f, .75f, .965f, .95f).color = ExpeditionTheme.Amber;
+            _bonusScroll = Label(bonus, "BonusName", "", 27, .19f, .56f, .965f, .76f);
+            _bonusScroll.fontStyle = FontStyles.Bold;
+            BuildBonusMatter(bonus);
+            _bonusDescription = Label(bonus, "BonusDescription", "Золото и руда PvE ×1,5 на 1 час", 20, .19f, .215f, .66f, .38f);
+            _bonusDescription.color = ExpeditionTheme.Muted;
+            _bonusStatus = Label(bonus, "BonusState", "", 18, .19f, .045f, .66f, .22f);
             _bonusClaim = ExpeditionUi.Button(bonus, "ClaimCompletion", "ПОЛУЧИТЬ", .69f, .10f, .965f, .44f, () => Claim("completion", -1), true, 22); FitButton(_bonusClaim, 22);
+        }
+        private void BuildBonusMatter(RectTransform parent)
+        {
+            _bonusMatterRow = ExpeditionUi.Rect(parent, "BonusMatter", .19f, .375f, .67f, .565f);
+            var layout = _bonusMatterRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            layout.childAlignment = TextAnchor.MiddleLeft;
+            layout.childControlWidth = layout.childControlHeight = true;
+            layout.childForceExpandWidth = false;
+            layout.spacing = 5f;
+
+            _bonusMatterAmount = Label(_bonusMatterRow, "Amount", "", 22, 0, 0, 1, 1);
+            var icon = Picture(_bonusMatterRow, "MatterIcon", ExpeditionResourceIcons.Get("matter"), 0, 0, 1, 1);
+            icon.gameObject.AddComponent<LayoutElement>().preferredWidth = 26f;
+            Label(_bonusMatterRow, "Formula", "(3 + уровень героя)", 22, 0, 0, 1, 1).textWrappingMode = TextWrappingModes.NoWrap;
+            _bonusMatterRow.gameObject.SetActive(false);
         }
         private void BuildLogin(RectTransform parent)
         {
@@ -232,6 +252,14 @@ namespace Project.UI
             _contractRewards.Bind(current.reward, current.claimed);
             _questClaim.interactable = !busy && current.ready && !current.claimed;
             _questClaim.GetComponentInChildren<TMP_Text>().text = current.claimed ? "ПОЛУЧЕНО" : current.ready ? "ПОЛУЧИТЬ" : "В ПРОЦЕССЕ";
+            var completion = state.completion_reward;
+            var scrolls = Array.Find(completion?.items ?? Array.Empty<DailyRewardsService.Item>(),
+                item => item?.def_id == ConsumablePresentation.Bounty)?.amount ?? 0;
+            _bonusScroll.text = scrolls > 0 ? $"{ConsumablePresentation.Name(ConsumablePresentation.Bounty)} ×{scrolls}" : "";
+            var matter = completion?.matter ?? 0;
+            _bonusMatterRow.gameObject.SetActive(matter > 0);
+            _bonusMatterAmount.text = matter.ToString();
+            _bonusDescription.gameObject.SetActive(scrolls > 0);
             _bonusStatus.text = state.completion_claimed ? "Бонус получен" : state.completion_ready ? "Бонус готов к получению" : $"Получено наград {claimed} / 3";
             _bonusStatus.color = state.completion_claimed ? Green : ExpeditionTheme.Amber;
             _bonusClaim.interactable = !busy && state.completion_ready && !state.completion_claimed;

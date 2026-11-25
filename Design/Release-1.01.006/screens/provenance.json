@@ -1,0 +1,29 @@
+{
+  "releaseVersion": "1.01.006",
+  "images": {
+    "hub.png": {
+      "source": "Design/Release-1.01.005/screens/hub.png",
+      "scenario": "Убежище",
+      "capture": "Сохранён опубликованный игровой кадр 1.01.005",
+      "width": 1080,
+      "height": 1920,
+      "sha256": "e26331deb78f1fdb918f078f5ddd79a1e341db38b3695fd1c09ecac9844535a4"
+    },
+    "character.png": {
+      "source": ".cache/qa/daily-completion-matter-2026-11-25/daily-completion-1080x1920.png",
+      "scenario": "Бонус за три задания с иконкой материи",
+      "capture": "Кадр доски заданий в Unity Edit Mode с автономными данными",
+      "width": 1080,
+      "height": 1920,
+      "sha256": "e1bc18fe7e83b11d768406cedb278110c63b46d54d1272f294d8e1d0a118f30d"
+    },
+    "mine.png": {
+      "source": ".cache/qa/tier-promotion/tier3-blue-ready.png",
+      "scenario": "Окно повышения до ТИР-3 с иконками",
+      "capture": "Кадр окна повышения в Unity Edit Mode с автономными данными",
+      "width": 1080,
+      "height": 1920,
+      "sha256": "fde346668067a462295d12483de98a08cf488347f7763ff6905bc487dc982d5d"
+    }
+  }
+}

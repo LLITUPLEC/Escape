@@ -9,6 +9,7 @@ param(
     [Parameter(Mandatory = $true)][uri]$PreviousApkUrl,
     [ValidateRange(0, [long]::MaxValue)][long]$PreviousApkBytes = 0,
     [ValidateRange(1, 300)][int]$TimeoutSeconds = 30,
+    [switch]$AllowActiveMaintenance,
     [switch]$PrepareOnly
 )
 
@@ -288,8 +289,24 @@ try {
 
     $healthResponse = Send-Request 'GET' $HealthUrl ''
     $report.api_health_status = [int]$healthResponse.StatusCode
-    Assert-Status $healthResponse 200 'Existing API health check'
-    $report.checks.api_health = 'passed'
+    if ($AllowActiveMaintenance -and $report.api_health_status -eq 503) {
+        Assert-Mime $healthResponse 'application/json' 'Maintenance health response'
+        if ((Get-ContentBytes $healthResponse 'Maintenance health response') -gt 512) {
+            throw 'Maintenance health response is too large.'
+        }
+        $healthBody = $healthResponse.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+        $health = ConvertFrom-Json -InputObject $healthBody
+        if (-not $healthBody.TrimStart().StartsWith('{') -or $health -isnot [pscustomobject] -or
+            @($health.PSObject.Properties).Count -ne 2 -or
+            ($health.code -isnot [int] -and $health.code -isnot [long]) -or $health.code -ne 14 -or
+            $health.message -cne 'server_maintenance') {
+            throw 'API health check did not return the expected active maintenance response.'
+        }
+        $report.checks.api_health = 'maintenance_active'
+    } else {
+        Assert-Status $healthResponse 200 'Existing API health check'
+        $report.checks.api_health = 'passed'
+    }
     $report.state = 'passed'
     $report.success = $true
 }

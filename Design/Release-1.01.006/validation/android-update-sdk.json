@@ -1,0 +1,35 @@
+{
+  "passed": true,
+  "apk": "Escape-Expedition-1.01.006-20261125-195340.apk",
+  "apkSha256": "7c878626c137bf88a7b17e1586086a4871b923dded4a28d6779ef2e9c864fb84",
+  "checks": {
+    "expectedPackageVersionAndCode": true,
+    "productionApplication": true,
+    "exactArmV7AndArm64Architectures": true,
+    "arm64NativeElfSupports16KiBPages": true,
+    "rustoreUpdaterClassDefinitionsPresent": true,
+    "rustoreManifestPackageQueryPresent": true,
+    "rustoreManifestUpdateProviderQueryPresent": true,
+    "unityUpdaterPresentInIl2CppMetadata": true
+  },
+  "dexFiles": [
+    "classes.dex"
+  ],
+  "foundRuStoreClasses": [
+    "Lru/rustore/sdk/appupdate/manager/RuStoreAppUpdateManager;",
+    "Lru/rustore/sdk/appupdate/manager/factory/RuStoreAppUpdateManagerFactory;",
+    "Lru/rustore/unitysdk/appupdate/RuStoreUnityAppUpdateManager;",
+    "Lru/rustore/unitysdk/core/PlayerProvider;"
+  ],
+  "missingRuStoreClasses": [],
+  "rustoreMetadataNames": [],
+  "arm64ElfMinimumLoadAlignmentBytes": {
+    "lib/arm64-v8a/lib_burst_generated.so": 16384,
+    "lib/arm64-v8a/libc++_shared.so": 16384,
+    "lib/arm64-v8a/libgame.so": 16384,
+    "lib/arm64-v8a/libil2cpp.so": 16384,
+    "lib/arm64-v8a/libmain.so": 16384,
+    "lib/arm64-v8a/libunity.so": 16384
+  },
+  "physicalDeviceTested": false
+}

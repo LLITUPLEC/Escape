@@ -24,7 +24,7 @@ namespace Project.Editor
     /// <summary>Real Hero item card, tier promotion controls and response binding with an offline transport.</summary>
     public static class ExpeditionTierPromotionQa
     {
-        private const string Output = ".cache/qa/tier3-ui";
+        private const string Output = ".cache/qa/tier-promotion";
         private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         private const BindingFlags Static = BindingFlags.Static | BindingFlags.NonPublic;
         private const string Green = "eq_t1_normal_helmet";
@@ -157,6 +157,13 @@ namespace Project.Editor
                 Check(animation != null && fill.type == Image.Type.Filled && fill.fillMethod == Image.FillMethod.Vertical &&
                     fill.fillOrigin == (int)Image.OriginVertical.Bottom && Arrow().GetComponent<Image>().color.a == 0,
                     "The frame-free arrow uses its own sprite and fills upward from the bottom.");
+                var slotLabel = Field<TMP_Text>(info, "slotText");
+                var arrowButtonRect = (RectTransform)Arrow().transform;
+                var closeButtonRect = (RectTransform)Field<Button>(info, "closeButton").transform;
+                var tierEnd = slotLabel.rectTransform.anchorMin.x + slotLabel.preferredWidth / info.PanelRect.rect.width;
+                Check(Mathf.Abs(arrowButtonRect.anchorMin.x - tierEnd) < .015f &&
+                    arrowButtonRect.anchorMax.x < closeButtonRect.anchorMin.x,
+                    "The arrow starts beside the tier label and sits away from the close button.");
                 float Sample(float seconds)
                 {
                     Call(animation, "Sample", seconds);
@@ -170,6 +177,13 @@ namespace Project.Editor
                 var modal = OpenPromotion();
                 var stats = Text(Find(modal, "TierPromotionStats"));
                 Check(stats.Contains("1010") && stats.Contains("71") && stats.Contains("47"), "Green helmet preview must show 1010 health, 71 damage and 47 armor.");
+                foreach (var stat in new[] { "stat-health", "stat-damage", "stat-armor" })
+                    Check(IconAt(modal, stat) == ExpeditionTheme.Icon(stat) && IconAt(modal, stat) != null,
+                        "The preview uses the existing Hero icon for " + stat);
+                Check(!stats.Contains("Здоровье") && !stats.Contains("Урон") && !stats.Contains("Броня"),
+                    "Stat icons replace word labels without removing the numbers.");
+                Check(IconAt(modal, "SameTierRequirement") == catalog.GetDisplayIcon(catalog.Get(Green)) &&
+                    IconAt(modal, "BossRequirement") != null, "The item and boss requirements display their icons.");
                 Check(!Confirm(modal).interactable && Find(modal, "BossRequirement").gameObject.activeInHierarchy,
                     "A missing boss gate must be visible and block confirmation even with both green copies.");
                 Capture(canvas, camera, target, "tier2-boss-locked", report);
@@ -180,6 +194,8 @@ namespace Project.Editor
                 modal = OpenPromotion();
                 Check(!Confirm(modal).interactable && Find(modal, "PreviousQualityRequirement").gameObject.activeInHierarchy,
                     "A previous-quality T2 of a different slot must not unblock Blue.");
+                Check(IconAt(modal, "PreviousQualityRequirement") == catalog.GetDisplayIcon(catalog.Get(GreenT2)),
+                    "The previous-quality requirement shows the required item's own icon.");
                 sameSlotBlue.inventory_def_ids[1] = GreenT2;
                 BindCard(equipped, sameSlotBlue);
                 Check(Confirm(OpenPromotion()).interactable, "Blue promotion requires the same-slot green T2 and only one spare blue T1.");
@@ -248,6 +264,9 @@ namespace Project.Editor
                 Check(!Confirm(modal).interactable && Text(smith).Contains("«Кузнечный Король» III степени") &&
                     Text(appearanceGate).Contains("«Укротитель глубин»") && !Find(modal, "BossRequirement").gameObject.activeInHierarchy,
                     "Green T3 shows both new gates without a boss requirement.");
+                Check(IconAt(modal, smith.name) == ExpeditionTheme.Icon("achievement") && IconAt(modal, smith.name) != null &&
+                    IconAt(modal, appearanceGate.name)?.name.StartsWith("beastbreaker-") == true,
+                    "T3 uses the achievement icon and the Beastbreaker avatar.");
                 Check(!Find(modal, "PreviousQualityRequirement").gameObject.activeInHierarchy,
                     "Green T3 does not show a previous-quality ingredient.");
                 Capture(canvas, camera, target, "tier3-locked", report);
@@ -329,6 +348,7 @@ namespace Project.Editor
             ExpeditionUi.Find(root, name) ?? throw new InvalidOperationException("Missing tier promotion element: " + name);
         private static string Text(Transform root) =>
             string.Join(" ", root.GetComponentsInChildren<TMP_Text>(true).Select(label => label.text));
+        private static Sprite IconAt(Transform root, string label) => Find(Find(root, label).parent, "Icon").GetComponent<Image>().sprite;
         private static void Set(object target, string field, object value) => target.GetType().GetField(field, Instance).SetValue(target, value);
         private static T Field<T>(object target, string field) => (T)target.GetType().GetField(field, Instance).GetValue(target);
         private static object Call(object target, string method, params object[] args) => target.GetType().GetMethod(method, Instance).Invoke(target, args);
@@ -357,26 +377,37 @@ namespace Project.Editor
                 var path = Path.Combine(Output, name + ".png");
                 File.WriteAllBytes(path, pixels.EncodeToPNG());
                 report.screenshots.Add(path);
-                if (arrow != null) Check(DrawnArrowPixels(arrow, camera, data, target.width, target.height) > 20,
-                    "The active upgrade button must render its amber arrow.");
+                if (arrow != null)
+                {
+                    var (count, bands) = DrawnArrowPixels(arrow, camera, data, target.width, target.height);
+                    Check(count > 20 && bands == 3, "The filled amber arrow must retain the two gaps between its three parts.");
+                }
             }
             finally { UnityEngine.Object.DestroyImmediate(pixels); }
         }
 
-        private static int DrawnArrowPixels(RectTransform arrow, Camera camera, Color32[] pixels, int width, int height)
+        private static (int Count, int Bands) DrawnArrowPixels(RectTransform arrow, Camera camera, Color32[] pixels, int width, int height)
         {
             var corners = new Vector3[4];
             arrow.GetWorldCorners(corners);
             var low = camera.WorldToScreenPoint(corners[0]);
             var high = camera.WorldToScreenPoint(corners[2]);
             var count = 0;
+            var bands = 0;
+            var wasFilled = false;
             for (var y = Mathf.Max(0, Mathf.CeilToInt(low.y)); y < Mathf.Min(height, Mathf.FloorToInt(high.y)); y++)
-            for (var x = Mathf.Max(0, Mathf.CeilToInt(low.x)); x < Mathf.Min(width, Mathf.FloorToInt(high.x)); x++)
             {
-                var pixel = pixels[y * width + x];
-                if (pixel.r > 120 && pixel.r > pixel.g * 1.1f && pixel.g > pixel.b * 1.3f) count++;
+                var start = count;
+                for (var x = Mathf.Max(0, Mathf.CeilToInt(low.x)); x < Mathf.Min(width, Mathf.FloorToInt(high.x)); x++)
+                {
+                    var pixel = pixels[y * width + x];
+                    if (pixel.r > 120 && pixel.r > pixel.g * 1.1f && pixel.g > pixel.b * 1.3f) count++;
+                }
+                var filled = count > start;
+                if (filled && !wasFilled) bands++;
+                wasFilled = filled;
             }
-            return count;
+            return (count, bands);
         }
     }
 }

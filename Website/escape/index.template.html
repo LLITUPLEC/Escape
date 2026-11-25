@@ -72,11 +72,11 @@
     </section>
     <section class="gallery-section" id="gallery" aria-labelledby="gallery-title">
       <div class="wrap">
-        <div class="section-heading"><div><p class="micro eyebrow">Мир Escape</p><h2 id="gallery-title">Загляните в экспедицию</h2></div><p>Убежище, легендарный образ и повышение экипировки. Нажмите на кадр, чтобы увеличить его.</p></div>
+        <div class="section-heading"><div><p class="micro eyebrow">Мир Escape</p><h2 id="gallery-title">Загляните в экспедицию</h2></div><p>Убежище, доска заданий и повышение экипировки. Нажмите на кадр, чтобы увеличить его.</p></div>
         <div class="gallery">
           <figure><a href="./assets/hub.png?v={{RELEASE_VERSION}}" data-lightbox="Убежище" aria-label="Увеличить экран «Убежище»"><img src="./assets/hub.png?v={{RELEASE_VERSION}}" width="1080" height="1920" alt="Герой, ресурсы и кнопки главного экрана Убежища" loading="lazy" decoding="async"></a><figcaption><span class="ordinal">01 / УБЕЖИЩЕ</span><h3>Вернитесь в Убежище</h3><p>Проверьте ресурсы, загляните в почту и посмотрите, как ваш герой ведёт себя между вылазками.</p></figcaption></figure>
-          <figure><a href="./assets/character.png?v={{RELEASE_VERSION}}" data-lightbox="Венец арены" aria-label="Увеличить карточку образа «Венец арены»"><img src="./assets/character.png?v={{RELEASE_VERSION}}" width="1080" height="1920" alt="Легендарный образ «Венец арены» с янтарным свечением и условиями получения" loading="lazy" decoding="async"></a><figcaption><span class="ordinal">02 / ОБРАЗЫ</span><h3>Откройте «Венец арены»</h3><p>Побеждайте в турнирах, чтобы открыть легендарный образ. В карточке герой показан в полный рост с анимацией.</p></figcaption></figure>
-          <figure><a href="./assets/mine.png?v={{RELEASE_VERSION}}" data-lightbox="Повышение до ТИР‑3" aria-label="Увеличить окно повышения снаряжения"><img src="./assets/mine.png?v={{RELEASE_VERSION}}" width="1080" height="1920" alt="Окно повышения шлема до ТИР‑3 с требованиями и сравнением характеристик" loading="lazy" decoding="async"></a><figcaption><span class="ordinal">03 / СНАРЯЖЕНИЕ</span><h3>Повысьте тир экипировки</h3><p>Откройте карточку вещи, чтобы увидеть необходимые предметы, допуски и прирост характеристик.</p></figcaption></figure>
+          <figure><a href="./assets/character.png?v={{RELEASE_VERSION}}" data-lightbox="Доска заданий" aria-label="Увеличить доску заданий"><img src="./assets/character.png?v={{RELEASE_VERSION}}" width="1080" height="1920" alt="Доска ежедневных заданий с наградой в виде свитка и материи" loading="lazy" decoding="async"></a><figcaption><span class="ordinal">02 / ЗАДАНИЯ</span><h3>Заберите ежедневный бонус</h3><p>Выполните все три задания, чтобы получить свиток щедрой добычи и материю. Доска показывает сумму для вашего уровня.</p></figcaption></figure>
+          <figure><a href="./assets/mine.png?v={{RELEASE_VERSION}}" data-lightbox="Повышение до ТИР‑3" aria-label="Увеличить окно повышения снаряжения"><img src="./assets/mine.png?v={{RELEASE_VERSION}}" width="1080" height="1920" alt="Окно повышения шлема до ТИР‑3 с иконками требований и характеристик" loading="lazy" decoding="async"></a><figcaption><span class="ordinal">03 / СНАРЯЖЕНИЕ</span><h3>Повысьте тир экипировки</h3><p>Иконки помогают увидеть нужные предметы, условия и прирост характеристик в одном окне.</p></figcaption></figure>
         </div>
       </div>
     </section>
@@ -84,18 +84,26 @@
       <div class="release-heading"><p class="micro eyebrow">Что нового</p><h2 id="release-title">Версия {{RELEASE_VERSION}}</h2><time class="date" datetime="{{RELEASE_DATE}}" data-release-date>{{RELEASE_DATE}}</time></div>
       <div>
         <ul class="change-list">
+          <li><h3>Дружеские приглашения и турниры</h3><p>Когда вы встаёте в турнирную очередь, приглашения на «Дуэль» и «Спуск» отменяются. Запоздалый ответ друга оставляет вас в очереди.</p></li>
+          <li><h3>Материя за три ежедневных задания</h3><p>Вместе со свитком щедрой добычи вы получаете 3 единицы материи плюс ещё по одной за каждый уровень героя. Точная сумма видна рядом с иконкой материи.</p></li>
+          <li><h3>Повышение тира</h3><p>Рядом с номером тира в карточке предмета появилась анимированная стрелка с двумя сегментами. Окно повышения показывает иконки требований и характеристик.</p></li>
+          <li><h3>Прогнозы на Арене</h3><p>Перед боем турнирная сетка показывает призы иконками и выделяет верные и неверные прогнозы цветом. Кнопка «?» рядом с переключателем ставок открывает правила и пример расчёта.</p></li>
+        </ul>
+        <details class="previous"><summary><span class="version">ПРЕДЫДУЩАЯ ВЕРСИЯ · 1.01.005</span> — посмотреть изменения</summary>
+        <ul class="change-list">
           <li><h3>Снаряжение ТИР‑2 и ТИР‑3</h3><p>Откройте карточку предмета и нажмите золотистую стрелку, чтобы проверить требования к повышению. На каждом новом тире характеристики вещи растут на 50%. Надетая вещь остаётся в своём слоте, а комплект одного качества сохраняет бонус при смешанных тирах.</p></li>
           <li><h3>Два легендарных образа</h3><p>«Венец арены» даёт +10% к урону за 500 побед в турнирах. «Клинок разлома» даёт +5% к урону и здоровью за 1000 побед в случайных классических PvP-дуэлях. У каждого образа свой визуальный эффект, мужской и женский варианты с аватарками.</p></li>
           <li><h3>Анимация в карточках образов</h3><p>В каждой карточке герой теперь показан крупнее и проигрывает свою анимацию. Общие бонусы коллекции видны в списке образов под счётчиком открытых.</p></li>
           <li><h3>Сроки изготовления снаряжения</h3><p>Обычный крафт зелёной каски занимает час, а легендарной обуви — десять часов. Ускорители с боссов шахты сокращают время изготовления.</p></li>
         </ul>
-        <details class="previous"><summary><span class="version">ПРЕДЫДУЩАЯ ВЕРСИЯ · 1.01.004</span> — посмотреть изменения</summary>
+        <p><a href="./downloads/Escape-1.01.005-3ccf37d1e612.apk" download="Escape-1.01.005-3ccf37d1e612.apk">Скачать APK версии 1.01.005</a></p>
+        </details>
+        <details class="previous"><summary><span class="version">ВЕРСИЯ · 1.01.004</span> — посмотреть изменения</summary>
         <ul class="change-list">
           <li><h3>Продолжайте бой в шахте</h3><p>Шахта запоминает последний подтверждённый ход. После переподключения вы возвращаетесь к сохранённому полю, даже если игровой сервер успел перезапуститься.</p></li>
           <li><h3>Общее поле в дуэлях</h3><p>В Про, «Спуске» и турнирах сервер рассчитывает обмен камней, каскады и действие способностей. Когда вы возвращаетесь в бой, оба игрока видят одно и то же поле и знают, чей сейчас ход.</p></li>
           <li><h3>Крик мирового босса</h3><p>У тренировочного и недельного босса адаптация и крик сохраняются как отдельные действия. Если запись пришлось повторить, герой получает урон от крика один раз.</p></li>
         </ul>
-        <p><a href="./downloads/Escape-1.01.004-dd3561cad9ea.apk" download="Escape-1.01.004-dd3561cad9ea.apk">Скачать APK версии 1.01.004</a></p>
         </details>
         <details class="previous"><summary><span class="version">ВЕРСИЯ · 1.01.003</span> — посмотреть изменения</summary>
         <ul class="change-list">
@@ -391,7 +399,7 @@
     </section>
     <section class="download-section" id="download" aria-labelledby="download-title">
       <div class="wrap download-grid">
-        <div><p class="micro eyebrow">Готовы к спуску?</p><h2 id="download-title">Шахта - три в ряд для Android</h2><p class="intro">Скачайте APK и откройте его на Android. Если у вас уже установлена «Шахта» 1.01.004, нажмите «Обновить». Если переходите с Escape 0.3.38, сначала привяжите почту в старой игре, затем войдите с ней в «Шахту», чтобы перенести прогресс.</p></div>
+        <div><p class="micro eyebrow">Готовы к спуску?</p><h2 id="download-title">Шахта - три в ряд для Android</h2><p class="intro">Скачайте APK и откройте его на Android. Если у вас уже установлена «Шахта» 1.01.005, нажмите «Обновить». Если переходите с Escape 0.3.38, сначала привяжите почту в старой игре, затем войдите с ней в «Шахту», чтобы перенести прогресс.</p></div>
         <div class="download-action"><a class="cta" href="./downloads/{{APK_FILENAME}}" download="{{APK_FILENAME}}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Скачать для Android</a><div class="download-info"><span>Версия {{RELEASE_VERSION}} · {{APK_MIB}} МиБ</span><time datetime="{{RELEASE_DATE}}" data-release-date>{{RELEASE_DATE}}</time></div><p class="filename">Файл: {{APK_FILENAME}}</p><details class="checksum"><summary>Проверить загруженный файл</summary><p>Контрольная сумма SHA-256:</p><code>{{APK_SHA256}}</code></details></div>
       </div>
     </section>

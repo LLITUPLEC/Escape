@@ -1,0 +1,56 @@
+{
+  "release": "1.01.006",
+  "service": "Escape Nakama",
+  "result": "published",
+  "verifiedUtc": "2026-11-25T20:22:03.790476+00:00",
+  "verifiedMoscow": "2026-11-25T23:22:03.790476+03:00",
+  "runtime": {
+    "oldManifestSha256": "d3be2742c296bb470e14230b5b440e7483898ccb486c32c6d9dfe9feb770c995",
+    "testedAndInstalledManifestSha256": "a57d1462261cbc25c0fd1a1c7cf2044e6879a07892244c01a92652fb51012bbe",
+    "linuxPluginSha256": "46225e8bde0150d9dbe9609f6eeb8fcbc4c0d8be1d6db728ad14e06f3e7f1814",
+    "nakamaVersion": "3.37.0",
+    "serverImageDigest": "registry.heroiclabs.com/heroiclabs/nakama@sha256:b475a1d7baf6f27be53abe30a59a29f10860ac3101780e626f90ff60107546a9",
+    "filesBefore": 99,
+    "filesAfter": 100,
+    "mode": "ESCAPE_DUEL_GO=1",
+    "changedModules": [
+      "arena_tournament.lua",
+      "duel_daily.lua",
+      "duel_friends_admission.lua",
+      "duel_friends_race.lua",
+      "duel_match3.lua",
+      "duel_match3_race_api.lua"
+    ]
+  },
+  "isolatedLinuxVerification": {
+    "passed": true,
+    "friendsAndQueueChecks": 50,
+    "dailyChecks": 19,
+    "isolation": "separate Docker network namespace and fresh temporary PostgreSQL"
+  },
+  "rollbackSnapshot": {
+    "name": "runtime-release-20261125T202147Z",
+    "dumpSha256": "3fa43c1bc13d06d4ad249114dcde231a06fa4ec11105b9d0e6e1ba9f56390735",
+    "manifestSha256": "df5890b6ae41e845059a8aad0d4dd4b0a9cf88fa5c8ef9edf6c2a14c5d1a91ec",
+    "pgRestoreListVerified": true
+  },
+  "liveVerification": {
+    "health": "healthy",
+    "publicGatewayOpen": false,
+    "gameplaySmokeHttps": "covered_by_private_listener_during_maintenance",
+    "privateGameplaySmoke": "passed",
+    "publicMaintenanceResponseVerified": true,
+    "usedUserMaintenance": true,
+    "preservedUserSchedule": {
+      "starts_at_unix_ms": 1795637800715,
+      "ends_at_unix_ms": 1795639600715,
+      "sockets_closed": true
+    },
+    "linuxRulesWorkers": 4,
+    "linuxLifecycleWorkers": 16,
+    "adminUnchanged": true,
+    "configUnchanged": true,
+    "catalogValueSha256": "f0c065ec4bb9df20635f75746c3f06615e3c768bff6901412bceffdd481a18f9",
+    "catalogDefinitions": 164
+  }
+}

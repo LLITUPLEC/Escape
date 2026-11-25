@@ -6,7 +6,11 @@ local function copy(v)
 end
 local store, notifications, payments, refunds, setup, serial = {}, {}, {}, {}, nil, 0
 local friends, epoch, create_ok = true, true, true
-local function key(o) return o.collection .. "/" .. o.key end
+local function key(o) return o.user_id .. "/" .. o.collection .. "/" .. o.key end
+local function invitations_empty()
+  for _, v in pairs(store) do if v.value.invite_id then return false end end
+  return true
+end
 local nk = {
   json_encode = copy, json_decode = copy,
   uuid_v4 = function() serial = serial + 1 return "invite-" .. serial end,
@@ -14,11 +18,24 @@ local nk = {
   friends_list = function(a) return friends and {{user={id=a == "alice" and "bob" or "alice"}}} or {} end,
   storage_list = function() return {}, "" end,
   storage_read = function(ids)
-    local out = {}; for _, id in ipairs(ids) do if store[key(id)] then out[#out+1] = {value=copy(store[key(id)]),version="v1"} end end
+    local out = {}; for _, id in ipairs(ids) do if store[key(id)] then out[#out+1] = copy(store[key(id)]) end end
     return out
   end,
-  storage_write = function(rows) for _, row in ipairs(rows) do store[key(row)] = copy(row.value) end end,
-  storage_delete = function(rows) for _, row in ipairs(rows) do store[key(row)] = nil end end,
+  storage_write = function(rows)
+    for _, row in ipairs(rows) do
+      local current = store[key(row)]
+      assert(row.version == (current and current.version or "*"), "version mismatch")
+    end
+    for _, row in ipairs(rows) do
+      serial = serial + 1
+      store[key(row)] = {value=copy(row.value),version="v" .. serial}
+    end
+  end,
+  storage_delete = function(rows)
+    for _, row in ipairs(rows) do assert(store[key(row)].version == row.version) end
+    for _, row in ipairs(rows) do store[key(row)] = nil end
+  end,
+  match_get = function() end,
   notification_send = function(uid, subject, content, code) notifications[#notifications+1]={uid=uid,subject=subject,content=copy(content),code=code} end,
   logger_error = function(err) error(err) end,
 }
@@ -86,7 +103,7 @@ reset()
 r=invite("duel")
 assert(not invite("race").ok and #notifications==1)
 local cleared=api.duel_friends_race_clear({user_id="alice"},{reason="match_enter"})
-assert(cleared.ok and cleared.cleared==1 and not next(store))
+assert(cleared.ok and cleared.cleared==1 and invitations_empty())
 assert(notifications[2].content.kind=="duel" and notifications[2].content.status=="cancelled")
 pass("shared inbox prevents duplicate modes and match entry clears duel with correct cancellation kind")
 

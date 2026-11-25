@@ -73,6 +73,7 @@ namespace Project.Character.UI
         {
             EnsureDefaults();
             gameObject.SetActive(true);
+            PositionPromotionButton();
             if (!Application.isPlaying)
             {
                 panelCanvasGroup.alpha = 1f;
@@ -150,7 +151,20 @@ namespace Project.Character.UI
         {
             if (_promoteTierButton != null) _promoteTierButton.gameObject.SetActive(visible);
             if (slotText == null || _expeditionDialog == null) return;
-            ExpeditionUi.SetRect(slotText.rectTransform, .06f, .83f, visible ? .81f : .94f, .895f);
+            ExpeditionUi.SetRect(slotText.rectTransform, .06f, .83f, visible ? .69f : .94f, .895f);
+            PositionPromotionButton();
+        }
+
+        private void PositionPromotionButton()
+        {
+            if (slotText == null || _expeditionDialog == null || _promoteTierButton == null ||
+                !_promoteTierButton.gameObject.activeSelf) return;
+
+            var label = slotText.rectTransform;
+            var panelWidth = PanelRect.rect.width;
+            var fittedWidth = Mathf.Min(slotText.preferredWidth, label.rect.width);
+            var left = label.anchorMin.x + (panelWidth > 0 ? fittedWidth / panelWidth : 0);
+            ExpeditionUi.SetRect((RectTransform)_promoteTierButton.transform, left, .823f, left + .102f, .902f);
         }
 
         private void EnsurePromotionButton()

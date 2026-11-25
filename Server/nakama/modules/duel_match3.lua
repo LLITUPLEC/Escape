@@ -4029,6 +4029,7 @@ local Arena = Runtime.defer(function()
     capacity = Runtime.MatchCapacity,
     CFG = CFG,
     get_active_aura = ServerAura.get_active,
+    cancel_tournament_invites = function(uid) Runtime.cancel_tournament_invites(uid) end,
     try_match_create = try_match_create,
     make_bot_user_id = make_bot_user_id,
     guard_read_metadata_epoch = Guard.read_metadata_epoch,
@@ -4247,6 +4248,7 @@ end
 local RaceApi = Runtime.defer(function()
   return runtime_lua_require("modules.duel_match3_race_api", "duel_match3_race_api")({
     capacity=Runtime.MatchCapacity,
+    arena_registered = function(uid) return Arena.is_registered(uid) end,
     CFG = CFG,
     ContestGoals = Runtime.ContestGoals,
     Guard = Guard,
@@ -4263,6 +4265,7 @@ local RaceApi = Runtime.defer(function()
     recover_match=function(...)return Runtime.Resume.recover(...)end,
   })
 end)
+Runtime.cancel_tournament_invites = function(uid) RaceApi.cancel_tournament_invites(uid) end
 Runtime.RaceEntry = Runtime.defer(function() return RaceApi.Entry end)
 Runtime.Recovery = Runtime.defer(function()
   return runtime_lua_require("modules.duel_match3_recovery", "duel_match3_recovery").new({

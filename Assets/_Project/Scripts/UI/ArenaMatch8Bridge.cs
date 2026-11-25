@@ -48,6 +48,9 @@ namespace Project.UI
         [SerializeField] private Sprite iconPurpleIngot;
         [SerializeField] private Sprite iconOre;
         [SerializeField] private Sprite iconGold;
+        [SerializeField] private Sprite iconGreenRecipe;
+        [SerializeField] private Sprite iconBlueRecipe;
+        [SerializeField] private Sprite iconPurpleRecipe;
 
         [Header("Arena Bet Modal")]
         [SerializeField] private Sprite iconBetPanelClear;
@@ -1004,6 +1007,17 @@ namespace Project.UI
             _prizeFooterText.gameObject.SetActive(show);
             if (!show) return;
 
+            var countdown = _prizeFooterText.GetComponent<ExpeditionArenaCountdownFooter>();
+            var showCountdown = t.phase == "countdown";
+            _prizeFooterText.enabled = !showCountdown;
+            if (showCountdown)
+            {
+                if (countdown == null) countdown = _prizeFooterText.gameObject.AddComponent<ExpeditionArenaCountdownFooter>();
+                UpdateCountdownPrize(countdown, t);
+                return;
+            }
+            if (countdown != null) countdown.SetVisible(false);
+
             var prizeLine = FormatPrizePreviewLine(t);
             var wins = Mathf.Max(0, t.bet_wins);
             var losses = Mathf.Max(0, t.bet_losses);
@@ -1017,6 +1031,29 @@ namespace Project.UI
             var extraHeight = (t.mead_active ? 40 : 0) + (prizeLine.Contains("\n") ? 36 : 0);
             layout.preferredHeight = PrizeFooterPreferredHeight + extraHeight;
             layout.minHeight = PrizeFooterMinHeight + extraHeight;
+        }
+
+        private void UpdateCountdownPrize(ExpeditionArenaCountdownFooter footer, ArenaTournamentState t)
+        {
+            var kind = (t.kind ?? "").Trim().ToLowerInvariant();
+            var smith = kind == ArenaKindSmith && t.rules_version >= 2;
+            var tier = (t.bet_tier ?? "").Trim().ToLowerInvariant();
+            var recipeTier = string.IsNullOrWhiteSpace(t.recipe_rarity) ? tier : t.recipe_rarity.Trim().ToLowerInvariant();
+            var ingot = tier == "purple" ? iconPurpleIngot : tier == "blue" ? iconBlueIngot : iconGreenIngot;
+            var recipe = recipeTier == "purple" ? iconPurpleRecipe : recipeTier == "blue" ? iconBlueRecipe : iconGreenRecipe;
+            var gold = Mathf.Max(0, t.prize_preview_gold);
+            var ore = Mathf.Max(0, t.prize_preview_ore);
+            var showGold = kind == ArenaKindGold || (kind != ArenaKindOre && (t.prize_base_gold > 0 || gold > 0));
+            var showOre = kind == ArenaKindOre || (kind != ArenaKindGold && (t.prize_base_ore > 0 || ore > 0));
+
+            footer.SetVisible(true);
+            footer.SetCraftPrize(smith, Mathf.Max(0, t.prize_ingots), ingot ?? ExpeditionResourceIcons.Get("ingots"),
+                recipe ?? ExpeditionTheme.Icon("blueprint"));
+            footer.SetResourcePrize(smith, showGold ? gold : null, showOre ? ore : null,
+                iconGold ?? ExpeditionResourceIcons.Get("gold"), iconOre ?? ExpeditionResourceIcons.Get("ore"), t.bet_prize_delta_pct);
+            footer.SetForecasts(_bettingUiEnabled, Mathf.Max(0, t.bet_wins), Mathf.Max(0, t.bet_losses),
+                Mathf.Max(0, t.bet_win_pct), Mathf.Max(0, t.bet_loss_pct));
+            footer.SetMead(t.mead_active);
         }
 
         private static string FormatPrizePreviewLine(ArenaTournamentState t)
@@ -1498,6 +1535,8 @@ namespace Project.UI
                         ShowToast("Условия изменились. Выберите взнос заново.", 3f);
                     else if (string.Equals(resp?.err, "tournaments_locked", StringComparison.Ordinal))
                         ShowToast("Турнир пока недоступен", 2.6f);
+                    else if (string.Equals(resp?.err, "friendly_match_busy", StringComparison.Ordinal))
+                        ShowToast("Сначала завершите дружеский бой", 2.6f);
                 }
             }
             catch (OperationCanceledException) { }

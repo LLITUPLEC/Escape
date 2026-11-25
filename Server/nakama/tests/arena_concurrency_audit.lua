@@ -90,10 +90,11 @@ package.preload["modules.duel_fake_online"] = function() return {
 local Guidance=require("duel_player_guidance")
 Guidance.configure({get_defs=function()return defs end})
 local factory = assert(loadfile("Server/nakama/modules/arena_tournament.lua"))()
-local function instance(capacity)
+local function instance(capacity, cancel_tournament_invites)
   local api
   api = factory({
     capacity=capacity,
+    cancel_tournament_invites=cancel_tournament_invites,
     get_active_aura = function(now)
       assert(now == clock)
       aura_reads = aura_reads + 1
@@ -1289,6 +1290,87 @@ do
   Settings.read=original_read
   assert(reply.ok and reply.queue_count==1 and creates==0)
   pass("two denying settings versions cannot be mixed into an allowed tournament bot fill")
+end
+do
+  local invitations, notices, friendly_creates, friendly_live
+  local users = {"user-1", "user-2"}
+  nk.friends_list = function(uid) return {{user={id=uid == users[1] and users[2] or users[1]}}} end
+  nk.storage_list = function() return {}, "" end
+  nk.storage_delete = function(rows)
+    for _, row in ipairs(rows) do assert(store[key(row)].version == row.version) end
+    for _, row in ipairs(rows) do store[key(row)] = nil end
+  end
+  nk.notification_send = function(uid, _, content) notices[#notices + 1] = {uid=uid, content=copy(content)} end
+  local match_get = nk.match_get
+  nk.match_get = function(id)
+    if id == "friendly-match" then return friendly_live and {match_id=id} or nil end
+    return match_get(id)
+  end
+  local function build(cancel)
+    reset()
+    notices, friendly_creates, friendly_live = {}, 0, false
+    for _, uid in ipairs(users) do put(cfg.PVE_PROGRESS_COLLECTION,"profile",uid,{gold=10000}) end
+    local arena = instance(nil, cancel and function(uid) invitations.cancel_tournament_invites(uid) end or nil)
+    invitations = require("duel_friends_race")({
+      Guard={assert_client_epoch_matches=function() return true end},
+      decode_storage_value=function(row) return row.value end,
+      arena_registered=arena.is_registered,
+      try_match_create=function()
+        friendly_creates, friendly_live = friendly_creates + 1, true
+        return "friendly-match"
+      end,
+    })
+    return arena
+  end
+  local function join(arena, uid)
+    return arena.duel_arena_queue_join({user_id=uid},{arena_kind="gold",bet_tier="600"})
+  end
+  local function invite(from, to, kind)
+    return invitations.duel_friends_race_invite({user_id=from},{target_user_id=to,kind=kind})
+  end
+  local function accept(to, id)
+    return invitations.duel_friends_race_respond({user_id=to},{invite_id=id,accept=true})
+  end
+  local a, b = users[1], users[2]
+  local arena = build(true)
+  local duel, race = invite(a,b,"duel"), invite(b,a,"race")
+  assert(duel.ok and race.ok and join(arena,a).ok and #notices == 6)
+  assert(not accept(b,duel.invite_id).ok and not accept(a,race.invite_id).ok and friendly_creates == 0)
+  assert(notices[3].content.status == "cancelled" and notices[3].content.kind == "duel")
+  assert(notices[5].content.status == "cancelled" and notices[5].content.kind == "race")
+  assert(invite(a,b,"duel").err == "arena_busy" and invite(b,a,"race").err == "arena_busy")
+  assert(arena.duel_arena_queue_leave({user_id=a}).ok and invite(a,b,"race").ok)
+  pass("arena queue commit cancels both directions and kinds and blocks new requests until leaving")
+
+  arena = build(false)
+  duel = invite(a,b,"duel")
+  before_write = function() assert(join(arena,a).ok) end
+  assert(not accept(b,duel.invite_id).ok and friendly_creates == 0)
+  assert(arena.duel_arena_queue_leave({user_id=a}).ok)
+  assert(not accept(b,duel.invite_id).ok and friendly_creates == 0)
+  assert(invite(a,b,"duel").ok)
+  pass("queue wins a stale accept snapshot and the old invitation stays invalid after leaving even without notification cleanup")
+
+  arena = build(true)
+  before_write = function() assert(join(arena,b).ok) end
+  assert(invite(a,b,"duel").err == "arena_busy" and #notices == 0)
+  pass("queue admission also fences a simultaneous invitation send")
+
+  arena = build(true)
+  race = invite(a,b,"race")
+  before_write = function() assert(accept(b,race.invite_id).ok) end
+  assert(join(arena,b).err == "friendly_match_busy" and friendly_creates == 1 and not arena.is_registered(b))
+  assert(get(cfg.PVE_PROGRESS_COLLECTION,"profile",b).gold == 10000)
+  put("duel_match3_terminal", "v1", b, {schema=1, receipts={{match_id="friendly-match",match_cancelled=true}}})
+  assert(join(arena,b).ok)
+  pass("accept wins a stale queue snapshot and tournament entry can succeed after the durable terminal receipt")
+
+  arena = build(true)
+  duel = invite(a,b,"duel")
+  put(cfg.PVE_PROGRESS_COLLECTION,"profile",a,{gold=0})
+  assert(join(arena,a).err == "not_enough_gold" and #notices == 1)
+  assert(duel.ok and accept(b,duel.invite_id).ok and friendly_creates == 1)
+  pass("failed queue entry preserves the invitation")
 end
 os.time = original_time
 print("arena_concurrency_audit: " .. count .. " invariants passed")

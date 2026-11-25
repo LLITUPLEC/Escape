@@ -548,6 +548,8 @@ namespace Project.Friends
                 "not_friends" => "Можно предлагать только друзьям",
                 "invite_already_sent" => "Вы уже отправили предложение",
                 "target_busy" => "У игрока уже есть активное предложение",
+                "arena_busy" => "Один из игроков уже в очереди или в турнире",
+                "friendly_match_busy" => "Один из игроков уже в дружеском бою",
                 "invite_not_found" => "Предложение устарело",
                 "invite_expired" => "Предложение истекло",
                 "match_create_failed" => "Не удалось создать матч",

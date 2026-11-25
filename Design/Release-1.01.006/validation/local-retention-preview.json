@@ -1,0 +1,43 @@
+{
+  "passed": true,
+  "applied": false,
+  "verifiedRetained": [
+    "1.01.006",
+    "1.01.005"
+  ],
+  "oldArtifacts": [
+    {
+      "path": "Builds/1.01.004/Escape-Expedition-1.01.004-20261123-211030.apk",
+      "bytes": 134904688
+    },
+    {
+      "path": "Builds/1.01.004/Escape-Expedition-1.01.004-20261123-211030.apk.sha256",
+      "bytes": 114
+    },
+    {
+      "path": "Builds/1.01.004/Escape-Expedition-1.01.004-20261123-211030.symbols.zip",
+      "bytes": 455125822
+    },
+    {
+      "path": ".cache/release-work/1.01.004/site-publication/escape101004-2177950e7323443eb859693efc359e94.tar.gz",
+      "bytes": 136057380
+    }
+  ],
+  "verifiedVpsBackups": [
+    {
+      "name": "escape-20261125T010000Z.dump.age",
+      "createdUtc": "2026-11-25T04:00:00+03:00",
+      "bytes": 230814,
+      "sha256": "f44593203e22f77301ad72fee4e21bb404aa66d1e8b1850ca11856b731d77bff",
+      "sha256Verified": true
+    },
+    {
+      "name": "escape-20261125T202221Z.dump.age",
+      "createdUtc": "2026-11-25T23:22:21+03:00",
+      "bytes": 231547,
+      "sha256": "370cfde6a3150f2456cb642abe8c145ac8b9ed7eb230cae3e3ae99b01431c156",
+      "sha256Verified": true
+    }
+  ],
+  "historicalReportsPreserved": true
+}

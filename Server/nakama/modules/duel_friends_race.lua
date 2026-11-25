@@ -1,5 +1,7 @@
 -- Friend invitations share one inbox/outbox, with a server-owned race/duel kind.
 local nk = require("nakama")
+local ok_admission, Admission = pcall(require, "modules.duel_friends_admission")
+if not ok_admission then Admission = require("duel_friends_admission") end
 
 return function(deps)
   local Guard = deps.Guard
@@ -47,54 +49,56 @@ return function(deps)
   end
 
   local function friends_race_storage_read(key)
-    local ok, rows = pcall(function()
-      return nk.storage_read({
-        {
-          collection = FRIENDS_RACE_INVITE_COLLECTION,
-          key = key,
-          user_id = FRIENDS_RACE_STORAGE_USER_ID,
-        },
-      })
-    end)
-    if not ok or rows == nil or #rows == 0 then return nil, nil end
+    local rows = nk.storage_read({{collection = FRIENDS_RACE_INVITE_COLLECTION,
+      key = key, user_id = FRIENDS_RACE_STORAGE_USER_ID}})
+    if rows == nil or #rows == 0 then return nil, nil end
     return decode_storage_value(rows[1]), rows[1].version
   end
 
-  local function friends_race_storage_write(key, value, version)
-    local obj = {
+  local function friends_race_invite_write(key, value, version)
+    return {
       collection = FRIENDS_RACE_INVITE_COLLECTION,
       key = key,
       user_id = FRIENDS_RACE_STORAGE_USER_ID,
       value = value,
+      version = version,
       permission_read = 0,
       permission_write = 0,
     }
-    if version ~= nil and version ~= "" then
-      obj.version = version
-    end
-    nk.storage_write({ obj })
   end
 
-  local function friends_race_storage_delete(key)
-    pcall(function()
-      nk.storage_delete({
-        {
-          collection = FRIENDS_RACE_INVITE_COLLECTION,
-          key = key,
-          user_id = FRIENDS_RACE_STORAGE_USER_ID,
-        },
-      })
-    end)
+  local function friends_race_invite_delete(key, version)
+    return {collection = FRIENDS_RACE_INVITE_COLLECTION, key = key,
+      user_id = FRIENDS_RACE_STORAGE_USER_ID, version = version}
   end
 
   local function friends_race_clear_invite(invite)
-    if type(invite) ~= "table" then return end
-    local iid = tostring(invite.invite_id or "")
-    local from_id = tostring(invite.from_user_id or "")
-    local to_id = tostring(invite.to_user_id or "")
-    if iid ~= "" then friends_race_storage_delete("id:" .. iid) end
-    if from_id ~= "" then friends_race_storage_delete("out:" .. from_id) end
-    if to_id ~= "" then friends_race_storage_delete("in:" .. to_id) end
+    if type(invite) ~= "table" or not invite.invite_id then return false end
+    local deletes = {}
+    local function append(prefix, id)
+      if not id or id == "" then return end
+      local key = prefix .. id
+      local current, version = friends_race_storage_read(key)
+      if type(current) == "table" and current.invite_id == invite.invite_id then
+        deletes[#deletes + 1] = friends_race_invite_delete(key, version)
+      end
+    end
+    append("id:", invite.invite_id)
+    append("out:", invite.from_user_id)
+    append("in:", invite.to_user_id)
+    if #deletes == 0 then return false end
+    return pcall(nk.storage_delete, deletes)
+  end
+
+  local function invite_is_stale(invite)
+    if not invite.from_user_id or not invite.to_user_id then return true end
+    local sender = Admission.read(invite.from_user_id)
+    local recipient = Admission.read(invite.to_user_id)
+    return Admission.stale(invite, sender, recipient)
+  end
+
+  local function arena_busy(from_id, to_id)
+    return deps.arena_registered and (deps.arena_registered(from_id) or deps.arena_registered(to_id))
   end
 
   --- Одна коллекция, три ключа-индекса (id / outbox / inbox). Чистим просроченные.
@@ -119,7 +123,7 @@ return function(deps)
             if type(val) == "table" then
               friends_race_clear_invite(val)
             else
-              friends_race_storage_delete(key)
+              pcall(nk.storage_delete, {friends_race_invite_delete(key, row.version)})
             end
           end
         end
@@ -135,53 +139,35 @@ return function(deps)
     end)
   end
 
-  --- Удаляет invite из storage и уведомляет второго игрока (status=cancelled).
-  local function friends_race_cancel_invite(invite, by_user_id, reason)
-    if type(invite) ~= "table" then return false end
-    local invite_id = tostring(invite.invite_id or "")
-    local from_id = tostring(invite.from_user_id or "")
-    local to_id = tostring(invite.to_user_id or "")
-    friends_race_clear_invite(invite)
-
-    local peer_id = ""
-    if tostring(by_user_id or "") == from_id then
-      peer_id = to_id
-    elseif tostring(by_user_id or "") == to_id then
-      peer_id = from_id
-    else
-      -- На всякий случай уведомим обе стороны, кроме by_user_id.
-      if from_id ~= "" and from_id ~= tostring(by_user_id or "") then
-        friends_race_notify(from_id, "friends_race_cancelled", {
-          invite_id = invite_id,
-          status = "cancelled",
-          by_user_id = by_user_id,
-          reason = reason or "cancelled",
-          kind = invite.kind == "duel" and "duel" or "race",
-        }, NOTIFY_CODE_FRIENDS_RACE_UPDATE)
+  -- A queue admission also dismisses the invite on the entrant's device.
+  local function friends_race_cancel_invite(invite, by_user_id, reason, notify_entrant)
+    if not friends_race_clear_invite(invite) then return false end
+    local notice = {
+      invite_id = invite.invite_id,
+      status = "cancelled",
+      by_user_id = by_user_id,
+      by_username = friends_race_username(by_user_id),
+      reason = reason,
+      kind = invite.kind == "duel" and "duel" or "race",
+    }
+    for _, uid in ipairs({invite.from_user_id or "", invite.to_user_id or ""}) do
+      if uid ~= "" and (uid ~= by_user_id or notify_entrant) then
+        friends_race_notify(uid, "friends_race_cancelled", notice, NOTIFY_CODE_FRIENDS_RACE_UPDATE)
       end
-      if to_id ~= "" and to_id ~= tostring(by_user_id or "") then
-        friends_race_notify(to_id, "friends_race_cancelled", {
-          invite_id = invite_id,
-          status = "cancelled",
-          by_user_id = by_user_id,
-          reason = reason or "cancelled",
-          kind = invite.kind == "duel" and "duel" or "race",
-        }, NOTIFY_CODE_FRIENDS_RACE_UPDATE)
-      end
-      return true
-    end
-
-    if peer_id ~= nil and peer_id ~= "" then
-      friends_race_notify(peer_id, "friends_race_cancelled", {
-        invite_id = invite_id,
-        status = "cancelled",
-        by_user_id = by_user_id,
-        by_username = friends_race_username(by_user_id),
-        reason = reason or "cancelled",
-        kind = invite.kind == "duel" and "duel" or "race",
-      }, NOTIFY_CODE_FRIENDS_RACE_UPDATE)
     end
     return true
+  end
+
+  local function clear_pending(user_id, reason, stale_only)
+    local cleared = 0
+    for _, prefix in ipairs({"out:", "in:"}) do
+      local invite = friends_race_storage_read(prefix .. user_id)
+      if type(invite) == "table" and (not stale_only or invite_is_stale(invite))
+        and friends_race_cancel_invite(invite, user_id, reason, stale_only) then
+        cleared = cleared + 1
+      end
+    end
+    return cleared
   end
 
   local function duel_friends_race_invite(ctx, payload)
@@ -218,19 +204,6 @@ return function(deps)
       end
 
       local now = os.time()
-      local existing_out = friends_race_storage_read("out:" .. user_id)
-      if type(existing_out) == "table" and (tonumber(existing_out.expires_at) or 0) > now then
-        return nk.json_encode({ ok = false, err = "invite_already_sent" })
-      elseif type(existing_out) == "table" then
-        friends_race_clear_invite(existing_out)
-      end
-      local existing_in = friends_race_storage_read("in:" .. target_id)
-      if type(existing_in) == "table" and (tonumber(existing_in.expires_at) or 0) > now then
-        return nk.json_encode({ ok = false, err = "target_busy" })
-      elseif type(existing_in) == "table" then
-        friends_race_clear_invite(existing_in)
-      end
-
       local invite_id = nk.uuid_v4()
       local from_name = friends_race_username(user_id)
       local to_name = friends_race_username(target_id)
@@ -244,9 +217,31 @@ return function(deps)
         expires_at = now + FRIENDS_RACE_INVITE_TTL_SEC,
         kind = kind,
       }
-      friends_race_storage_write("id:" .. invite_id, invite, nil)
-      friends_race_storage_write("out:" .. user_id, invite, nil)
-      friends_race_storage_write("in:" .. target_id, invite, nil)
+      local success, err = Admission.transact_pair(user_id, target_id, function(sender, recipient, writes)
+        if arena_busy(user_id, target_id) then return false, "arena_busy" end
+        if Admission.busy(user_id, sender) or Admission.busy(target_id, recipient) then return false, "friendly_match_busy" end
+        for _, pointer in ipairs({{"out:" .. user_id, "invite_already_sent"}, {"in:" .. target_id, "target_busy"}}) do
+          local current = friends_race_storage_read(pointer[1])
+          if type(current) == "table" then
+            if (tonumber(current.expires_at) or 0) > now and not invite_is_stale(current) then
+              return false, pointer[2]
+            end
+            friends_race_clear_invite(current)
+          end
+        end
+        invite.from_arena_generation = sender.arena_generation
+        invite.to_arena_generation = recipient.arena_generation
+        sender.match_id, recipient.match_id = nil, nil
+        writes[#writes + 1] = friends_race_invite_write("id:" .. invite_id, invite, "*")
+        writes[#writes + 1] = friends_race_invite_write("out:" .. user_id, invite, "*")
+        writes[#writes + 1] = friends_race_invite_write("in:" .. target_id, invite, "*")
+        return true
+      end)
+      if not success then return nk.json_encode({ok = false, err = err}) end
+      if invite_is_stale(invite) then
+        friends_race_clear_invite(invite)
+        return nk.json_encode({ok = false, err = "arena_busy"})
+      end
 
       friends_race_notify(target_id, "friends_race_invite", {
         invite_id = invite_id,
@@ -327,8 +322,34 @@ return function(deps)
         return nk.json_encode({ ok = true, status = "declined" })
       end
 
-      if deps.capacity and not deps.capacity.before(user_id,"friendly",p.capacity_request_id) then return nk.json_encode(deps.capacity.queued()) end
-      local match_id,reason = try_match_create({
+      local token = nk.uuid_v4()
+      local capacity_reserved = false
+      local claimed, err = Admission.transact_pair(from_id, user_id, function(sender, recipient, writes)
+        if Admission.stale(invite, sender, recipient) then return false, "invite_not_found" end
+        if arena_busy(from_id, user_id) then return false, "arena_busy" end
+        if Admission.busy(from_id, sender) or Admission.busy(user_id, recipient) then return false, "friendly_match_busy" end
+        local current, version = friends_race_storage_read("id:" .. invite_id)
+        if type(current) ~= "table" then return false, "invite_not_found" end
+        if (tonumber(current.expires_at) or 0) < os.time() then return false, "invite_expired" end
+        if deps.capacity then
+          if not deps.capacity.before(user_id, "friendly", p.capacity_request_id) then return false, "capacity_queued" end
+          capacity_reserved = true
+        end
+        local until_at = os.time() + 120
+        sender.match_id, recipient.match_id = nil, nil
+        sender.claim, sender.claim_until = token, until_at
+        recipient.claim, recipient.claim_until = token, until_at
+        current.accept_revision = token
+        writes[#writes + 1] = friends_race_invite_write("id:" .. invite_id, current, version)
+        return true
+      end)
+      if not claimed then
+        if err == "capacity_queued" then return nk.json_encode(deps.capacity.queued()) end
+        if capacity_reserved then deps.capacity.cancel(user_id, "friendly", p.capacity_request_id) end
+        return nk.json_encode({ok = false, err = err})
+      end
+
+      local created, match_id, reason = pcall(try_match_create, {
         mode = "pvp",
         capacity_owner=user_id,
         pvp_race = kind == "race",
@@ -338,6 +359,15 @@ return function(deps)
           { user_id = user_id },
         },
       })
+      local live_match = created and match_id ~= "" and match_id or nil
+      local stored, store_result = pcall(Admission.transact_pair, from_id, user_id, function(sender, recipient)
+        if sender.claim ~= token or recipient.claim ~= token then return false end
+        sender.claim, sender.claim_until, sender.match_id = nil, nil, live_match
+        recipient.claim, recipient.claim_until, recipient.match_id = nil, nil, live_match
+        return true
+      end)
+      if not stored or not store_result then nk.logger_warn("friendly admission state could not be finalized") end
+      if not created then error(match_id) end
       if match_id == nil or match_id == "" then
         return nk.json_encode(reason=="capacity_queued" and deps.capacity.queued() or { ok = false, err = "match_create_failed" })
       end
@@ -398,26 +428,7 @@ return function(deps)
       local reason = tostring(p.reason or "match_enter")
       if reason == "" then reason = "match_enter" end
 
-      local cleared = 0
-      local seen = {}
-      local out_invite = friends_race_storage_read("out:" .. user_id)
-      if type(out_invite) == "table" then
-        local iid = tostring(out_invite.invite_id or "")
-        if iid ~= "" then seen[iid] = true end
-        if friends_race_cancel_invite(out_invite, user_id, reason) then
-          cleared = cleared + 1
-        end
-      end
-      local in_invite = friends_race_storage_read("in:" .. user_id)
-      if type(in_invite) == "table" then
-        local iid = tostring(in_invite.invite_id or "")
-        if iid == "" or not seen[iid] then
-          if friends_race_cancel_invite(in_invite, user_id, reason) then
-            cleared = cleared + 1
-          end
-        end
-      end
-
+      local cleared = clear_pending(user_id, reason)
       return nk.json_encode({ ok = true, cleared = cleared, reason = reason })
     end)
     if not ok then
@@ -431,5 +442,9 @@ return function(deps)
     duel_friends_race_invite = duel_friends_race_invite,
     duel_friends_race_respond = duel_friends_race_respond,
     duel_friends_race_clear = duel_friends_race_clear,
+    cancel_tournament_invites = function(uid)
+      local ok, err = pcall(clear_pending, uid, "tournament_queue", true)
+      if not ok then nk.logger_warn("arena friend invitation cleanup: " .. tostring(err)) end
+    end,
   }
 end

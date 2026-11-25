@@ -1,5 +1,4 @@
 using System;
-using System.Text;
 using Project.UI;
 using TMPro;
 using UnityEngine;
@@ -9,8 +8,42 @@ namespace Project.Character.UI
 {
     internal sealed class CharacterTierPromotionModalView : MonoBehaviour
     {
+        private static readonly (string Id, string Icon)[] Stats =
+        {
+            (StatId.Hp, "stat-health"),
+            (StatId.Damage, "stat-damage"),
+            (StatId.Armor, "stat-armor"),
+            (StatId.Healing, "stat-healing"),
+            (StatId.CritChance, "stat-critical"),
+        };
+
+        private readonly struct IconLine
+        {
+            internal readonly RectTransform Root;
+            internal readonly Image Icon;
+            internal readonly TMP_Text Text;
+
+            internal IconLine(Transform parent, string name, float size)
+            {
+                Root = ExpeditionUi.Rect(parent, name + "Row", 0, 0, 1, 1);
+                Icon = ExpeditionUi.Fill(Root, "Icon", 0, .1f, .061f, .9f, Color.white);
+                Icon.preserveAspect = true;
+                Text = Label(Root, name, .069f, 0, 1, 1, size);
+            }
+
+            internal void Place(float bottom, float top) => ExpeditionUi.SetRect(Root, 0, bottom, 1, top);
+
+            internal void SetIcon(Sprite sprite)
+            {
+                Icon.sprite = sprite;
+                Icon.enabled = sprite != null;
+            }
+        }
+
         private Image _icon;
-        private TMP_Text _name, _transition, _sameTier, _previousQuality, _boss, _smith, _beastbreaker, _stats, _status;
+        private TMP_Text _name, _transition, _status;
+        private IconLine _sameTier, _previousQuality, _boss, _smith, _beastbreaker;
+        private readonly IconLine[] _stats = new IconLine[Stats.Length];
         private Button _confirm, _back, _close;
         private Action _submit, _cancel;
         internal RectTransform PanelRect { get; private set; }
@@ -31,32 +64,40 @@ namespace Project.Character.UI
             var panel = ExpeditionUi.Panel(transform, "Panel", .06f, .105f, .94f, .895f, ExpeditionTheme.Panel);
             panel.raycastTarget = true;
             PanelRect = panel.rectTransform;
-            var title = Label("TierPromotionTitle", .065f, .903f, .83f, .983f, 43);
+            var title = Label(PanelRect, "TierPromotionTitle", .065f, .903f, .83f, .983f, 43);
             title.text = "ПОВЫШЕНИЕ ТИРА";
             title.fontStyle = FontStyles.Bold;
             _close = ExpeditionUi.Button(PanelRect, "CloseTierPromotion", "×", .86f, .91f, .96f, .978f, Cancel, false, 42);
             var portrait = ExpeditionUi.Panel(PanelRect, "TierPromotionPortrait", .067f, .755f, .251f, .898f);
             _icon = ExpeditionUi.Fill(portrait.transform, "Item", .08f, .08f, .92f, .92f, Color.white);
             _icon.preserveAspect = true;
-            _name = Label("TierPromotionItemName", .275f, .813f, .927f, .893f, 35);
+            _name = Label(PanelRect, "TierPromotionItemName", .275f, .813f, .927f, .893f, 35);
             _name.fontStyle = FontStyles.Bold;
-            _transition = Label("TierPromotionTransition", .275f, .751f, .927f, .813f, 31);
+            _transition = Label(PanelRect, "TierPromotionTransition", .275f, .751f, .927f, .813f, 31);
             _transition.color = ExpeditionTheme.Amber;
 
-            var requirements = Label("TierPromotionRequirements", .068f, .711f, .932f, .754f, 26);
+            var requirements = Label(PanelRect, "TierPromotionRequirements", .068f, .711f, .932f, .754f, 26);
             requirements.text = "УСЛОВИЯ ПОВЫШЕНИЯ";
             requirements.color = ExpeditionTheme.Muted;
-            _sameTier = Label("SameTierRequirement", .068f, .66f, .932f, .709f, 28);
-            _previousQuality = Label("PreviousQualityRequirement", .068f, .607f, .932f, .656f, 28);
-            _boss = Label("BossRequirement", .068f, .554f, .932f, .603f, 27);
-            _smith = Label("SmithAchievementRequirement", .068f, .554f, .932f, .603f, 27);
-            _beastbreaker = Label("BeastbreakerAppearanceRequirement", .068f, .501f, .932f, .55f, 27);
+            var requirementsHost = ExpeditionUi.Rect(PanelRect, "Requirements", .068f, 0, .932f, 1);
+            _sameTier = new IconLine(requirementsHost, "SameTierRequirement", 28);
+            _previousQuality = new IconLine(requirementsHost, "PreviousQualityRequirement", 28);
+            _boss = new IconLine(requirementsHost, "BossRequirement", 27);
+            _smith = new IconLine(requirementsHost, "SmithAchievementRequirement", 27);
+            _smith.SetIcon(ExpeditionTheme.Icon("achievement"));
+            _beastbreaker = new IconLine(requirementsHost, "BeastbreakerAppearanceRequirement", 27);
 
-            var statsTitle = Label("TierPromotionStatsHeading", .068f, .445f, .932f, .492f, 26);
+            var statsTitle = Label(PanelRect, "TierPromotionStatsHeading", .068f, .445f, .932f, .492f, 26);
             statsTitle.text = "ХАРАКТЕРИСТИКИ ПОСЛЕ ПОВЫШЕНИЯ";
             statsTitle.color = ExpeditionTheme.Muted;
-            _stats = Label("TierPromotionStats", .068f, .232f, .932f, .445f, 31, TextAlignmentOptions.TopLeft);
-            _status = Label("TierPromotionStatus", .068f, .13f, .932f, .225f, 27);
+            var statsHost = ExpeditionUi.Rect(PanelRect, "TierPromotionStats", .068f, .232f, .932f, .445f);
+            for (var i = 0; i < Stats.Length; i++)
+            {
+                _stats[i] = new IconLine(statsHost, Stats[i].Icon, 31);
+                _stats[i].SetIcon(ExpeditionTheme.Icon(Stats[i].Icon));
+            }
+
+            _status = Label(PanelRect, "TierPromotionStatus", .068f, .13f, .932f, .225f, 27);
             _confirm = ExpeditionUi.Button(PanelRect, "ConfirmTierPromotion", "ПОВЫСИТЬ", .068f, .045f, .627f, .12f, Confirm, true, 32);
             _back = ExpeditionUi.Button(PanelRect, "CancelTierPromotion", "НАЗАД", .654f, .045f, .932f, .12f, Cancel, false, 28);
         }
@@ -71,33 +112,40 @@ namespace Project.Character.UI
             _name.text = result.DisplayName;
             _name.color = result.ColorDisplayName;
             _transition.text = $"ТИР-{source.Tier}  →  ТИР-{result.Tier}";
-            _sameTier.text = $"{source.DisplayName} · ТИР-{source.Tier}  {Mathf.Min(sameCount, 2)}/2";
-            _sameTier.color = RequirementColor(sameCount >= 2);
+            var itemFallback = ExpeditionTheme.Icon("inventory");
+            _sameTier.SetIcon(catalog.GetDisplayIcon(source) ?? itemFallback);
+            SetRequirement(_sameTier, .66f, $"{source.DisplayName} · ТИР-{source.Tier}  {Mathf.Min(sameCount, 2)}/2", sameCount >= 2);
             var needsPreviousQuality = source.Quality != ItemQualityTier.Normal;
-            _previousQuality.gameObject.SetActive(needsPreviousQuality);
+            _previousQuality.Root.gameObject.SetActive(needsPreviousQuality);
             if (needsPreviousQuality)
             {
                 var previousName = previousQuality != null ? previousQuality.DisplayName : "Предмет предыдущего качества";
-                _previousQuality.text = $"{previousName} · ТИР-{result.Tier}  {(previousOwned ? 1 : 0)}/1";
-                _previousQuality.color = RequirementColor(previousOwned);
+                _previousQuality.SetIcon(catalog.GetDisplayIcon(previousQuality) ?? itemFallback);
+                SetRequirement(_previousQuality, .607f, $"{previousName} · ТИР-{result.Tier}  {(previousOwned ? 1 : 0)}/1", previousOwned);
             }
 
             var tier3 = result.Tier == 3;
-            _boss.gameObject.SetActive(!tier3);
-            _smith.gameObject.SetActive(tier3);
-            _beastbreaker.gameObject.SetActive(tier3);
+            _boss.Root.gameObject.SetActive(!tier3);
+            _smith.Root.gameObject.SetActive(tier3);
+            _beastbreaker.Root.gameObject.SetActive(tier3);
             var gateY = needsPreviousQuality ? .554f : .607f;
             if (tier3)
             {
                 SetRequirement(_smith, gateY, $"«Кузнечный Король» III степени · {(smithMet ? "получено" : "не получено")}", smithMet);
+                var appearanceId = AccountGender.IsFemale ? "beastbreaker-female" : "beastbreaker-male";
+                _beastbreaker.SetIcon(CharacterAppearance.Load(appearanceId, true) ?? ExpeditionTheme.Icon("hero"));
                 SetRequirement(_beastbreaker, gateY - .053f, $"Образ «Укротитель глубин» · {(beastbreakerOwned ? "открыт" : "не открыт")}", beastbreakerOwned);
             }
             else
             {
+                var bossIcon = source.Quality == ItemQualityTier.Legendary
+                    ? ExpeditionTheme.Icon("stat-armor")
+                    : Resources.Load<Sprite>("Expedition/Monsters/Avatars/mine-12-avatar-v1") ?? ExpeditionTheme.Icon("mine");
+                _boss.SetIcon(bossIcon);
                 SetRequirement(_boss, gateY, BossRequirement(source.Quality, bossGateOpen), bossGateOpen);
             }
 
-            _stats.text = StatsPreview(source, result);
+            ShowStats(source, result);
             _status.text = equipped
                 ? "Выбранная вещь входит в пару и останется на герое. Остальные предметы будут израсходованы."
                 : "Выбранная вещь входит в пару и останется в своей ячейке. Остальные предметы будут израсходованы.";
@@ -141,10 +189,9 @@ namespace Project.Character.UI
         private void Confirm() { if (_confirm.interactable) _submit?.Invoke(); }
         private void Cancel() { if (_back.interactable) _cancel?.Invoke(); }
 
-        private TMP_Text Label(string name, float x0, float y0, float x1, float y1, float size,
-            TextAlignmentOptions alignment = TextAlignmentOptions.MidlineLeft)
+        private static TMP_Text Label(Transform parent, string name, float x0, float y0, float x1, float y1, float size)
         {
-            var text = ExpeditionUi.Text(PanelRect, name, "", size, x0, y0, x1, y1, alignment);
+            var text = ExpeditionUi.Text(parent, name, "", size, x0, y0, x1, y1, TextAlignmentOptions.MidlineLeft);
             text.enableAutoSizing = true;
             text.fontSizeMin = size * .8f;
             text.fontSizeMax = size;
@@ -155,11 +202,11 @@ namespace Project.Character.UI
         private static Color RequirementColor(bool met) =>
             met ? new Color32(142, 222, 174, 255) : ExpeditionTheme.Amber;
 
-        private static void SetRequirement(TMP_Text label, float y, string text, bool met)
+        private static void SetRequirement(IconLine row, float y, string text, bool met)
         {
-            ExpeditionUi.SetRect(label.rectTransform, .068f, y, .932f, y + .049f);
-            label.text = text;
-            label.color = RequirementColor(met);
+            row.Place(y, y + .049f);
+            row.Text.text = text;
+            row.Text.color = RequirementColor(met);
         }
 
         private static string BossRequirement(ItemQualityTier quality, bool gateOpen)
@@ -174,29 +221,26 @@ namespace Project.Character.UI
             return $"Босс 12-го этажа · {mine}  ·  {(gateOpen ? "побеждён" : "нужна победа")}";
         }
 
-        private static string StatsPreview(ItemDefinition from, ItemDefinition to)
+        private void ShowStats(ItemDefinition from, ItemDefinition to)
         {
-            var text = new StringBuilder();
-            Append(StatId.Hp, "Здоровье");
-            Append(StatId.Damage, "Урон");
-            Append(StatId.Armor, "Броня");
-            Append(StatId.Healing, "Лечение");
-            Append(StatId.CritChance, "Шанс крита", true);
-            return text.ToString();
-
-            void Append(string stat, string label, bool percent = false)
+            var top = 1f;
+            var height = 1f / Stats.Length;
+            for (var i = 0; i < Stats.Length; i++)
             {
+                var stat = Stats[i].Id;
+                var row = _stats[i];
                 var before = from.GetStatValue(stat);
                 var after = to.GetStatValue(stat);
-                if (before == 0 && after == 0) return;
-                if (text.Length > 0) text.Append('\n');
-                var delta = after - before;
-                text.Append(label).Append("  ").Append(Format(before)).Append("  →  ").Append(Format(after));
-                if (percent)
-                    text.Append($"  <color=#8EDEAE>(+{delta * 100:0.###} п.п.)</color>");
-                else text.Append($"  <color=#8EDEAE>(+{delta:0})</color>");
+                var visible = before != 0 || after != 0;
+                row.Root.gameObject.SetActive(visible);
+                if (!visible) continue;
 
-                string Format(float value) => percent ? $"{value * 100:0.###}%" : $"{value:0}";
+                row.Place(top - height, top);
+                top -= height;
+                var delta = after - before;
+                row.Text.text = stat == StatId.CritChance
+                    ? $"{before * 100:0.###}%  →  {after * 100:0.###}%  <color=#8EDEAE>(+{delta * 100:0.###} п.п.)</color>"
+                    : $"{before:0}  →  {after:0}  <color=#8EDEAE>(+{delta:0})</color>";
             }
         }
     }

@@ -11,12 +11,17 @@ namespace Project.Character.UI
         private const float HoldSeconds = 3f;
         private const int ArtSize = 96;
 
-        // Clockwise outline. Etched shoulders and foot give the glyph a forged metal profile.
-        private static readonly Vector2[] Outline =
+        // Clockwise contours for the forged head and the two filled shaft segments.
+        private static readonly Vector2[][] Segments =
         {
-            new(.484f, .968f), new(.516f, .968f), new(.872f, .548f), new(.84f, .475f),
-            new(.619f, .475f), new(.619f, .072f), new(.58f, .034f), new(.42f, .034f),
-            new(.381f, .072f), new(.381f, .475f), new(.16f, .475f), new(.128f, .548f)
+            new Vector2[]
+            {
+                new(.47f, .94f), new(.53f, .94f), new(.91f, .58f), new(.87f, .51f),
+                new(.76f, .51f), new(.72f, .44f), new(.28f, .44f), new(.24f, .51f),
+                new(.13f, .51f), new(.09f, .58f),
+            },
+            new Vector2[] { new(.22f, .37f), new(.78f, .37f), new(.73f, .23f), new(.27f, .23f) },
+            new Vector2[] { new(.27f, .16f), new(.73f, .16f), new(.68f, .03f), new(.32f, .03f) },
         };
         private static readonly Vector2 Light = new Vector2(-.48f, .88f).normalized;
         private static readonly Color32 Rim = new(57, 28, 16, 255);
@@ -103,10 +108,11 @@ namespace Project.Character.UI
             var inside = false;
             var nearest = float.PositiveInfinity;
             var outward = Vector2.zero;
-            for (var i = 0; i < Outline.Length; i++)
+            foreach (var outline in Segments)
+            for (var i = 0; i < outline.Length; i++)
             {
-                var a = Outline[i];
-                var b = Outline[(i + 1) % Outline.Length];
+                var a = outline[i];
+                var b = outline[(i + 1) % outline.Length];
                 var edge = b - a;
                 if ((a.y > p.y) != (b.y > p.y) && p.x < a.x + edge.x * (p.y - a.y) / edge.y)
                     inside = !inside;

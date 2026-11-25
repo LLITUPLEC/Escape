@@ -115,7 +115,7 @@ namespace Project.Editor
                 new DailyRewardsService.Quest {id="abilities",label="Применить способности в завершённых боях",progress=complete?6:3,target=6,claimed=complete,reward=Reward(75,50)},
                 new DailyRewardsService.Quest {id="pvp",label="Завершить PvP: победить или сделать 3 своих хода",progress=2,target=2,claimed=true,reward=Reward(75,id:"ingot_green",amount:2)},
             },
-            completion_ready = complete, completion_reward = Reward(id:"scroll_pve_bounty"),
+            completion_ready = complete, completion_reward = Reward(matter:13,id:"scroll_pve_bounty"),
         };
         private static string Verify()
         {
@@ -142,6 +142,11 @@ namespace Project.Editor
                         var bonus = panel.Find("DailyCompletionBonus") as RectTransform; Require(bonus != null, "Completion summary is missing.");
                         report.bonusBelowQuests = ScreenRect(bonus).yMax < cards.Min(t => ScreenRect((RectTransform)t).yMin);
                         Require(report.bonusBelowQuests, "Completion bonus is not below all three quests.");
+                        var matter = bonus.Find("BonusMatter");
+                        Require(matter.Find("Amount").GetComponent<TMP_Text>().text == "13" &&
+                            matter.Find("MatterIcon").GetComponent<Image>().sprite == ExpeditionResourceIcons.Get("matter") &&
+                            matter.Find("Formula").GetComponent<TMP_Text>().text == "(3 + уровень героя)",
+                            "Completion bonus must display the server matter amount, original resource icon and level-based formula.");
                         var bars = panel.GetComponentsInChildren<Image>().Where(i => i.name == "DailyQuestProgressFill").ToArray(); report.progressBars = bars.Length;
                         Require(bars.Length == 3, "Progress bars are missing.");
                         for (var i = 0; i < 3; i++) Require(bars[i].type == Image.Type.Filled && Mathf.Approximately(bars[i].fillAmount, Mathf.Clamp01((float)_snapshot.quests[i].progress / _snapshot.quests[i].target)), "Progress bar disagrees with server snapshot.");

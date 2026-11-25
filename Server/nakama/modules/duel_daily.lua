@@ -15,6 +15,9 @@ local function reward(gold, ore, matter, id, amount)
   return {gold=gold or 0, ore=ore or 0, matter=matter or 0,
     items=id and {{def_id=id,amount=amount or 1}} or nil}
 end
+local function completion_reward(matter, rules)
+  return reward(0,0,matter,"scroll_pve_bounty",Gameplay.number(rules,"daily.complete.scroll_pve_bounty",1))
+end
 local LOGIN = {
   reward(150,100), reward(0,0,0,"ingot_green",3), reward(0,0,2),
   reward(0,0,0,"elixir_assault",1), reward(300,200),
@@ -105,7 +108,7 @@ local function stats(uid)
   assert(type(v)=="table", "daily_invalid_stats")
   return v
 end
-local function snapshot(value, summary, day, now, progression,rules)
+local function snapshot(value, summary, day, now, progression,rules,completion_prize)
   local progress = type(summary.daily)=="table" and summary.daily.day==day and summary.daily or {}
   local claimed = value.quest_day==day and value.quest_claimed or {}
   local awarded = type(value.quest_rewards)=="table" and value.quest_rewards or {}
@@ -135,12 +138,17 @@ local function snapshot(value, summary, day, now, progression,rules)
       stops[stop]=login_reward(stop,progression.depth,rules)
     end
   end
+  local completion_claimed=value.completion_day==day
+  if completion_claimed then
+    -- Earlier claims had no matter and did not keep a separate completion reward.
+    completion_prize=value.completion_reward or completion_reward(0,rules)
+  end
   return {ok=true,day=day,now=now,reset_at=(day+1)*86400-10800,
     login={next_day=total%#LOGIN+1,total_claimed=total,
       can_claim=day>(tonumber(value.last_login_day) or -1),claimed_today=claimed_today,rewards=stops},
     quests=rows,reward_difficulty=progression.difficulty,reward_floor=progression.floor,
-    completion_reward=reward(0,0,0,"scroll_pve_bounty",Gameplay.number(rules,"daily.complete.scroll_pve_bounty",1)),
-    completion_ready=all and value.completion_day~=day,completion_claimed=value.completion_day==day}
+    completion_reward=completion_prize,
+    completion_ready=all and not completion_claimed,completion_claimed=completion_claimed}
 end
 local function parse(payload, claim)
   local p = payload
@@ -201,11 +209,13 @@ local function handle(ctx,payload,claim)
       local progress,pv=deps.read_progress(uid)
       assert(type(progress)=="table", "daily_invalid_progress")
       local progression=reward_progress(progress,rules)
-      if not claim then return snapshot(value,summary,today,now,progression,rules) end
+      local level=CFG.clamp_int(progress.level,1,CFG.PVE_MAX_LEVEL)
+      local completion_prize=completion_reward(3+level,rules)
+      if not claim then return snapshot(value,summary,today,now,progression,rules,completion_prize) end
       if today<(tonumber(value.quest_day) or -1) or today<(tonumber(value.last_login_day) or -1) then return {ok=false,err="clock_regression"} end
       local prize
       if p.kind=="login" then
-        if value.last_login_day==today then local r=snapshot(value,summary,today,now,progression,rules);r.already_claimed=true;return r end
+        if value.last_login_day==today then local r=snapshot(value,summary,today,now,progression,rules,completion_prize);r.already_claimed=true;return r end
         local stop=count(value.total_claimed)%#LOGIN+1
         prize=login_reward(stop,progression.depth,rules)
         if stop==1 or not value.login_cycle_rewards then value.login_cycle_rewards={} end
@@ -221,7 +231,7 @@ local function handle(ctx,payload,claim)
           local selected
           for _,q in ipairs(quests(today,progression,rules)) do if q.id==p.quest_id then selected=q end end
           if not selected then return {ok=false,err="unknown_quest"} end
-          if value.quest_claimed[p.quest_id]==true then local r=snapshot(value,summary,today,now,progression,rules);r.already_claimed=true;return r end
+          if value.quest_claimed[p.quest_id]==true then local r=snapshot(value,summary,today,now,progression,rules,completion_prize);r.already_claimed=true;return r end
           local daily=type(summary.daily)=="table" and summary.daily.day==today and summary.daily or {}
           local _, _, reached=quest_progress(selected,daily)
           if not reached then return {ok=false,err="quest_incomplete"} end
@@ -230,14 +240,16 @@ local function handle(ctx,payload,claim)
           value.quest_rewards=value.quest_rewards or {}
           value.quest_rewards[p.quest_id]=prize
         else
-          if value.completion_day==today then local r=snapshot(value,summary,today,now,progression,rules);r.already_claimed=true;return r end
+          if value.completion_day==today then local r=snapshot(value,summary,today,now,progression,rules,completion_prize);r.already_claimed=true;return r end
           for _,q in ipairs(quests(today,progression,rules)) do if not value.quest_claimed[q.id] then return {ok=false,err="quests_unclaimed"} end end
-          prize=reward(0,0,0,"scroll_pve_bounty",Gameplay.number(rules,"daily.complete.scroll_pve_bounty",1)); value.completion_day=today
+          prize=completion_prize
+          value.completion_day=today
+          value.completion_reward=prize
         end
       end
       local committed,response=pcall(grant,uid,value,version,prize,today,now,progress,pv)
       if committed then
-        local result=snapshot(value,summary,today,now,progression,rules)
+        local result=snapshot(value,summary,today,now,progression,rules,completion_prize)
         result.receipt=response
         return result
       end

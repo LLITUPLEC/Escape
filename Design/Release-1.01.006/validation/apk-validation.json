@@ -1,0 +1,25 @@
+{
+  "build_seconds": 1417.5567933999998,
+  "unity_data_entries": 10,
+  "debuggable_attribute_present": false,
+  "manifest_parsed": true,
+  "sha256": "7c878626c137bf88a7b17e1586086a4871b923dded4a28d6779ef2e9c864fb84",
+  "build_warnings": 17,
+  "native_abis": [
+    "arm64-v8a",
+    "armeabi-v7a"
+  ],
+  "version": "1.01.006",
+  "version_code": 46,
+  "signature_verified": true,
+  "signer_sha256": "db747528c865c06eac347c086c251013e29e042e639138a4ffc55b349348bd83",
+  "apk": "Escape-Expedition-1.01.006-20261125-195340.apk",
+  "physical_device_tested": false,
+  "package_id": "ru.prokrust.escape",
+  "date": "2026-11-25T23:18:24+03:00",
+  "build_errors": 0,
+  "bytes": 136092528,
+  "build_result": "Succeeded",
+  "development_build": false,
+  "debuggable": false
+}

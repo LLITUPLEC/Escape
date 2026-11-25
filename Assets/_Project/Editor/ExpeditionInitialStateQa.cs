@@ -254,16 +254,74 @@ namespace Project.Editor
             Set(bridge, "_bettingUiEnabled", true); Invoke(bridge, "UpdatePrizeFooter", new[] { state });
             Check(footer.text == "Возможный приз: 320 золота\nСтавки: верно 2 · неверно 1", "Enabled betting adds only correct/incorrect counts", report);
             Set(state, "phase", "countdown"); Invoke(bridge, "UpdatePrizeFooter", new[] { state });
-            Check(footer.gameObject.activeSelf && footer.text.Contains("320"), "Countdown and in-round waiting retain the prize", report);
+            var countdown = footer.transform.Find("CountdownPrize");
+            var resourcePrize = countdown.Find("ResourcePrize");
+            Check(footer.gameObject.activeSelf && !footer.enabled && countdown.gameObject.activeSelf &&
+                resourcePrize.Find("GoldAmount").GetComponent<TMP_Text>().text == "320" &&
+                resourcePrize.Find("GoldIcon").GetComponent<Image>().sprite == ExpeditionResourceIcons.Get("gold") &&
+                !resourcePrize.Find("OreIcon").gameObject.activeSelf,
+                "Gold countdown uses the original resource icon in place of its word", report);
+
+            var purpleIngot = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_Project/img/resources_hud/ignot_purple.png");
+            var purpleRecipe = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_Project/img/items/blprint_purple.png");
+            Set(bridge, "iconPurpleIngot", purpleIngot); Set(bridge, "iconPurpleRecipe", purpleRecipe);
             Set(state, "kind", "smith"); Set(state, "rules_version", 2); Set(state, "prize_ingots", 7);
+            Set(state, "bet_tier", "purple"); Set(state, "recipe_rarity", "purple");
+            Set(state, "prize_preview_ore", 320); Set(state, "bet_prize_delta_pct", 20);
+            Set(state, "bet_win_pct", 10); Set(state, "bet_loss_pct", 10);
+            var smithPrize = countdown.Find("SmithPrize");
+            foreach (var round in new[] { "qf", "sf", "final" })
+            {
+                Set(state, "next_round", round); Invoke(bridge, "UpdatePrizeFooter", new[] { state });
+                Check(smithPrize.gameObject.activeSelf && purpleIngot != null && purpleRecipe != null &&
+                    smithPrize.Find("IngotAmount").GetComponent<TMP_Text>().text == "Возможный приз: 7" &&
+                    smithPrize.Find("IngotIcon").GetComponent<Image>().sprite == purpleIngot &&
+                    smithPrize.Find("RecipeIcon").GetComponent<Image>().sprite == purpleRecipe &&
+                    resourcePrize.Find("OreIcon").GetComponent<Image>().sprite == ExpeditionResourceIcons.Get("ore"),
+                    $"{round} countdown uses the matching rarity recipe and ingot plus currency icons", report);
+            }
+            var bonus = resourcePrize.Find("PrizeBonus").GetComponent<TMP_Text>();
+            var results = countdown.Find("ForecastResults").GetComponent<TMP_Text>();
+            var rules = countdown.Find("ForecastRules").GetComponent<TMP_Text>();
+            Check(bonus.text == "<color=#97EDA7><b>(+20%)</b></color>" &&
+                results.text == "Ставки: верно <color=#97EDA7><b>2</b></color> · неверно <color=#FF8E7E><b>1</b></color>" &&
+                rules.text == "За верный прогноз +10%, за неверный −10%",
+                "Positive bonus, correct and incorrect counts and separate authoritative rules are styled", report);
+            Set(state, "mead_active", true); Invoke(bridge, "UpdatePrizeFooter", new[] { state });
+            footer.rectTransform.sizeDelta = new Vector2(620, 185);
+            LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)countdown);
+            var mead = (RectTransform)countdown.Find("MeadStatus");
+            Check(resourcePrize.localPosition.y > results.rectTransform.localPosition.y &&
+                results.rectTransform.localPosition.y > rules.rectTransform.localPosition.y &&
+                rules.rectTransform.localPosition.y > mead.localPosition.y &&
+                resourcePrize.Find("GoldIcon").localPosition.x < resourcePrize.Find("OreIcon").localPosition.x,
+                "The five-line footer keeps the rules and Mead distinct with both resource icons inline", report);
+            Set(state, "bet_wins", 0); Set(state, "bet_prize_delta_pct", -10);
             Invoke(bridge, "UpdatePrizeFooter", new[] { state });
-            Check(footer.text.StartsWith("Возможный приз: 7 слитков + рецепт", StringComparison.Ordinal), "Smith v2 footer displays its authoritative ingots and recipe reward", report);
+            Check(bonus.text == "<color=#FF8E7E><b>(−10%)</b></color>" && results.text.Contains("верно 0 ·"),
+                "Negative bonus is red and a zero forecast count is plain", report);
+            Set(bridge, "_bettingUiEnabled", false); Set(state, "bet_prize_delta_pct", 0);
+            Invoke(bridge, "UpdatePrizeFooter", new[] { state });
+            Check(bonus.text == "(0%)" && !results.gameObject.activeSelf && !rules.gameObject.activeSelf,
+                "Zero bonus is plain and disabling forecasts hides results and rules", report);
             Invoke(bridge, "UpdateTournamentSummary", new[] { state });
             Check(!summaryRoot.activeSelf && summaryRoot.GetComponent<TMP_Text>().text == "", "Legacy verbose bottom summary stays hidden", report);
             Set(state, "eliminated", true); Invoke(bridge, "UpdatePrizeFooter", new[] { state });
             Check(!footer.gameObject.activeSelf, "Eliminated tournament does not show an obtainable prize", report);
             Set(state, "eliminated", false); Set(state, "active", false); Invoke(bridge, "UpdatePrizeFooter", new[] { state });
             Check(!footer.gameObject.activeSelf, "Inactive tournament does not show a waiting prize", report);
+
+            var modalHost = ExpeditionUi.Rect(root.transform, "ModalHost", 0, 0, 1, 1);
+            var toggle = ExpeditionUi.Rect(root.transform, "BettingToggle", 0, 0, 1, 1).gameObject.AddComponent<Toggle>();
+            toggle.SetIsOnWithoutNotify(false);
+            toggle.gameObject.AddComponent<ExpeditionBettingToggle>().Build(modalHost);
+            toggle.transform.Find("ExpeditionBettingHelp").GetComponent<Button>().onClick.Invoke();
+            var help = modalHost.Find("ExpeditionBettingHelpModal");
+            Check(!toggle.isOn && help.gameObject.activeSelf && help.GetComponent<Image>().raycastTarget &&
+                ExpeditionUi.Find(help, "Example").GetComponent<TMP_Text>().text.Contains("1 440"),
+                "Help button opens a blocking forecast explanation without changing the betting switch", report);
+            ExpeditionUi.Find(help, "Continue").GetComponent<Button>().onClick.Invoke();
+            Check(!help.gameObject.activeSelf, "Forecast explanation dismisses with its own close button", report);
         }
 
         private static object Get(object owner, string field) => owner.GetType().GetField(field, I).GetValue(owner);

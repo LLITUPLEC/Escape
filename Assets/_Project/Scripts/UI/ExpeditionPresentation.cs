@@ -601,7 +601,7 @@ namespace Project.UI
             {
                 toggle.SetParent(_sceneBody, false);
                 ExpeditionUi.SetRect(toggle, .055f, .194f, .945f, .24f);
-                ExpeditionUi.Ensure<ExpeditionBettingToggle>(toggle.gameObject).Build();
+                ExpeditionUi.Ensure<ExpeditionBettingToggle>(toggle.gameObject).Build(_modalHost);
             }
             // Other decoration belongs to the retired world canvas; its actual modal children can still be raised.
             var oldCanvas = Find("Background2D")?.GetComponent<Canvas>();
@@ -667,9 +667,12 @@ namespace Project.UI
         private Toggle _toggle;
         private Image _track, _thumb;
         private TMP_Text _state;
+        private RectTransform _modalHost;
+        private GameObject _help;
         private bool _last;
-        public void Build()
+        public void Build(RectTransform modalHost)
         {
+            _modalHost = modalHost;
             _toggle = GetComponent<Toggle>();
             if (_toggle == null || _track != null) return;
             var legacy = GetComponent<SwitchToggleVisual>();
@@ -685,7 +688,11 @@ namespace Project.UI
             _toggle.targetGraphic = plate;
             _toggle.graphic = null;
             _toggle.transition = Selectable.Transition.None;
-            ExpeditionUi.Text(transform, "ExpeditionBettingLabel", "Ставки на бои", 30, .025f, .08f, .56f, .92f);
+            var label = ExpeditionUi.Text(transform, "ExpeditionBettingLabel", "Ставки на бои", 30, .025f, .08f, .43f, .92f);
+            label.enableAutoSizing = true;
+            label.fontSizeMin = 22f;
+            label.fontSizeMax = 30f;
+            ExpeditionUi.Button(transform, "ExpeditionBettingHelp", "?", .44f, .035f, .54f, .965f, OpenHelp, false, 32f);
             _state = ExpeditionUi.Text(transform, "ExpeditionBettingState", "", 23, .55f, .08f, .78f, .92f, TextAlignmentOptions.Right);
             _state.margin = Vector4.zero;
             _track = ExpeditionUi.Fill(transform, "ExpeditionBettingTrack", .82f, .32f, .975f, .68f, ExpeditionTheme.Teal);
@@ -694,6 +701,50 @@ namespace Project.UI
             _toggle.onValueChanged.AddListener(Refresh);
             Refresh(_toggle.isOn);
         }
+
+        private void OpenHelp()
+        {
+            if (_modalHost == null) return;
+            if (_help == null)
+            {
+                var dim = ExpeditionUi.Fill(_modalHost, "ExpeditionBettingHelpModal", 0, 0, 1, 1, new Color(.015f, .025f, .03f, .87f));
+                dim.raycastTarget = true;
+                _help = dim.gameObject;
+                var safe = ExpeditionUi.Rect(dim.transform, "SafeArea", 0, 0, 1, 1);
+                safe.gameObject.AddComponent<ExpeditionSafeArea>();
+                var panel = ExpeditionUi.Panel(safe, "BettingHelpPanel", .075f, .25f, .925f, .75f);
+                var title = HelpText(panel.transform, "Title", "Как работают ставки", 42f, .81f, .95f);
+                title.color = ExpeditionTheme.Amber;
+                title.fontStyle = FontStyles.Bold;
+
+                HelpText(panel.transform, "Rules", "Перед четвертьфиналом и полуфиналом выберите победителя в чужих парах. Прогнозы бесплатны. До начала боя их можно изменить или снять.\n\nВерный прогноз увеличивает приз чемпиона в золоте и руде, неверный уменьшает. Проценты указаны под сеткой.", 31f, .42f, .79f);
+
+                var example = ExpeditionUi.Fill(panel.transform, "ExamplePanel", .055f, .18f, .945f, .41f, new Color32(14, 37, 42, 230));
+                var exampleTitle = HelpText(example.transform, "ExampleTitle", "Пример при +10% и −10%", 29f, .62f, .92f);
+                exampleTitle.color = ExpeditionTheme.Amber;
+                exampleTitle.fontStyle = FontStyles.Bold;
+                HelpText(example.transform, "Example", "Три верных прогноза и один неверный дают +20%. Приз чемпиона вырастет с 1 200 до 1 440 золота.", 29f, .07f, .62f);
+                ExpeditionUi.Button(panel.transform, "Continue", "Понятно", .29f, .045f, .71f, .155f, CloseHelp, false, 31f);
+                if (Application.isPlaying) panel.gameObject.AddComponent<ExpeditionPanelArrival>();
+            }
+
+            _help.transform.SetAsLastSibling();
+            _help.SetActive(true);
+        }
+
+        private static TMP_Text HelpText(Transform parent, string name, string value, float size, float lower, float upper)
+        {
+            var text = ExpeditionUi.Text(parent, name, value, size, .055f, lower, .945f, upper);
+            text.margin = Vector4.zero;
+            text.enableAutoSizing = true;
+            text.fontSizeMin = size * .70f;
+            text.fontSizeMax = size;
+            return text;
+        }
+
+        private void CloseHelp() { if (_help != null) _help.SetActive(false); }
+        private void OnDisable() => CloseHelp();
+
         private void LateUpdate()
         {
             // Some arena flows restore the saved preference with SetIsOnWithoutNotify.

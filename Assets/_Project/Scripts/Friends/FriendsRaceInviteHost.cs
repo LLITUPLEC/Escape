@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Threading;
 using Project.Achievements;
 using Project.Match3;
@@ -40,6 +41,7 @@ namespace Project.Friends
         private CancellationTokenSource _acceptLifetime;
         private Coroutine _inviteTickRoutine;
         private string _launchingMatchId;
+        private readonly Queue<(string Id, long Until)> _recentCancellations = new();
 
         private static readonly string[] MatchScenes = { "DuelMatch3" };
 
@@ -128,7 +130,7 @@ namespace Project.Friends
                 if (code == NotificationCodeInvite)
                 {
                     var msg = JsonUtility.FromJson<RaceInviteNotif>(contentJson);
-                    if (msg == null || string.IsNullOrWhiteSpace(msg.invite_id)) return;
+                    if (msg == null || string.IsNullOrWhiteSpace(msg.invite_id) || WasCancelled(msg.invite_id)) return;
                     ShowIncomingInvite(msg);
                 }
                 else if (code == NotificationCodeUpdate)
@@ -167,6 +169,8 @@ namespace Project.Friends
                     }
                     else if (string.Equals(msg.status, "cancelled", StringComparison.OrdinalIgnoreCase))
                     {
+                        if (!string.IsNullOrEmpty(msg.invite_id) && !WasCancelled(msg.invite_id))
+                            _recentCancellations.Enqueue((msg.invite_id, UnixNow() + 60));
                         if (!string.IsNullOrEmpty(_pendingInviteId)
                             && !string.IsNullOrEmpty(msg.invite_id)
                             && !string.Equals(_pendingInviteId, msg.invite_id, StringComparison.Ordinal))
@@ -187,15 +191,26 @@ namespace Project.Friends
             }
         }
 
+        private bool WasCancelled(string inviteId)
+        {
+            var now = UnixNow();
+            while (_recentCancellations.Count > 0 && _recentCancellations.Peek().Until <= now)
+                _recentCancellations.Dequeue();
+            foreach (var cancelled in _recentCancellations)
+                if (cancelled.Id == inviteId) return true;
+            return false;
+        }
+
         private void ShowIncomingInvite(RaceInviteNotif msg)
         {
+            var now = UnixNow();
+            if (msg.expires_at > 0 && msg.expires_at <= now) return;
             if (_pendingInviteId != msg.invite_id) _acceptLifetime?.Cancel();
             RefreshInviteCardBounds();
             _pendingInviteId = msg.invite_id;
             _pendingKind = msg.kind == "duel" ? "duel" : "race";
             _pendingFromUsername = string.IsNullOrWhiteSpace(msg.from_username) ? "Друг" : msg.from_username.Trim();
             // long: float unix теряет точность (~128с) и мог мгновенно «протухать» TTL.
-            var now = UnixNow();
             _inviteExpiresAtUnix = msg.expires_at > now ? msg.expires_at : (now + 60);
 
             if (_inviteTitle != null) _inviteTitle.text = InviteTitle(_pendingKind);

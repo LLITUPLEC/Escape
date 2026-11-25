@@ -1,0 +1,19 @@
+{
+  "passed": true,
+  "backups": [
+    {
+      "name": "escape-20261125T010000Z.dump.age",
+      "createdUtc": "2026-11-25T01:00:00+00:00",
+      "bytes": 230814,
+      "sha256": "f44593203e22f77301ad72fee4e21bb404aa66d1e8b1850ca11856b731d77bff",
+      "sha256Verified": true
+    },
+    {
+      "name": "escape-20261125T202221Z.dump.age",
+      "createdUtc": "2026-11-25T20:22:21+00:00",
+      "bytes": 231547,
+      "sha256": "370cfde6a3150f2456cb642abe8c145ac8b9ed7eb230cae3e3ae99b01431c156",
+      "sha256Verified": true
+    }
+  ]
+}

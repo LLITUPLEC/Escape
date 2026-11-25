@@ -16,6 +16,7 @@ local Guidance = runtime_lua_require("modules.duel_player_guidance", "duel_playe
 local PublicAppearance = runtime_lua_require("modules.duel_public_appearance", "duel_public_appearance")
 local ResourceMedals = runtime_lua_require("modules.duel_resource_medals", "duel_resource_medals")
 local Lifecycle = runtime_lua_require("modules.duel_match3_lifecycle", "duel_match3_lifecycle")
+local FriendsAdmission = runtime_lua_require("modules.duel_friends_admission", "duel_friends_admission")
 
 --- Турнир арены (отдельный chunk — не упирается в лимит локалей duel_match3.lua).
 return function(deps)
@@ -968,6 +969,14 @@ local function user_tournament(uid, registry)
   if legacy and legacy.tid and legacy.tid ~= "" then return legacy.tid, normalize_kind(legacy.kind) end
   return nil
 end
+local function is_registered(uid)
+  local registry = read_registry()
+  local ref = tidy_user(registry, uid)
+  if ref then return true end
+  local tid = user_tournament(uid, registry)
+  local T = tid and load_tournament(tid)
+  return T and T.phase ~= "done" and not (T.eliminated and T.eliminated[uid]) or false
+end
 local function active_mead(uid)
   local tid = user_tournament(uid)
   local T = tid and load_tournament(tid)
@@ -1121,6 +1130,7 @@ local duel_arena_queue_join = checked_rpc("duel_arena_queue_join", function(uid,
   local account = nk.account_get_id(uid)
   local display = account and account.user and tostring(account.user.username or "Игрок") or "Игрок"
   local current = Settings.read()
+  local capacity_reserved = false
   local registry, result = transact(QUEUES, "state", empty_registry, function(value, writes)
     local ref = tidy_user(value, uid)
     if ref then return false, { ok = false, err = ref.tid and "already_in_tournament" or "already_in_queue" } end
@@ -1137,7 +1147,11 @@ local duel_arena_queue_join = checked_rpc("duel_arena_queue_join", function(uid,
       displayed_terms = Settings.terms(Settings.arena_profile(nil, kind, bet))
     end
     if displayed_terms ~= Settings.terms(rules) then return false, {ok=false,err="arena_offer_changed"} end
-    if deps.capacity and not deps.capacity.before(uid,"arena",p.capacity_request_id) then return false,deps.capacity.queued() end
+    if not FriendsAdmission.prepare_arena_join(uid, writes) then return false, {ok=false,err="friendly_match_busy"} end
+    if deps.capacity then
+      if not deps.capacity.before(uid,"arena",p.capacity_request_id) then return false,deps.capacity.queued() end
+      capacity_reserved = true
+    end
     local cost, joining_sheet
     if kind == ARENA_KIND_SMITH then
       local sheet = read_character_sheet(uid)
@@ -1173,9 +1187,10 @@ local duel_arena_queue_join = checked_rpc("duel_arena_queue_join", function(uid,
     if joining_sheet then writes[#writes + 1] = build_sheet_write(uid, joining_sheet) end
     return true, { ok = true, entry_cost = cost }
   end)
+  if capacity_reserved then deps.capacity.cancel(uid,"arena",p.capacity_request_id) end
   if not result or result.ok ~= true then return result end
   local q = get_queue(registry, kind, bet)
-  if deps.capacity then deps.capacity.cancel(uid,"arena",p.capacity_request_id) end
+  if deps.cancel_tournament_invites then deps.cancel_tournament_invites(uid) end
   return { ok = true, queue_count = #q.entries, queue_max = ARENA_QUEUE_MAX, bet_tier = bet,
     in_tournament = registry.users[uid] and registry.users[uid].tid ~= nil, arena_kind = kind,
     entry_cost = result.entry_cost }
@@ -1376,6 +1391,7 @@ local function final_prize_for_winner(tid, uid, kind, bet)
   return arena_apply_bets_to_prize(kind, bet, delta_pct)
 end
   return { mirror_commit = mirror_commit, on_match_created = on_match_created, on_match_finished = on_match_finished,
+    is_registered = is_registered,
     final_prize_for_kind_and_bet = final_prize_for_kind_and_bet, final_prize_for_winner = final_prize_for_winner,
     active_mead = active_mead,
     duel_arena_queue_join = duel_arena_queue_join, duel_arena_queue_leave = duel_arena_queue_leave,

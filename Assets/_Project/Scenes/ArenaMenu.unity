@@ -1568,6 +1568,9 @@ MonoBehaviour:
   iconPurpleIngot: {fileID: 21300000, guid: 1f9390c45328ae44cb6b21a35aa460e5, type: 3}
   iconOre: {fileID: 21300000, guid: 4117ca6c4d60e134b93ac2a590e01610, type: 3}
   iconGold: {fileID: 21300000, guid: 252680e895ebebf438871bb0f6e2ba3d, type: 3}
+  iconGreenRecipe: {fileID: 21300000, guid: ce99ab9000f77784489a4cffa7bf3876, type: 3}
+  iconBlueRecipe: {fileID: 21300000, guid: a54c4697d60bd4544b29b946f71c89f3, type: 3}
+  iconPurpleRecipe: {fileID: 21300000, guid: 7d658a37e9d3c8143945c0cf4a7f5afa, type: 3}
   iconBetPanelClear: {fileID: 21300000, guid: e957ab7f31a09fc4381239deb609b57d, type: 3}
   iconBetRow1: {fileID: 21300000, guid: 72f475e1af9b18a479495dbe549408fc, type: 3}
   iconBetRow2: {fileID: 21300000, guid: 1954e9cbdacf42f4c99be64690c1072a, type: 3}
