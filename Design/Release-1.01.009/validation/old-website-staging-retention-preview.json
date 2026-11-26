@@ -1,0 +1,12 @@
+{
+  "version": "1.01.007",
+  "archivedFiles": 32,
+  "applied": false,
+  "stagingDirectory": "escape101007-b786283be9714b8e9a1538d54a445388",
+  "archive": "escape101007-b786283be9714b8e9a1538d54a445388.tar.gz",
+  "archiveSha256": "e5965421abfba9f1ec97d3f1fcad22ffadeaea635a0aa3ae1ada0ea0a67565e9",
+  "verifiedRetained": [
+    "1.01.009",
+    "1.01.008"
+  ]
+}

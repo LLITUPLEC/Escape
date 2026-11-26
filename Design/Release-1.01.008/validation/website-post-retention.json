@@ -1,0 +1,9 @@
+{
+  "passed": true,
+  "checkedAtUtc": "2026-11-26T17:29:21.8645011+00:00",
+  "status": {
+    "Escape-1.01.008-fbdc2d8ec703.apk": 200,
+    "Escape-1.01.007-3123c59fe88e.apk": 200,
+    "Escape-1.01.006-7c878626c137.apk": 404
+  }
+}

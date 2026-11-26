@@ -327,8 +327,7 @@ namespace Project.UI
                 rule.raycastTarget = false;
                 rule.color = ExpeditionTheme.Amber;
                 _navRules[i] = rule;
-                if (i == 4 && _scene.name == "MainMenu")
-                    button.gameObject.AddComponent<WorkshopNavigationBadge>();
+                if (i == 4) WorkshopNavigationBadge.Bind(button, _scene.name == "MainMenu");
             }
             SetNavigation(_scene.name == "MineScene" ? -1 : _scene.name == "WorkshopScene" ? 4 : _scene.name == "ArenaMenu" ? 3 : 0);
         }
@@ -1205,10 +1204,10 @@ namespace Project.UI
             if (profile?.progression == null || !LocalAccountCacheScope.IsCurrent(profile.progression.localAccountScope)) return;
             _confirmedCharacter = profile;
             _characterRevision++;
+            WorkshopNavigationBadge.Remember(profile);
             if (_snapshot == null) return;
             MergeCharacter(_snapshot, profile);
             ApplyHeaderValues(_snapshot.level, _snapshot.xp, _snapshot.username, _snapshot.resources, _accountScope);
-            WorkshopNavigationBadge.Remember(_accountScope, _snapshot.workshop_ready_at);
             _menu?.DisplayShelterSnapshot(_snapshot);
         }
         private void SetXpFraction(float fraction)

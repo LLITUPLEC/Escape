@@ -27,24 +27,26 @@ namespace Project.Character.UI
         private const float MaterialsTop = .414f;
 
         public struct MaterialState { public Sprite icon; public string name; public long owned, required; }
-        public struct PrerequisiteState { public Sprite icon; public string name; public ItemQualityTier quality; public bool owned; }
+        public struct PrerequisiteState { public Sprite icon; public string name; public ItemQualityTier quality; public int tier; public bool owned; }
         public struct Blueprint
         {
             public string outputId, name, category, ownership;
-            public int slot;
+            public int slot, tier;
             public Sprite icon;
             public Color accent;
-            public bool learned, unread, owned;
+            public bool learned, unread, owned, craftable;
         }
         public struct RushChoice
         {
-            public string definitionId, title, cost, duration, after;
+            public string definitionId, title, cost;
             public Sprite icon;
-            public bool available;
+            public int seconds, maxCount, goldPerUse;
+            public long availableGold;
+            public bool legacyGold;
         }
         public struct Job
         {
-            public int slot;
+            public int slot, tier;
             public string title, remaining;
             public Sprite icon;
             public ItemQualityTier? quality;
@@ -70,8 +72,8 @@ namespace Project.Character.UI
         private sealed class RushRow
         {
             public Button button;
-            public Image icon, frame;
-            public TMP_Text title, cost, duration;
+            public Image icon, frame, selectedRail;
+            public TMP_Text title, cost, duration, selected;
         }
 
         private readonly MaterialCard[] _materials = new MaterialCard[4];
@@ -83,22 +85,25 @@ namespace Project.Character.UI
         private static readonly string[] BlueprintGroups = { "Шлемы", "Наплечники", "Нагрудники", "Перчатки", "Поножи", "Обувь", "Левое оружие", "Правое оружие", "Реликвии" };
         private readonly Button[] _filters = new Button[EquipmentSlots.Count + 1];
         private readonly Image[] _filterFrames = new Image[EquipmentSlots.Count + 1];
-        private int _filter = -1, _activeSlot = -1, _selectedRush = -1;
-        private bool _built, _showBlueprints, _catalogOpened;
+        private int _filter = -1, _activeSlot = -1, _selectedRush = -1, _rushCount, _rushRemaining;
+        private bool _built, _showBlueprints, _catalogOpened, _craftableOnly;
         private RectTransform _recipePanel, _recipeScroll, _shelf, _workbench, _jobDetail, _jobShelf, _ribbonTrack, _ribbonFill, _prerequisite;
         private RectTransform _catalogContent, _recipeOverlay, _rushOverlay;
         private RectTransform _forgeStage;
         private Image _forgeAnvil;
         private Text _recipeHeader;
         private TMP_Text _shelfTitle, _emptyShelf, _itemTitle, _stats, _details, _duration, _note, _recipeFeedback;
-        private TMP_Text _jobTitle, _jobTimer, _readyLabel, _prerequisiteText, _activeItemTitle, _activeDescription, _jobNote, _rushItem, _rushPreview;
+        private TMP_Text _jobTitle, _jobTimer, _readyLabel, _prerequisiteText, _activeItemTitle, _activeDescription, _jobNote;
+        private TMP_Text _rushItem, _rushBefore, _rushAfter, _rushCountLabel, _rushUnavailable, _rushLegacyNote;
+        private RectTransform _rushQuantity;
         private Image _itemIcon, _itemAccent, _jobIcon, _activeItemIcon, _prerequisiteIcon, _workbenchUnderline, _blueprintsUnderline;
         private Button _openCraft, _claimReady, _workbenchTab, _blueprintsTab, _confirmRush, _browseBlueprints;
+        private Button _craftableFilter, _rushLess, _rushMore;
         private ScrollRect _catalogScroll;
         private Action<string> _chooseBlueprint;
         private Action<int> _chooseJob;
         private Action<bool> _changedTab;
-        private Action<string> _acceptedRush;
+        private Action<string, int> _acceptedRush;
         private string _jobActionFeedback;
 
         public RectTransform RecipePanel => _recipePanel;
@@ -192,7 +197,13 @@ namespace Project.Character.UI
         private void BuildBlueprintShelf(Transform safe)
         {
             _shelf = Plate(safe, "BlueprintShelf", .024f, .142f, .976f, .833f);
-            _shelfTitle = Label(_shelf, "BlueprintHeading", "Каталог чертежей", 35, Ivory, .036f, .927f, .967f, .985f, bold: true);
+            _shelfTitle = Label(_shelf, "BlueprintHeading", "Каталог чертежей", 30, Ivory, .036f, .927f, .665f, .985f, bold: true);
+            _craftableFilter = ExpeditionUi.Button(_shelf, "BlueprintFilterCraftable", "Можно создать",
+                .685f, .928f, .969f, .983f, () =>
+                {
+                    _craftableOnly = !_craftableOnly;
+                    DrawCatalog(true);
+                }, false, 22);
             for (var i = 0; i < _filters.Length; i++)
             {
                 var slot = i - 1;
@@ -341,31 +352,48 @@ namespace Project.Character.UI
         private void BuildRushConfirmation(Transform safe)
         {
             _rushOverlay = CreateOverlay(safe, "RushConfirmation", CloseRushConfirmation);
-            var card = Plate(_rushOverlay, "RushCard", .055f, .214f, .945f, .786f);
+            var card = Plate(_rushOverlay, "RushCard", .055f, .181f, .945f, .819f);
             card.GetComponent<Image>().raycastTarget = true;
-            Label(card, "RushTitle", "Ускорить изготовление", 43, Ivory, .06f, .876f, .94f, .964f,
+            Label(card, "RushTitle", "Ускорить изготовление", 43, Ivory, .06f, .906f, .94f, .975f,
                 TextAlignmentOptions.Center, true);
-            _rushItem = Label(card, "RushItem", "", 29, Muted, .075f, .803f, .925f, .874f, TextAlignmentOptions.Center);
+            _rushItem = Label(card, "RushItem", "", 29, Muted, .075f, .842f, .925f, .906f, TextAlignmentOptions.Center);
             for (var i = 0; i < _rushRows.Length; i++)
             {
                 var choice = i;
-                var top = .775f - .135f * i;
-                var button = ExpeditionUi.Button(card, "RushOption_" + i, "", .06f, top - .116f, .94f, top,
+                var top = .827f - .115f * i;
+                var button = ExpeditionUi.Button(card, "RushOption_" + i, "", .06f, top - .103f, .94f, top,
                     () => SelectRush(choice), false, 30);
+                button.transition = Selectable.Transition.None;
                 _rushRows[i] = new RushRow
                 {
                     button = button,
                     icon = Picture(button.transform, "Icon", null, .020f, .165f, .136f, .835f),
                     title = Label(button.transform, "Name", "", 33, Ivory, .159f, .45f, .742f, .92f, bold: true),
                     cost = Label(button.transform, "Cost", "", 24, Muted, .160f, .10f, .735f, .46f),
-                    duration = Label(button.transform, "Duration", "", 31, Amber, .754f, .12f, .958f, .88f,
+                    duration = Label(button.transform, "Duration", "", 31, Amber, .754f, .36f, .958f, .91f,
                         TextAlignmentOptions.MidlineRight, true),
+                    selected = Label(button.transform, "Selected", "ВЫБРАНО", 21, Teal,
+                        .72f, .07f, .958f, .36f, TextAlignmentOptions.MidlineRight, true),
+                    selectedRail = ExpeditionUi.Fill(button.transform, "SelectedRail", .017f, .20f, .025f, .80f, Teal),
                     frame = Rim(button.transform, .006f, .041f, .994f, .959f),
                 };
             }
-            _rushPreview = Label(card, "RushPreview", "", 27, Teal, .06f, .145f, .94f, .235f, TextAlignmentOptions.Center);
-            ExpeditionUi.Button(card, "RushCancel", "Отмена", .06f, .045f, .484f, .139f, CloseRushConfirmation, false, 30);
-            _confirmRush = ExpeditionUi.Button(card, "RushConfirm", "Ускорить", .515f, .045f, .94f, .139f, AcceptRush, true, 30);
+            _rushQuantity = ExpeditionUi.Rect(card, "RushQuantity", .185f, .275f, .815f, .357f);
+            _rushLess = ExpeditionUi.Button(_rushQuantity, "RushLess", "−", 0, 0, .23f, 1, () => ChangeRushCount(-1), false, 43);
+            _rushMore = ExpeditionUi.Button(_rushQuantity, "RushMore", "+", .77f, 0, 1, 1, () => ChangeRushCount(1), false, 43);
+            _rushCountLabel = Label(_rushQuantity, "RushCount", "", 40, Ivory, .24f, 0, .76f, 1, TextAlignmentOptions.Center, true);
+            _rushLegacyNote = Label(_rushQuantity, "RushLegacyNote", "Платежи по очереди", 18, Muted,
+                .24f, 0, .76f, .27f, TextAlignmentOptions.Center);
+            _rushLegacyNote.gameObject.SetActive(false);
+            _rushUnavailable = Label(card, "RushUnavailable", "Не хватает золота или ускорителей.", 25, Muted,
+                .06f, .275f, .94f, .357f, TextAlignmentOptions.Center);
+            Label(card, "RushBeforeCaption", "Оставшееся время", 23, Muted, .06f, .22f, .47f, .257f, TextAlignmentOptions.Center);
+            Label(card, "RushAfterCaption", "После ускорения", 23, Muted, .53f, .22f, .94f, .257f, TextAlignmentOptions.Center);
+            _rushBefore = Label(card, "RushBefore", "", 51, Ivory, .06f, .126f, .46f, .222f, TextAlignmentOptions.Center, true);
+            Label(card, "RushArrow", "→", 35, Muted, .465f, .126f, .535f, .222f, TextAlignmentOptions.Center);
+            _rushAfter = Label(card, "RushAfter", "", 51, Teal, .54f, .126f, .94f, .222f, TextAlignmentOptions.Center, true);
+            ExpeditionUi.Button(card, "RushCancel", "Отмена", .06f, .042f, .484f, .119f, CloseRushConfirmation, false, 30);
+            _confirmRush = ExpeditionUi.Button(card, "RushConfirm", "Ускорить", .515f, .042f, .94f, .119f, AcceptRush, true, 30);
             CloseRushConfirmation();
         }
 
@@ -419,6 +447,7 @@ namespace Project.Character.UI
         public void SetBlueprints(IReadOnlyList<Blueprint> blueprints, bool resetScroll)
         {
             _blueprints = blueprints ?? Array.Empty<Blueprint>();
+            if (resetScroll) _craftableOnly = false;
             if (resetScroll || _filter >= 0 && !_blueprints.Any(row => row.slot == _filter)) _filter = -1;
             DrawCatalog(resetScroll);
         }
@@ -444,7 +473,10 @@ namespace Project.Character.UI
             var learned = _blueprints.Count(recipe => recipe.learned);
             _shelfTitle.text = $"Изучено {learned} из {_blueprints.Count}" + (highlighted > 0 ? $"    Новые · {highlighted}" : "");
             _blueprintsTab.GetComponentInChildren<TMP_Text>().text = highlighted > 0 ? $"Чертежи · {highlighted}" : "Чертежи";
-            _emptyShelf.gameObject.SetActive(_blueprints.Count == 0);
+            ExpeditionUi.StyleButton(_craftableFilter, _craftableOnly, 22);
+            var entries = _blueprints.Where(row => (!_craftableOnly || row.craftable) && (_filter < 0 || row.slot == _filter));
+            _emptyShelf.text = _craftableOnly ? "Сейчас нет доступных рецептов." : "Каталог чертежей пока недоступен.";
+            _emptyShelf.gameObject.SetActive(!entries.Any());
             for (var i = 0; i < _filters.Length; i++)
             {
                 var slot = i - 1;
@@ -455,8 +487,7 @@ namespace Project.Character.UI
                 _filterFrames[i].color = selected ? Teal : button.interactable ? Muted : new Color32(86, 107, 106, 255);
                 button.GetComponentInChildren<TMP_Text>().color = selected ? Teal : button.interactable ? Ivory : Muted;
             }
-            var groups = _blueprints.Where(row => _filter < 0 || row.slot == _filter)
-                .GroupBy(row => row.slot).OrderBy(group => group.Key);
+            var groups = entries.GroupBy(row => row.slot).OrderBy(group => group.Key);
             foreach (var group in groups)
             {
                 var heading = Label(_catalogContent, "BlueprintCategory_" + group.Key, $"{BlueprintGroups[group.Key]} · {group.Count()}",
@@ -489,6 +520,7 @@ namespace Project.Character.UI
                 () => _chooseBlueprint?.Invoke(recipe.outputId), false, 28);
             if (!recipe.learned) button.targetGraphic.color = new Color32(140, 149, 149, 255);
             var icon = Picture(button.transform, "RecipeResultIcon", recipe.icon, .024f, .095f, .136f, .905f);
+            EquipmentItemGlow.Present(icon, recipe.accent, recipe.tier);
             if (!recipe.learned) icon.color = new Color32(182, 186, 186, 208);
             Label(button.transform, "ItemName", recipe.name, 32, recipe.learned ? RarityNameColor(recipe.accent) : LockedText,
                 .153f, .394f, .703f, .94f, bold: true);
@@ -514,28 +546,31 @@ namespace Project.Character.UI
             if (_recipeOverlay.gameObject.activeSelf) _recipeFeedback.text = message;
         }
 
-        public void OpenRushConfirmation(string item, ItemQualityTier? quality, IReadOnlyList<RushChoice> choices, Action<string> accept)
+        public void OpenRushConfirmation(string item, ItemQualityTier? quality, IReadOnlyList<RushChoice> choices,
+            int remaining, Action<string, int> accept)
         {
             _rushItem.text = item;
             _rushItem.color = ItemNameColor(quality);
             _acceptedRush = accept;
             _rushChoices = choices;
+            _rushRemaining = remaining;
             SetJobFeedback(null);
             var firstAvailable = -1;
             for (var i = 0; i < _rushRows.Length; i++)
             {
                 var row = _rushRows[i];
                 var choice = choices[i];
-                row.button.interactable = choice.available;
+                var available = choice.maxCount > 0;
+                row.button.interactable = available;
                 row.icon.sprite = choice.icon;
                 row.icon.enabled = choice.icon != null;
                 row.title.text = choice.title;
-                row.title.color = choice.available ? Ivory : LockedText;
+                row.title.color = available ? Ivory : LockedText;
                 row.cost.text = choice.cost;
-                row.cost.color = choice.available ? Muted : LockedText;
-                row.duration.text = choice.duration;
-                row.duration.color = choice.available ? Amber : LockedText;
-                if (firstAvailable < 0 && choice.available) firstAvailable = i;
+                row.cost.color = available ? Muted : LockedText;
+                row.duration.text = "−" + WorkshopSceneController.FormatJobTime(choice.seconds);
+                row.duration.color = available ? Amber : LockedText;
+                if (firstAvailable < 0 && available) firstAvailable = i;
             }
             SelectRush(firstAvailable);
             _rushOverlay.gameObject.SetActive(true);
@@ -544,12 +579,69 @@ namespace Project.Character.UI
 
         private void SelectRush(int index)
         {
-            if (index >= 0 && !_rushChoices[index].available) return;
+            if (index >= 0 && (index >= _rushChoices.Count || _rushChoices[index].maxCount <= 0)) return;
+            if (_selectedRush != index) _rushCount = 1;
             _selectedRush = index;
             for (var i = 0; i < _rushRows.Length; i++)
-                _rushRows[i].frame.color = i == index ? Teal : new Color(0, 0, 0, 0);
-            _rushPreview.text = index >= 0 ? _rushChoices[index].after : "Не хватает золота или ускорителей.";
-            _confirmRush.interactable = index >= 0;
+            {
+                var row = _rushRows[i];
+                var selected = i == index;
+                row.frame.color = selected ? Teal : Color.clear;
+                row.selected.gameObject.SetActive(selected);
+                row.selectedRail.enabled = selected;
+                row.button.targetGraphic.color = selected ? new Color32(181, 255, 244, 255) :
+                    row.button.interactable ? Color.white : new Color32(120, 134, 136, 255);
+            }
+            RefreshRushPreview();
+        }
+
+        public void SetRushRemaining(int remaining)
+        {
+            if (!_rushOverlay.gameObject.activeSelf || _rushRemaining == remaining) return;
+            _rushRemaining = remaining;
+            RefreshRushPreview();
+        }
+
+        private void ChangeRushCount(int delta)
+        {
+            if (_selectedRush < 0) return;
+            _rushCount += delta;
+            RefreshRushPreview();
+        }
+
+        private void RefreshRushPreview()
+        {
+            var choice = _selectedRush < 0 ? default : _rushChoices[_selectedRush];
+            var useful = choice.seconds <= 0 || _rushRemaining <= 0 ? 0 : 1 + (_rushRemaining - 1) / choice.seconds;
+            var limit = Mathf.Min(choice.maxCount, useful);
+            _rushCount = Mathf.Clamp(_rushCount, 1, Mathf.Max(1, limit));
+            _rushQuantity.gameObject.SetActive(_selectedRush >= 0);
+            _rushCountLabel.text = choice.goldPerUse > 0 ? $"×{_rushCount}" : $"{_rushCount} шт.";
+            var showLegacyNote = choice.legacyGold && _rushCount > 1;
+            if (_rushLegacyNote.gameObject.activeSelf != showLegacyNote)
+            {
+                _rushLegacyNote.gameObject.SetActive(showLegacyNote);
+                ExpeditionUi.SetRect(_rushCountLabel.rectTransform, .24f, showLegacyNote ? .24f : 0, .76f, 1);
+            }
+            _rushLess.interactable = _rushCount > 1;
+            _rushMore.interactable = _rushCount < limit;
+            _rushUnavailable.gameObject.SetActive(_selectedRush < 0);
+            _rushBefore.text = WorkshopSceneController.FormatJobTime(_rushRemaining);
+            var future = Math.Max(0, _rushRemaining - (long)choice.seconds * _rushCount);
+            _rushAfter.text = _selectedRush < 0 ? "—" : WorkshopSceneController.FormatJobTime((int)future);
+            _confirmRush.interactable = limit > 0;
+
+            for (var i = 0; i < _rushChoices.Count; i++)
+            {
+                var offer = _rushChoices[i];
+                if (offer.goldPerUse <= 0) continue;
+                var selected = i == _selectedRush;
+                var row = _rushRows[i];
+                row.cost.text = selected
+                    ? $"{((long)offer.goldPerUse * _rushCount).ToString("N0", Russian)} золота · есть {offer.availableGold.ToString("N0", Russian)}"
+                    : offer.cost;
+                row.duration.text = "−" + WorkshopSceneController.FormatJobTime(selected ? _rushRemaining - (int)future : offer.seconds);
+            }
         }
 
         public void CloseRushConfirmation()
@@ -562,11 +654,12 @@ namespace Project.Character.UI
 
         private void AcceptRush()
         {
-            if (_selectedRush < 0) return;
+            if (_selectedRush < 0 || !_confirmRush.interactable) return;
             var accept = _acceptedRush;
             var definition = _rushChoices[_selectedRush].definitionId;
+            var count = _rushCount;
             CloseRushConfirmation();
-            accept?.Invoke(definition);
+            accept?.Invoke(definition, count);
         }
 
         private static ScrollRect BuildScroll(Image viewport, string contentName, float spacing, out RectTransform content)
@@ -597,6 +690,7 @@ namespace Project.Character.UI
             _openCraft.interactable = _activeSlot >= 0;
             _jobIcon.sprite = active.icon != null ? active.icon : ExpeditionTheme.Icon("anvil");
             _jobIcon.enabled = _jobIcon.sprite != null;
+            ApplyJobGlow(_jobIcon, active.quality, active.tier);
             _jobTitle.text = running > 0 ? "В работе · " + StyledItemName(active.title, active.quality) + (running > 1 ? $" +{running - 1}" : "") :
                 ready > 0 ? "Готово к получению" : "Верстак свободен";
             _jobTimer.text = active.remaining ?? "";
@@ -627,6 +721,7 @@ namespace Project.Character.UI
                 row.slot = job.slot;
                 row.icon.sprite = job.icon;
                 row.icon.enabled = job.icon != null;
+                ApplyJobGlow(row.icon, job.quality, job.tier);
                 row.title.text = job.title;
                 row.title.color = ItemNameColor(job.quality);
                 row.title.fontStyle = job.slot == selectedSlot ? FontStyles.Bold : FontStyles.Normal;
@@ -651,13 +746,14 @@ namespace Project.Character.UI
         }
 
         public void SetJobPreview(Sprite icon, string title, ItemQualityTier? quality,
-            IReadOnlyList<(string Icon, string Value)> stats, string description, string note)
+            IReadOnlyList<(string Icon, string Value)> stats, string description, string note, int tier = 0)
         {
             _activeItemTitle.text = title ?? "Верстак свободен";
             _activeItemTitle.color = ItemNameColor(quality);
             _activeItemIcon.sprite = icon != null ? icon : ExpeditionTheme.Icon("anvil");
             _activeItemIcon.color = icon != null ? Color.white : new Color(1, 1, 1, .55f);
             _activeItemIcon.enabled = _activeItemIcon.sprite != null;
+            ApplyJobGlow(_activeItemIcon, quality, tier);
             SetJobStats(stats);
             _activeDescription.text = description ?? "";
             _jobNote.text = _jobActionFeedback ?? note ?? "";
@@ -666,6 +762,9 @@ namespace Project.Character.UI
             JobClaimButton.gameObject.SetActive(false);
             JobRushButton.gameObject.SetActive(false);
         }
+
+        private static void ApplyJobGlow(Image icon, ItemQualityTier? quality, int tier) =>
+            EquipmentItemGlow.Present(icon, quality.HasValue ? EquipmentSlotView.QualitySlotColor(quality.Value) : Color.clear, tier);
 
         private void SetJobStats(IReadOnlyList<(string Icon, string Value)> stats)
         {
@@ -691,7 +790,8 @@ namespace Project.Character.UI
             _jobNote.color = message == null ? Muted : Red;
         }
 
-        public void SetPreview(Sprite icon, Color quality, string title, string stats, string description, string duration, string note = null)
+        public void SetPreview(Sprite icon, Color quality, string title, string stats, string description, string duration,
+            string note = null, int tier = 0)
         {
             _itemTitle.text = title ?? "Выберите рецепт";
             _itemTitle.color = title == null ? Ivory : RarityNameColor(quality);
@@ -699,6 +799,7 @@ namespace Project.Character.UI
             _itemIcon.sprite = icon != null ? icon : ExpeditionTheme.Icon("blueprint");
             _itemIcon.color = icon != null ? Color.white : new Color(1, 1, 1, .42f);
             _itemIcon.enabled = _itemIcon.sprite != null;
+            EquipmentItemGlow.Present(_itemIcon, quality, tier);
             _stats.text = stats ?? "";
             _details.text = description ?? "";
             _duration.text = duration ?? "";
@@ -731,6 +832,7 @@ namespace Project.Character.UI
             if (!hasPrerequisite) return;
             _prerequisiteIcon.sprite = prerequisite.icon;
             _prerequisiteIcon.enabled = prerequisite.icon != null;
+            ApplyJobGlow(_prerequisiteIcon, prerequisite.quality, prerequisite.tier);
             _prerequisiteText.text = StyledItemName(prerequisite.name, prerequisite.quality) +
                 (prerequisite.owned ? " · будет поглощён" : " · требуется для ковки");
             _prerequisiteText.color = prerequisite.owned ? Ivory : Red;
@@ -743,11 +845,13 @@ namespace Project.Character.UI
             return view != null && view._built;
         }
 
-        public static void SetRecipeArtwork(GameObject row, Sprite icon, ItemQualityTier quality)
+        public static void SetRecipeArtwork(GameObject row, Sprite icon, ItemQualityTier quality, int tier)
         {
             if (row == null) return;
-            Rim(row.transform, .002f, .015f, .998f, .985f).color = EquipmentSlotView.QualitySlotColor(quality);
-            Picture(row.transform, "RecipeResultIcon", icon, .022f, .13f, .125f, .88f);
+            var accent = EquipmentSlotView.QualitySlotColor(quality);
+            Rim(row.transform, .002f, .015f, .998f, .985f).color = accent;
+            var itemIcon = Picture(row.transform, "RecipeResultIcon", icon, .022f, .13f, .125f, .88f);
+            EquipmentItemGlow.Present(itemIcon, accent, tier);
         }
 
         private static RectTransform Plate(Transform parent, string name, float x0, float y0, float x1, float y1) =>

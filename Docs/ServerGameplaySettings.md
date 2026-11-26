@@ -90,6 +90,10 @@ Related base-stat, recovery-cap and purchase terms are read from one `CFG.runtim
 | PvP prizes | `game.pvp_win_*`, `game.race_draw_xp` | Subsequent server results. |
 | Consumables | `consumables.<id>.<field>` and durations; effects/activation modules | Snapshotted at activation. Old armed and timed effects retain shipped rules; newly activated ones retain their own stored modifiers and expiry across later edits. Tournament mead percent is also fixed into the participant's bracket record. |
 
+On all mine difficulties, floor 4 subtracts one hour from `game.mine_respawn_boss_seconds` with a minimum of 10 seconds. Floor 12 adds one hour. The default base of four hours gives three, four and five hours on floors 4, 8 and 12 before aura modifiers. The final timestamp is written into the frozen victory plan.
+
+The floor 12 boss drops a tesseract with a default chance of 1%, 2%, or 3% on easy, medium, and hard respectively. Runtime reads older catalog values of 5%, 6%, and 7% on the corresponding difficulties as the new defaults. Other explicit catalog rates still take effect.
+
 ## Purchase and activation contracts
 
 The new client sends the exact terms it displayed. Energy uses `expected_unit_cost` / `expected_unit_grant`; workshop rush uses `expected_rush_gold` / `expected_rush_seconds`; inventory uses `expected_price`; summon and barriers use typed `expected_summon_terms` / `expected_barrier_terms`; consumables use an opaque `expected_terms` string.

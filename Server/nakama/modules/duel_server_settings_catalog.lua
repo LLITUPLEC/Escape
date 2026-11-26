@@ -64,7 +64,7 @@ cfg(energy, "PVE_ENERGY_BUY_GOLD_GRANT", "Энергии за покупку з�
 
 local mine = group("Шахта", "Новые интервалы применяются к последующим победам и призывам. Уже открытые этажи сохраняются.")
 cfg(mine, "MINE_RESPAWN_NORMAL_SECONDS", "Восстановление обычного монстра, с", 600, 10, 604800)
-cfg(mine, "MINE_RESPAWN_BOSS_SECONDS", "Восстановление босса, с", 14400, 10, 604800)
+cfg(mine, "MINE_RESPAWN_BOSS_SECONDS", "Базовое восстановление босса, с", 14400, 10, 604800)
 cfg(mine, "MINE_SUMMON_ENERGY_COST", "Энергия за призыв противника", 5, 0, 20000)
 cfg(mine, "MINE_SUMMON_GOLD_COST", "Золото за призыв противника", 50, 0, 1000000000)
 for index, difficulty in ipairs({"easy", "medium", "hard"}) do

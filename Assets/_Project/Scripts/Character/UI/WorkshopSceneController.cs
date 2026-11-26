@@ -92,7 +92,8 @@ namespace Project.Character.UI
             ("craft_boost_30", "Маятник горна", 30 * 60),
             ("craft_boost_60", "Хронометр горна", 60 * 60),
         };
-        private (string scope, int slot, int endsAt, string output, string boost, string request) _lastRush;
+        private int _rushTimerEnd;
+        private (string scope, int slot, int endsAt, string output, string boost, int count, string request) _lastRush;
 
         private const float WorkshopSlotSquareSize = 200f;
         private const float WorkshopColumnWidth = 220f;
@@ -152,6 +153,7 @@ namespace Project.Character.UI
             var now = NowUnix();
             if (_lastTimerSecond == now) return;
             _lastTimerSecond = now;
+            _expeditionLayout?.SetRushRemaining(Math.Max(0, _rushTimerEnd - now));
             UpdateSlotTimersAndIcons();
         }
 
@@ -732,6 +734,7 @@ namespace Project.Character.UI
                 var tier = left.Tier.CompareTo(right.Tier);
                 return tier != 0 ? tier : StringComparer.Ordinal.Compare(left.ItemId, right.ItemId);
             });
+            var workshopFree = !HasRunningWorkshopCraft();
             foreach (var item in outputs)
             {
                 var known = IsRecipeLearnedForCraft(item.CraftRecipeId);
@@ -751,12 +754,14 @@ namespace Project.Character.UI
                     name = string.IsNullOrWhiteSpace(item.DisplayName) ? item.ItemId : item.DisplayName,
                     category = $"Тир {item.Tier} · {WorkshopCraftRules.QualityRu(item.Quality)}",
                     slot = (int)item.Slot,
+                    tier = item.Tier,
                     icon = itemCatalog.GetDisplayIcon(item),
                     accent = EquipmentSlotView.QualitySlotColor(item.Quality),
                     learned = known,
                     unread = known && _currentVisitHighlights.Contains(item.CraftRecipeId),
                     ownership = ownership,
                     owned = equipped || inChest > 0,
+                    craftable = CanOfferCraft(item, known, workshopFree) && ReadCraftInputs(item, (int)item.Slot).Enough,
                 });
             }
             _expeditionLayout.SetBlueprints(_blueprints, firstProfile);
@@ -768,6 +773,30 @@ namespace Project.Character.UI
             }
             _workbenchOpened = true;
         }
+
+        private void RefreshBlueprintAvailability()
+        {
+            if (_expeditionLayout == null || _blueprints.Count == 0) return;
+            var workshopFree = !HasRunningWorkshopCraft();
+            var changed = false;
+            for (var i = 0; i < _blueprints.Count; i++)
+            {
+                var row = _blueprints[i];
+                var item = itemCatalog?.Get(row.outputId);
+                var available = CanOfferCraft(item, row.learned, workshopFree) && ReadCraftInputs(item, row.slot).Enough;
+                if (row.craftable == available) continue;
+                row.craftable = available;
+                _blueprints[i] = row;
+                changed = true;
+            }
+            if (changed) _expeditionLayout.SetBlueprints(_blueprints, false);
+        }
+
+        private bool CanOfferCraft(ItemDefinition item, bool learned, bool workshopFree) =>
+            item != null && !string.IsNullOrEmpty(item.ItemId) && learned && workshopFree &&
+            WorkshopState((int)item.Slot) == WorkshopSlotState.Empty &&
+            !item.ItemId.StartsWith("eq_t2_", StringComparison.Ordinal) &&
+            !item.ItemId.StartsWith("eq_t3_", StringComparison.Ordinal);
 
         private void OnWorkshopTabChanged(bool blueprints)
         {
@@ -866,9 +895,10 @@ namespace Project.Character.UI
                 return;
             }
             var definition = itemCatalog != null ? itemCatalog.Get(output) : null;
-            if (definition == null || !IsRecipeLearnedForCraft(definition.CraftRecipeId)) return;
-            GetDisplayedCraftCost(definition, out _, out _, out var shownIngots, out _, out _);
-            await RunCraftRequestAsync(ct => CharacterProfileService.WorkshopCraftStartAsync(slot, output, shownIngots, ct),
+            if (!CanOfferCraft(definition, IsRecipeLearnedForCraft(definition?.CraftRecipeId), true)) return;
+            var inputs = ReadCraftInputs(definition, slot);
+            if (!inputs.Enough) return;
+            await RunCraftRequestAsync(ct => CharacterProfileService.WorkshopCraftStartAsync(slot, output, inputs.Required.Ingots, ct),
                 ExpeditionCue.CraftStart, output, () =>
                 {
                     if (_expeditionLayout == null || GetWorkshopOut(slot) != output) return;
@@ -897,21 +927,27 @@ namespace Project.Character.UI
             var terms = _profile.workshop_rush;
             var rushGold = Math.Max(1, terms?.gold ?? RushGold);
             var rushSeconds = Math.Max(1, terms?.seconds ?? RushSeconds);
+            var batchMax = Math.Clamp(terms?.max_boost_count ?? 0, 1, CharacterProfileService.WorkshopRushMaxBatch);
+            var legacyGold = terms?.max_gold_count is not > 0;
+            var goldBatchMax = legacyGold ? CharacterProfileService.WorkshopLegacyGoldMaxBatch :
+                Math.Min(terms.max_gold_count, CharacterProfileService.WorkshopRushMaxBatch);
             var price = rushGold.ToString("N0", CultureInfo.GetCultureInfo("ru-RU"));
             var choices = new List<ExpeditionWorkshopLayout.RushChoice>(4)
             {
                 RushOption("", "Золото", $"{price} золота · есть {gold.ToString("N0", CultureInfo.GetCultureInfo("ru-RU"))}",
-                    ExpeditionResourceIcons.Get("gold"), gold >= rushGold, rushSeconds, remaining),
+                    ExpeditionResourceIcons.Get("gold"), (int)Math.Clamp(gold / rushGold, 0, goldBatchMax),
+                    rushSeconds, rushGold, gold, legacyGold),
             };
             foreach (var boost in CraftBoosts)
             {
                 var definition = itemCatalog != null ? itemCatalog.Get(boost.id) : null;
                 var quantity = CountDef(_profile, boost.id);
-                choices.Add(RushOption(boost.id, definition?.DisplayName ?? boost.name, $"1 шт. · в сундуке {quantity}",
-                    itemCatalog != null ? itemCatalog.GetDisplayIcon(definition) : null, quantity > 0,
-                    RushBoostSeconds(terms, boost.id, boost.seconds), remaining));
+                choices.Add(RushOption(boost.id, definition?.DisplayName ?? boost.name, $"В сундуке {quantity} шт.",
+                    itemCatalog != null ? itemCatalog.GetDisplayIcon(definition) : null, Math.Min(quantity, batchMax),
+                    RushBoostSeconds(terms, boost.id, boost.seconds)));
             }
-            _expeditionLayout.OpenRushConfirmation(title, item?.Quality, choices, boostId =>
+            _rushTimerEnd = end;
+            _expeditionLayout.OpenRushConfirmation(title, item?.Quality, choices, remaining, (boostId, count) =>
             {
                 if (!string.Equals(scope, LocalAccountCacheScope.Current, StringComparison.Ordinal) ||
                     !CanOpenRush(slot) || GetWorkshopOut(slot) != output || GetWorkshopEnd(slot) != end)
@@ -919,21 +955,24 @@ namespace Project.Character.UI
                     _expeditionLayout.SetJobFeedback("Изготовление изменилось. Проверьте верстак.");
                     return;
                 }
-                var canPay = string.IsNullOrEmpty(boostId) ? (_profile.progression?.gold ?? 0) >= rushGold
-                    : CountDef(_profile, boostId) > 0;
+                var payingGold = string.IsNullOrEmpty(boostId);
+                var canPay = payingGold ? (_profile.progression?.gold ?? 0) >= (long)rushGold * count
+                    : CountDef(_profile, boostId) >= count;
                 if (!canPay)
                 {
                     _expeditionLayout.SetJobFeedback("Не хватает выбранного ресурса для ускорения.");
                     return;
                 }
                 if (_lastRush.scope != scope || _lastRush.slot != slot || _lastRush.endsAt != end ||
-                    _lastRush.output != output || _lastRush.boost != boostId || string.IsNullOrEmpty(_lastRush.request))
-                    _lastRush = (scope, slot, end, output, boostId, Guid.NewGuid().ToString());
+                    _lastRush.output != output || _lastRush.boost != boostId || _lastRush.count != count || string.IsNullOrEmpty(_lastRush.request))
+                    _lastRush = (scope, slot, end, output, boostId, count, Guid.NewGuid().ToString());
                 var requestId = _lastRush.request;
-                var expectedSeconds = string.IsNullOrEmpty(boostId) ? rushSeconds : RushBoostSeconds(terms, boostId, 0);
+                var expectedSeconds = payingGold ? rushSeconds : RushBoostSeconds(terms, boostId, 0);
                 if (expectedSeconds <= 0) expectedSeconds = Array.Find(CraftBoosts, x => x.id == boostId).seconds;
-                _ = RunCraftRequestAsync(ct => CharacterProfileService.WorkshopCraftRushAsync(slot, boostId, output, end, requestId,
-                    string.IsNullOrEmpty(boostId) ? rushGold : 0, expectedSeconds, ct),
+                _ = RunCraftRequestAsync(ct => payingGold && legacyGold && count > 1
+                    ? CharacterProfileService.WorkshopLegacyGoldRushAsync(slot, output, end, requestId, rushGold, expectedSeconds, count, ct)
+                    : CharacterProfileService.WorkshopCraftRushAsync(slot, boostId, output, end, requestId,
+                        payingGold ? rushGold : 0, expectedSeconds, count, ct),
                     ExpeditionCue.CraftStart);
             });
         }
@@ -947,13 +986,12 @@ namespace Project.Character.UI
         }
 
         private static ExpeditionWorkshopLayout.RushChoice RushOption(string id, string title, string cost, Sprite icon,
-            bool available, int seconds, int remaining)
+            int maxCount, int seconds, int goldPerUse = 0, long availableGold = 0, bool legacyGold = false)
         {
             return new ExpeditionWorkshopLayout.RushChoice
             {
-                definitionId = id, title = title, cost = cost, icon = icon, available = available,
-                duration = "−" + FormatJobTime(seconds),
-                after = seconds >= remaining ? "Изделие будет готово сразу." : $"Осталось {FormatJobTime(remaining)} → {FormatJobTime(remaining - seconds)}",
+                definitionId = id, title = title, cost = cost, icon = icon, maxCount = maxCount, seconds = seconds,
+                goldPerUse = goldPerUse, availableGold = availableGold, legacyGold = legacyGold,
             };
         }
 
@@ -994,8 +1032,9 @@ namespace Project.Character.UI
                     if (resp?.err == "craft_quote_changed" && !ApplyChangedCraftQuote(resp.craft_quote, quoteOutputId, requestScope, requestGeneration)) return;
                     if (resp?.err == "workshop_rush_quote_changed" && resp.workshop_rush != null && _profile != null)
                         _profile.workshop_rush = resp.workshop_rush;
-                    if (resp?.err == "workshop_busy" || resp?.err == "workshop_slot_changed" || resp?.err == "craft_already_ready" ||
-                        resp?.err == "workshop_rush_quote_changed")
+                    if (resp?.local_gold_rush_requested > 1 ||
+                        resp?.err == "workshop_busy" || resp?.err == "workshop_slot_changed" || resp?.err == "craft_already_ready" ||
+                        resp?.err == "workshop_rush_quote_changed" || resp?.err == "rush_batch_exceeds_remaining")
                     {
                         var latest = await CharacterProfileService.GetAsync(ct).ConfigureAwait(true);
                         if (this == null || ct.IsCancellationRequested || requestOwner != _activeCraftRequest ||
@@ -1007,7 +1046,10 @@ namespace Project.Character.UI
                         }
                     }
                     ExpeditionAudio.Play(ExpeditionCue.UiBlocked);
-                    var message = "Ошибка: " + (resp == null ? "нет ответа от мастерской" : ErrToRu(resp.err));
+                    var reason = resp == null ? "нет ответа от мастерской" : ErrToRu(resp.err);
+                    var message = resp?.local_gold_rush_applied > 0
+                        ? $"Подтверждено ускорений: {resp.local_gold_rush_applied} из {resp.local_gold_rush_requested}. {reason}"
+                        : "Ошибка: " + reason;
                     if (hintText != null) hintText.text = message;
                     if (_inspectingWorkshopJob) _expeditionLayout?.SetJobFeedback(message);
                     else _expeditionLayout?.SetRecipeFeedback(message);
@@ -1088,7 +1130,7 @@ namespace Project.Character.UI
                 var rt = line.GetComponent<RectTransform>();
                 rt.SetParent(_recipeContent, false);
                 line.GetComponent<Image>().color = RecipeRowQualityTint(def.Quality);
-                ExpeditionWorkshopLayout.SetRecipeArtwork(line, itemCatalog.GetDisplayIcon(def), def.Quality);
+                ExpeditionWorkshopLayout.SetRecipeArtwork(line, itemCatalog.GetDisplayIcon(def), def.Quality, def.Tier);
                 var le = line.AddComponent<LayoutElement>();
                 le.minHeight = 48f;
                 var bt = line.GetComponent<Button>();
@@ -1316,8 +1358,8 @@ namespace Project.Character.UI
 
             var od = itemCatalog.Get(_selectedOutputDefId);
             var recipeLearned = od != null && IsRecipeLearnedForCraft(od.CraftRecipeId);
-
-            GetDisplayedCraftCost(od, out var needOre, out var needGold, out var needIngotN, out var ingotId, out var needTess);
+            var inputs = ReadCraftInputs(od, _selectedSlot);
+            var (needOre, needGold, needIngotN, ingotId, needTess) = inputs.Required;
 
             var sb = new StringBuilder();
             sb.AppendLine("Требования:");
@@ -1342,14 +1384,13 @@ namespace Project.Character.UI
             }
             UpdateItemStatsPreview(od, acquisition);
 
-            var ore = _profile.progression?.ore ?? 0;
-            var gold = _profile.progression?.gold ?? 0;
-            var ing = string.IsNullOrEmpty(ingotId) ? 0 : CountDef(_profile, ingotId);
-            var tess = CountDef(_profile, "tesseract");
-            var fodderOk = CraftFodderOk(od, _selectedSlot);
-            var resOk = ore >= needOre && gold >= needGold && ing >= needIngotN && tess >= needTess;
-            var okRes = fodderOk && resOk;
-            var canCraft = okRes && recipeLearned && st == WorkshopSlotState.Empty && !HasRunningWorkshopCraft();
+            var ore = inputs.OreOwned;
+            var gold = inputs.GoldOwned;
+            var ing = inputs.IngotsOwned;
+            var tess = inputs.TesseractsOwned;
+            var fodderOk = inputs.FodderReady;
+            var resOk = inputs.ResourcesReady;
+            var canCraft = inputs.Enough && CanOfferCraft(od, recipeLearned, !HasRunningWorkshopCraft());
             UpdateCreateButtonVisual(canCraft, od, true, BuildCraftShortfallLines(od, ore, gold, ing, tess, needOre, needGold, needIngotN, ingotId, needTess, fodderOk, resOk));
             if (_createButton != null)
                 _createButton.interactable = canCraft && !_craftRequestInFlight;
@@ -1368,7 +1409,7 @@ namespace Project.Character.UI
                         name = "Тессеракт", owned = tess, required = needTess });
                 var fodderDef = FindFodderDefinition(od);
                 var prerequisite = fodderDef != null ? new ExpeditionWorkshopLayout.PrerequisiteState
-                { icon = itemCatalog.GetDisplayIcon(fodderDef), name = fodderDef.DisplayName, quality = fodderDef.Quality, owned = fodderOk } : default;
+                { icon = itemCatalog.GetDisplayIcon(fodderDef), name = fodderDef.DisplayName, quality = fodderDef.Quality, tier = fodderDef.Tier, owned = fodderOk } : default;
                 _expeditionLayout.SetMaterials(materials.ToArray(), prerequisite);
             }
         }
@@ -1445,6 +1486,7 @@ namespace Project.Character.UI
                 _selectedOutputDefId != requestedOutput || quote == null || quote.schema != 1 || quote.output_def_id != requestedOutput || string.IsNullOrEmpty(requestedOutput) ||
                 itemCatalog == null || itemCatalog.Get(requestedOutput) == null || quote.ingot_n < 0 || quote.ingot_n > 1000000000) return false;
             _serverIngotQuotes[requestedOutput] = quote.ingot_n;
+            RefreshBlueprintAvailability();
             return true;
         }
         private void GetDisplayedCraftCost(ItemDefinition item, out int ore, out int gold, out int ingots, out string ingotId, out int tesseracts)
@@ -1452,6 +1494,39 @@ namespace Project.Character.UI
             SyncCraftQuoteScope();
             WorkshopCraftRules.GetCraftCost(item, out ore, out gold, out ingots, out ingotId, out tesseracts);
             if (item != null && _serverIngotQuotes.TryGetValue(item.ItemId, out var quoted)) ingots = quoted;
+        }
+
+        private readonly struct CraftInputs
+        {
+            public readonly long OreOwned, GoldOwned;
+            public readonly int IngotsOwned, TesseractsOwned;
+            public readonly (int Ore, int Gold, int Ingots, string IngotId, int Tesseracts) Required;
+            public readonly bool FodderReady, ResourcesReady;
+            public bool Enough => FodderReady && ResourcesReady;
+
+            public CraftInputs(long ore, long gold, int ingots, int tesseracts,
+                (int Ore, int Gold, int Ingots, string IngotId, int Tesseracts) required, bool fodderReady)
+            {
+                OreOwned = ore;
+                GoldOwned = gold;
+                IngotsOwned = ingots;
+                TesseractsOwned = tesseracts;
+                Required = required;
+                FodderReady = fodderReady;
+                ResourcesReady = ore >= required.Ore && gold >= required.Gold && ingots >= required.Ingots &&
+                    tesseracts >= required.Tesseracts;
+            }
+        }
+
+        private CraftInputs ReadCraftInputs(ItemDefinition item, int slot)
+        {
+            GetDisplayedCraftCost(item, out var needOre, out var needGold, out var needIngots, out var ingotId, out var needTesseracts);
+            var ore = _profile.progression?.ore ?? 0;
+            var gold = _profile.progression?.gold ?? 0;
+            var ingots = string.IsNullOrEmpty(ingotId) ? 0 : CountDef(_profile, ingotId);
+            var tesseracts = CountDef(_profile, "tesseract");
+            return new CraftInputs(ore, gold, ingots, tesseracts, (needOre, needGold, needIngots, ingotId, needTesseracts),
+                CraftFodderOk(item, slot));
         }
 
         private string BuildCraftShortfallLines(
@@ -1518,14 +1593,14 @@ namespace Project.Character.UI
                     var title = def?.DisplayName ?? _selectedOutputDefId;
                     var message = title != null ? note : _profile == null ? "Загружаем мастерскую…" : "Выберите изученный рецепт в чертежах.";
                     var stats = DescribeWorkshopStats(def).Where(s => s.Icon != null).Select(s => (s.Icon, s.Value)).ToArray();
-                    _expeditionLayout.SetJobPreview(icon, title, def?.Quality, stats, def?.Description, message);
+                    _expeditionLayout.SetJobPreview(icon, title, def?.Quality, stats, def?.Description, message, def?.Tier ?? 0);
                     return;
                 }
                 var summary = string.Join(" · ", DescribeWorkshopStats(def).Select(s => s.BlueprintText));
                 _expeditionLayout.SetPreview(icon, def != null ? EquipmentSlotView.QualitySlotColor(def.Quality) : Color.clear,
                     def != null ? def.DisplayName : null, summary, def?.Description,
                     def != null ? "Время · " + FormatDuration(DisplayedCraftDuration(def)) : null,
-                    note ?? (def == null ? "Откройте изученный рецепт во вкладке «Чертежи»." : null));
+                    note ?? (def == null ? "Откройте изученный рецепт во вкладке «Чертежи»." : null), def?.Tier ?? 0);
                 return;
             }
             if (_itemStatsText == null) return;
@@ -1943,6 +2018,7 @@ namespace Project.Character.UI
                     title = string.IsNullOrWhiteSpace(item?.DisplayName) ? outputId : item.DisplayName,
                     icon = itemCatalog != null && item != null ? itemCatalog.GetDisplayIcon(item) : null,
                     quality = item?.Quality,
+                    tier = item?.Tier ?? 0,
                     ready = finished,
                     remaining = finished ? null : FormatJobTime(deadline - now),
                     progress = finished ? 1f : 1f - Mathf.Clamp01((float)(deadline - now) / JobCraftDuration(item, i, deadline)),
@@ -1974,11 +2050,12 @@ namespace Project.Character.UI
             var hasRunning = running > 0;
             var selectedState = _selectedSlot >= 0 ? (int)WorkshopState(_selectedSlot) : -1;
             if (!selectionChanged && _hasRunningWorkshopCraft == hasRunning && _lastSelectedDetailState == selectedState) return;
+            if (_hasRunningWorkshopCraft != hasRunning) RefreshBlueprintAvailability();
             _hasRunningWorkshopCraft = hasRunning;
             UpdateDetailPanel();
         }
 
-        private static string FormatJobTime(int seconds)
+        internal static string FormatJobTime(int seconds)
         {
             var span = TimeSpan.FromSeconds(Mathf.Max(0, seconds));
             return $"{(int)span.TotalHours:00}:{span.Minutes:00}:{span.Seconds:00}";
@@ -2119,9 +2196,11 @@ namespace Project.Character.UI
                 case "session_epoch_required": return "нужен session_epoch";
                 case "craft_already_ready": return "уже готово — заберите предмет";
                 case "workshop_rush_update_required": return "этот способ ускорения станет доступен после обновления сервера";
+                case "workshop_rush_payment_unconfirmed": return "ответ на платёж не получен. Сверьте баланс и таймер верстака";
                 case "workshop_rush_quote_changed": return "условия ускорения обновились; откройте ускорение ещё раз и проверьте цену и время";
                 case "workshop_slot_changed": return "изготовление изменилось. Проверьте верстак";
                 case "not_enough_boost": return "ускорителя больше нет в сундуке";
+                case "rush_batch_exceeds_remaining": return "времени осталось меньше. Проверьте количество ускорений.";
                 case "bad_rush_request":
                 case "request_id_reused": return "не удалось подтвердить ускорение. Откройте выбор ещё раз";
                 case "not_enough_matter": return "мало материи";

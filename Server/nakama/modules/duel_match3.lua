@@ -338,7 +338,6 @@ function build_floor_bot_entry(floor, difficulty)
   local reward_matter_max = 0
   local reward_blueprint = ""
   local reward_ingots = 0
-  local reward_tesseract_chance = 0
   local reward_key_id = ""
   local reward_key_amount = 0
 
@@ -372,7 +371,6 @@ function build_floor_bot_entry(floor, difficulty)
       reward_matter_max = 10
       reward_blueprint = "purple"
       reward_ingots = 3
-      reward_tesseract_chance = 0.10
     end
   end
 
@@ -396,7 +394,7 @@ function build_floor_bot_entry(floor, difficulty)
     reward_matter_max = reward_matter_max,
     reward_blueprint = reward_blueprint,
     reward_ingots = reward_ingots,
-    reward_tesseract_chance = reward_tesseract_chance,
+    reward_tesseract_chance = CFG.mine_tesseract_chance(f, difficulty),
     reward_key_id = reward_key_id,
     reward_key_amount = reward_key_amount,
     base_damage = damage,
@@ -2474,7 +2472,11 @@ local function read_item_defs_from_storage()
   for id, def in pairs(items) do
     if type(id) == "string" then
       local n = normalize_stored_item_def(def)
-      if n ~= nil then out[id] = n end
+      if n ~= nil then
+        n.name = type(def.name) == "string" and def.name or nil
+        n.title = type(def.title) == "string" and def.title or nil
+        out[id] = n
+      end
     end
   end
   if next(out) == nil then return nil end
@@ -2525,8 +2527,6 @@ local function normalize_stored_bot(id_key, def, difficulty)
   local reward_blueprint = tostring(def.reward_blueprint or fallback.reward_blueprint or "")
   local reward_ingots = tonumber(def.reward_ingots)
   if reward_ingots == nil then reward_ingots = tonumber(fallback.reward_ingots) or 0 end
-  local reward_tesseract_chance = tonumber(def.reward_tesseract_chance)
-  if reward_tesseract_chance == nil then reward_tesseract_chance = tonumber(fallback.reward_tesseract_chance) or 0 end
   local reward_key_id = tostring(def.reward_key_id or fallback.reward_key_id or "")
   local reward_key_amount = tonumber(def.reward_key_amount)
   if reward_key_amount == nil then reward_key_amount = tonumber(fallback.reward_key_amount) or 0 end
@@ -2549,7 +2549,7 @@ local function normalize_stored_bot(id_key, def, difficulty)
     reward_matter_max = reward_matter_max,
     reward_blueprint = reward_blueprint,
     reward_ingots = reward_ingots,
-    reward_tesseract_chance = reward_tesseract_chance,
+    reward_tesseract_chance = CFG.mine_tesseract_chance(floor, difficulty, def.reward_tesseract_chance),
     reward_key_id = reward_key_id,
     reward_key_amount = reward_key_amount,
     base_damage = tonumber(def.base_damage) or tonumber(def.damage) or tonumber(fallback.base_damage) or 0,
@@ -3736,8 +3736,8 @@ Runtime.PveRewards = runtime_lua_require("modules.duel_match3_pve_rewards", "due
     if id == "" or sheet_has_learned_for_craft(read_character_sheet(uid), id) then return "" end
     return id
   end,
-  respawn_seconds = function(boss, aura)
-    return ServerAura.mine_respawn_duration_seconds(boss and CFG.MINE_RESPAWN_BOSS_SECONDS or CFG.MINE_RESPAWN_NORMAL_SECONDS, aura)
+  respawn_seconds = function(boss, aura, floor)
+    return ServerAura.mine_respawn_duration_seconds(CFG.mine_respawn_base_seconds(boss, floor), aura)
   end,
   next_affix = function(floor, fought)
     local affix = random_affix_for_floor(floor)
@@ -6361,6 +6361,7 @@ function Runtime.register_rpc()
   Runtime.RateLimit.register_rpc(Runtime.EconomyRpc.duel_pve_energy_buy, "duel_pve_energy_buy")
   Runtime.RateLimit.register_rpc(Runtime.EconomyRpc.duel_workshop_craft_rush, "duel_workshop_craft_rush")
   Runtime.RateLimit.register_rpc(Runtime.EconomyRpc.duel_workshop_craft_rush_v2, "duel_workshop_craft_rush_v2")
+  Runtime.RateLimit.register_rpc(Runtime.EconomyRpc.duel_workshop_craft_rush_v3, "duel_workshop_craft_rush_v3")
   Runtime.RateLimit.register_rpc(Runtime.EconomyRpc.duel_nickname_status_get, "duel_nickname_status_get")
   Runtime.RateLimit.register_rpc(Runtime.EconomyRpc.duel_nickname_change, "duel_nickname_change")
   Runtime.RateLimit.register_rpc(duel_match3_item_catalog_get, "duel_match3_item_catalog_get")

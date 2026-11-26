@@ -91,7 +91,7 @@ function M.deliver_admin(uid, request_id, attachments)
   end
 
   local writes=M.plan_delivery_writes(uid,{{
-   id='admin-prize:'..request_id,kind='admin_prize',title='Приз от команды Escape',
+   id='admin-prize:'..request_id,kind='admin_prize',title='Приз от команды ProKrust-Game',
    body='Заберите свой приз во вложениях.',created_at=os.time(),attachments=attachments,
   }})
   if #writes>0 then

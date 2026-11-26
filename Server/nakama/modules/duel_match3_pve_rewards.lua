@@ -41,7 +41,7 @@ function M.new(d)
       reward_gold = math.ceil((tonumber(bot.reward_gold) or 0) * mul),
       reward_ore = math.ceil((tonumber(bot.reward_ore) or 0) * mul), reward_matter = 0,
       reward_key_id = tostring(bot.reward_key_id or ""), reward_key_amount = math.max(0, tonumber(bot.reward_key_amount) or 0),
-      next_spawn_at = os.time() + d.respawn_seconds(boss, aura), next_affix = d.next_affix(floor, run.affix),
+      next_spawn_at = os.time() + d.respawn_seconds(boss, aura, floor), next_affix = d.next_affix(floor, run.affix),
       achievement_deltas = MINE_KILL_MEDALS[bot_id] and { ["pve.kill." .. bot_id] = 1 } or {} }
     for stat, delta in pairs(outcome and outcome.achievement_deltas or {}) do
       plan.achievement_deltas[stat] = (plan.achievement_deltas[stat] or 0) + delta

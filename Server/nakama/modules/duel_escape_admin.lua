@@ -7,7 +7,10 @@ end
 
 local Mail = load_module("duel_mail")
 local Settings = load_module("duel_server_settings")
+local ItemNames = load_module("duel_escape_admin_item_names")
 local PAGE_SIZE = 50
+local RESOURCE_AMOUNT_MAX = 999999
+local ITEM_AMOUNT_MAX = 9999
 local SYSTEM_USER = "00000000-0000-0000-0000-000000000000"
 local UUID = "^%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x$"
 local RESOURCES = {
@@ -197,10 +200,25 @@ local function players(body)
   end
 end
 
+local function item_name(id, def)
+  local name
+  for _, candidate in ipairs({ def.name or "", def.title or "", ItemNames[id] or "" }) do
+    if type(candidate) == "string" and candidate:find("%S") and candidate ~= id then
+      name = candidate
+      break
+    end
+  end
+  if not name then return id end
+  if def.kind == "equipment" and def.slot ~= "Relic" and def.tier then
+    return name .. " · ТИР-" .. def.tier
+  end
+  return name
+end
+
 local function catalog()
   local items = {}
   for id, def in pairs(get_item_defs()) do
-    items[#items + 1] = { id = id, name = def.name or def.title or id }
+    items[#items + 1] = { id = id, name = item_name(id, def) }
   end
   table.sort(items, function(a, b) return a.id < b.id end)
   return { ok = true, resources = RESOURCES, items = items }
@@ -212,11 +230,13 @@ local function grant(body)
   local attachments, defs = {}, nil
   for index, source in ipairs(body.attachments) do
     if type(source) ~= "table" or type(source.id) ~= "string" or #source.id > 128
-      or type(source.amount) ~= "number" or source.amount < 1 or source.amount > 9999
+      or type(source.amount) ~= "number" or source.amount < 1
       or source.amount ~= math.floor(source.amount) then return fail("bad_attachments") end
     if source.type == "resource" and resource_ids[source.id] then
+      if source.amount > RESOURCE_AMOUNT_MAX then return fail("bad_attachments") end
       attachments[index] = { resource = source.id, amount = source.amount }
     elseif source.type == "item" then
+      if source.amount > ITEM_AMOUNT_MAX then return fail("bad_attachments") end
       defs = defs or get_item_defs()
       if not defs[source.id] then return fail("unknown_item") end
       attachments[index] = { def_id = source.id, amount = source.amount }

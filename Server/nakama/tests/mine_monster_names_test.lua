@@ -33,3 +33,16 @@ for floor=1,12 do
  assert(bot.name==admin and bot.base_damage==991 and bot.reward_gold==1234,"custom name/stats must survive")
 end
 print("PASS mine monster names: all12 match monstr.txt; legacy/generic aliases migrate without storage writes; admin names/stats preserved")
+
+for _, row in ipairs({{"easy",.05,.01},{"medium",.06,.02},{"hard",.07,.03}}) do
+ local difficulty, previous, current = unpack(row)
+ local function chance(value, floor)
+  floor=floor or 12
+  return normalize("mine_"..floor,{floor=floor,reward_tesseract_chance=value},difficulty).reward_tesseract_chance
+ end
+ assert(env.build_floor_bot_entry(12,difficulty).reward_tesseract_chance==current)
+ assert(env.build_floor_bot_entry(8,difficulty).reward_tesseract_chance==0)
+ assert(chance(previous)==current and chance(current)==current and chance(nil)==current)
+ assert(chance(.08)==.08 and chance(0)==0 and chance(previous,8)==previous)
+end
+print("PASS floor-12 tesseract defaults replace 5/6/7 percent in stored catalogs; other explicit rates preserved")

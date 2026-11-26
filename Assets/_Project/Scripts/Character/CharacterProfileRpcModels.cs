@@ -13,6 +13,7 @@ namespace Project.Character
         /// <summary>Authoritative changed ingot price. A rejected craft never spends; review before another explicit click.</summary>
         public WorkshopCraftQuote craft_quote;
         public WorkshopRushTerms workshop_rush;
+        [NonSerialized] public int local_gold_rush_applied, local_gold_rush_requested;
         public bool tier2_green_unlocked, tier2_blue_unlocked, tier2_purple_unlocked;
         public bool tier3_smith_iii_unlocked, tier3_beastbreaker_unlocked;
         public string promoted_item_id;
@@ -47,7 +48,7 @@ namespace Project.Character
     [Serializable]
     public sealed class WorkshopRushTerms
     {
-        public int schema, gold, seconds;
+        public int schema, gold, seconds, max_boost_count, max_gold_count;
         public WorkshopBoostTerm[] boosts;
     }
 

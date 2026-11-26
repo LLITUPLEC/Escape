@@ -1,0 +1,29 @@
+{
+  "releaseVersion": "1.01.008",
+  "images": {
+    "hub.png": {
+      "source": "Design/Release-1.01.007/screens/hub.png",
+      "scenario": "Убежище",
+      "capture": "Сохранён опубликованный игровой кадр 1.01.007",
+      "width": 1080,
+      "height": 1920,
+      "sha256": "e26331deb78f1fdb918f078f5ddd79a1e341db38b3695fd1c09ecac9844535a4"
+    },
+    "character.png": {
+      "source": "Design/Release-1.01.007/screens/character.png",
+      "scenario": "Бонус за три задания с иконкой материи",
+      "capture": "Сохранён опубликованный игровой кадр 1.01.007",
+      "width": 1080,
+      "height": 1920,
+      "sha256": "e1bc18fe7e83b11d768406cedb278110c63b46d54d1272f294d8e1d0a118f30d"
+    },
+    "mine.png": {
+      "source": ".cache/qa/mine-karst-wide/stills/10.png",
+      "scenario": "Карстовая шахта с лифтом слева, нишей Липкого ломуна и кнопками этажей",
+      "capture": "Кадр сцены в Unity с автономными игровыми данными",
+      "width": 1080,
+      "height": 1920,
+      "sha256": "f0cdc6b10bb91455af856a95ab074c602f7a20bc0849442eeb78b679c2eb8baa"
+    }
+  }
+}

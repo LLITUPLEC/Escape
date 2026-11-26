@@ -22,6 +22,9 @@ namespace Project.Character.UI
         [SerializeField] private TMP_Text learnRecipeLabel;
         [SerializeField] private Button salvageButton;
         private Button _promoteTierButton;
+        private RectTransform _tierPortrait;
+        private Image _tierPortraitIcon;
+        private EquipmentTierFrame _tierFrame;
 
         [Header("Animation")]
         [SerializeField, Min(0.01f)] private float showDuration = 0.18f;
@@ -118,6 +121,35 @@ namespace Project.Character.UI
             if (color.HasValue) titleText.color = color.Value;
         }
 
+        public void SetTierPresentation(ItemDefinition item, Sprite icon)
+        {
+            if (_expeditionDialog == null) return;
+            var visible = EquipmentTierFrame.Supports(item) && icon != null;
+            if (visible && _tierPortrait == null)
+            {
+                _tierPortrait = ExpeditionUi.Rect(PanelRect, "TierPortrait", .06f, .832f, .196f, .975f);
+                var well = ExpeditionUi.Panel(_tierPortrait, "PortraitWell", 0, 0, 1, 1, new Color32(19, 29, 29, 255));
+                well.raycastTarget = false;
+                var aspect = well.gameObject.AddComponent<AspectRatioFitter>();
+                aspect.aspectRatio = 1;
+                aspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+                _tierPortraitIcon = ExpeditionUi.Fill(well.transform, "Item", .085f, .085f, .915f, .915f, Color.white);
+                _tierPortraitIcon.preserveAspect = true;
+            }
+            if (_tierPortrait != null)
+            {
+                _tierPortrait.gameObject.SetActive(visible);
+                if (visible)
+                {
+                    _tierPortraitIcon.sprite = icon;
+                    EquipmentTierFrame.Present(_tierPortraitIcon.transform.parent, item, ref _tierFrame);
+                }
+            }
+            ExpeditionUi.SetRect(titleText.rectTransform, HeaderLeft, .9f, .82f, .975f);
+        }
+
+        private float HeaderLeft => _tierPortrait != null && _tierPortrait.gameObject.activeSelf ? .209f : .06f;
+
         public void SetSlot(string value)
         {
             if (slotText != null) slotText.text = value ?? string.Empty;
@@ -151,7 +183,7 @@ namespace Project.Character.UI
         {
             if (_promoteTierButton != null) _promoteTierButton.gameObject.SetActive(visible);
             if (slotText == null || _expeditionDialog == null) return;
-            ExpeditionUi.SetRect(slotText.rectTransform, .06f, .83f, visible ? .69f : .94f, .895f);
+            ExpeditionUi.SetRect(slotText.rectTransform, HeaderLeft, .83f, visible ? .69f : .94f, .895f);
             PositionPromotionButton();
         }
 

@@ -72,6 +72,7 @@ namespace Project.Character
         public string CraftItemId => craftItemId;
         public int CraftMinutes => craftMinutes;
         public int SalePrice => salePrice;
+        public bool IsSaleProtected => kind == ItemKind.Equipment && tier >= 2;
         public bool Equippable => equippable;
         public EquipmentSlotId Slot => slot;
         public IReadOnlyList<StatModifier> Modifiers => modifiers;

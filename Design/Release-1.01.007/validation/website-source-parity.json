@@ -1,0 +1,11 @@
+{
+  "passed": true,
+  "checkedUtc": "2026-11-25T22:26:00.176805+00:00",
+  "referenceFiles": 2668,
+  "candidateFiles": 2668,
+  "referenceManifestSha256": "85c94f280b07536b928ea5ed7ae7e12dea8602ae171793c6b03c6023e4642a24",
+  "candidateManifestSha256": "85c94f280b07536b928ea5ed7ae7e12dea8602ae171793c6b03c6023e4642a24",
+  "missing": [],
+  "added": [],
+  "changed": []
+}

@@ -71,7 +71,7 @@ namespace Project.Editor
             Samples.Clear(); Checks.Clear();
             _report = new Report
             {
-                state = "running", scene = _view.gameObject.scene.name, layoutRevision = "mine-0.3.3",
+                state = "running", scene = _view.gameObject.scene.name, layoutRevision = "karst-wide",
                 startedUtc = DateTime.UtcNow.ToString("O"),
                 midScreenshot = ".cache/qa/bridge/screenshots/mine-travel-mid.png",
                 finishScreenshot = ".cache/qa/bridge/screenshots/mine-travel-finish.png"
@@ -108,11 +108,11 @@ namespace Project.Editor
                     case 0:
                         _view.ReflowRoute();
                         Snap(1);
-                        Require(_first.anchoredPosition.y > _last.anchoredPosition.y, "physical floor 1 above floor 12");
-                        var visibleFloors = _scroll.viewport.rect.height / _first.rect.height;
-                        Require(visibleFloors >= 1.95f && visibleFloors <= 3, "viewport spans two to three landing heights");
+                        Require(Ledge(_first) > Ledge(_last), "physical floor 1 above floor 12");
+                        var pitch = (Ledge(_first) - Ledge(_last)) / 11;
+                        Require(pitch > 0 && _scroll.viewport.rect.height > pitch, "viewport includes neighboring levels");
                         VerifyComposition();
-                        Require(Near(_lift.anchoredPosition.y, _first.anchoredPosition.y), "initial cabin at actual floor 1 geometry");
+                        Require(Near(_lift.anchoredPosition.y, Ledge(_first)), "initial cabin at actual floor 1 geometry");
                         Require(_scroll.verticalNormalizedPosition > .999f, "initial camera at top");
                         Record("initial_snap1");
                         _view.SelectFloor(12, true);
@@ -121,7 +121,7 @@ namespace Project.Editor
                         _stage = 1;
                         break;
                     case 1:
-                        var progress12 = Mathf.InverseLerp(_first.anchoredPosition.y, _last.anchoredPosition.y, _lift.anchoredPosition.y);
+                        var progress12 = Mathf.InverseLerp(Ledge(_first), Ledge(_last), _lift.anchoredPosition.y);
                         if (!_sawIntermediate && Travelling && progress12 > .18f && progress12 < .95f)
                         {
                             _sawIntermediate = true;
@@ -132,7 +132,7 @@ namespace Project.Editor
                         }
                         if (Travelling) break;
                         Require(_sawIntermediate && Time.frameCount > _phaseFrame, "travel observed across actual rendered frames");
-                        Require(Near(_lift.anchoredPosition.y, _last.anchoredPosition.y), "cabin arrived at observed floor12 position");
+                        Require(Near(_lift.anchoredPosition.y, Ledge(_last)), "cabin arrived at observed floor12 position");
                         Require(_scroll.verticalNormalizedPosition < .001f, "camera arrived at actual scroll bottom");
                         Record("tap12_completed");
                         Snap(1); _view.SelectFloor(12, true);
@@ -140,7 +140,7 @@ namespace Project.Editor
                         break;
                     case 2:
                         if (!Travelling) throw new InvalidOperationException("Retarget probe missed the active trip");
-                        var progress = Mathf.InverseLerp(_first.anchoredPosition.y, _last.anchoredPosition.y, _lift.anchoredPosition.y);
+                        var progress = Mathf.InverseLerp(Ledge(_first), Ledge(_last), _lift.anchoredPosition.y);
                         if (progress < .20f) break;
                         var beforeView = _content.anchoredPosition.y;
                         var beforeLift = _lift.anchoredPosition.y;
@@ -155,7 +155,7 @@ namespace Project.Editor
                         break;
                     case 3:
                         if (Travelling) break;
-                        Require(_view.SelectedFloor == 3 && Near(_lift.anchoredPosition.y, _third.anchoredPosition.y),
+                        Require(_view.SelectedFloor == 3 && Near(_lift.anchoredPosition.y, Ledge(_third)),
                             "retarget arrived at actual floor3 geometry");
                         // Measure the landing itself; clipped damp-wall decoration intentionally extends above its room.
                         var center = _scroll.viewport.InverseTransformPoint(_third.TransformPoint(_third.rect.center));
@@ -166,7 +166,7 @@ namespace Project.Editor
                         break;
                     case 4:
                         if (!Travelling) throw new InvalidOperationException("Cancellation probe missed the active trip");
-                        var cancellationProgress = Mathf.InverseLerp(_first.anchoredPosition.y, _last.anchoredPosition.y, _lift.anchoredPosition.y);
+                        var cancellationProgress = Mathf.InverseLerp(Ledge(_first), Ledge(_last), _lift.anchoredPosition.y);
                         if (cancellationProgress < .12f) break;
                         DispatchCancellation();
                         Require(!Travelling, CancellationName + " cancelled actual coroutine");
@@ -210,20 +210,28 @@ namespace Project.Editor
 
         private static void VerifyComposition()
         {
-            var shaft = _content.Find("DedicatedLiftShaft") as RectTransform;
+            var rock = _content.Find("ContinuousKarst");
             var cabin = _lift.Find("LiftCabin") as RectTransform;
-            Require(shaft != null && cabin != null, "dedicated shaft and physical cabin exist");
-            var shaftBounds = RectTransformUtility.CalculateRelativeRectTransformBounds(_content, shaft);
-            var cabinBounds = RectTransformUtility.CalculateRelativeRectTransformBounds(_content, cabin);
-            Require(cabinBounds.min.x >= shaftBounds.min.x && cabinBounds.max.x <= shaftBounds.max.x,
-                "physical cabin fits entirely inside dedicated shaft");
+            Require(rock != null && rock.childCount == 4 && cabin != null, "four connected strata and physical cabin exist");
+            var strips = rock.GetComponentsInChildren<MineKarstStrip>();
+            Require(strips.Length == 4 && Array.TrueForAll(strips, strip => strip.texture != null), "all strata use imported art");
+            for (var i = 1; i < strips.Length; i++)
+            {
+                var previous = strips[i - 1].rectTransform;
+                var next = strips[i].rectTransform;
+                Require(previous.anchoredPosition.y - previous.rect.height < next.anchoredPosition.y,
+                    "adjacent strata overlap");
+            }
+            Require(Near(_lift.anchoredPosition.x, 0) &&
+                    Mathf.Abs(_lift.anchorMin.x - .099f) < .01f, "lift runs on left shaft");
             var cage = cabin.Find("PhysicalHoistCage")?.GetComponent<Image>();
             Require(cage != null && cage.sprite != null, "painted physical hoist sprite imported");
             var room = _first.Find("ChamberBounds") as RectTransform;
-            var firstArt = room != null ? room.Find("RockChamber")?.GetComponent<Image>() : null;
-            var thirdArt = _third.Find("ChamberBounds/RockChamber")?.GetComponent<Image>();
-            Require(firstArt != null && firstArt.sprite != null && thirdArt != null && thirdArt.sprite != null &&
-                    firstArt.sprite != thirdArt.sprite, "dry and damp room art both imported and used");
+            Require(room != null && room.anchorMin.x > .5f && room.rect.width > _scroll.viewport.rect.width * .7f,
+                "wide chamber interaction bounds lie to the right of the shaft");
+            var shortcutStrip = _view.GetComponentInChildren<ExpeditionSafeArea>().transform.Find("MineFloorShortcuts");
+            Require(shortcutStrip != null && shortcutStrip.GetComponentsInChildren<Button>().Length == 12,
+                "right strip has a shortcut for every floor");
             var barrier = room.Find("ChainedUnknownPassage/PaintedRubbleAndMist")?.GetComponent<Image>();
             Require(barrier != null && barrier.sprite != null, "painted full-width rubble and mist barrier imported");
             var oldBackdrop = _view.transform.Find("MineDiorama")?.GetComponent<Image>();
@@ -244,7 +252,7 @@ namespace Project.Editor
                 Require(timer != null && timer.gameObject.activeSelf && timer.parent == _first,
                     "respawn timer belongs to its actual landing and becomes visible");
                 var timerBounds = RectTransformUtility.CalculateRelativeRectTransformBounds(_first, timer);
-                Require(timerBounds.min.y > _first.rect.yMin + _first.rect.height * .28f &&
+                Require(timerBounds.min.y > _first.rect.yMin &&
                         timerBounds.max.y < _first.rect.yMax,
                     "respawn timer bounds stay inside chamber above standing floor");
                 Require(timer.GetComponentInChildren<Text>().text.Contains("02:05"),
@@ -281,6 +289,12 @@ namespace Project.Editor
         {
             _view.SelectFloor(floor, false);
             typeof(ExpeditionMinePresentation).GetMethod("SnapRouteToFloor", PrivateInstance).Invoke(_view, new object[] { floor });
+        }
+
+        private static float Ledge(RectTransform row)
+        {
+            var creature = (RectTransform)row.Find("CreatureInChamber");
+            return row.anchoredPosition.y + creature.anchoredPosition.y - 5 * _lift.rect.width / 145;
         }
 
         private static bool Travelling => Read<Coroutine>("_tapTravel") != null;

@@ -151,12 +151,15 @@ await context.route("**/*", async route => {
             && [account.login, account.email, account.nickname].some(value => value.toLowerCase().includes(body.query.toLowerCase())));
         return json(route, {ok: true, page: body.page, page_size: 50, total: filtered.length, players: filtered});
     }
-    if (body.action === "catalog") return json(route, {ok: true, resources: [{id: "gold", name: "Золото"}], items: [{id: "relic", name: "Реликвия"}]});
+    if (body.action === "catalog") return json(route, {ok: true, resources: [{id: "gold", name: "Золото"}],
+        items: [{id: "eq_t2_normal_helmet", name: "Каска шахтёра · ТИР-2"}]});
     fixture.mutations.push(body);
     assert.equal(body.user_id, player.id);
     if (body.action === "grant") {
         assert.match(body.request_id, /^[0-9a-f-]{36}$/);
-        assert.deepEqual(body.attachments, [{type: "item", id: "relic", amount: 1}, {type: "resource", id: "gold", amount: 20}]);
+        assert.deepEqual(body.attachments, [
+            {type: "item", id: "eq_t2_normal_helmet", amount: 1}, {type: "resource", id: "gold", amount: 999999},
+        ]);
         if (fixture.mutations.length === 1) return json(route, {ok: false}, 502);
         assert.equal(body.request_id, fixture.mutations[0].request_id);
     } else if (body.action === "ban") {
@@ -227,10 +230,15 @@ try {
     await page.getByRole("button", {name: "Выдать приз"}).click();
     const prize = page.getByRole("dialog", {name: "Выдать приз"});
     await prize.getByLabel("Приз", {exact: true}).selectOption("gold");
-    await prize.getByLabel("Количество").fill("20");
+    const resourceAmount = prize.getByLabel("Количество").first();
+    assert.equal(await resourceAmount.getAttribute("max"), "999999");
+    await resourceAmount.fill("1000000");
+    assert.equal(await resourceAmount.evaluate(input => input.validity.rangeOverflow), true);
+    await resourceAmount.fill("999999");
     await prize.getByRole("button", {name: "Добавить вложение"}).click();
     await prize.getByLabel("Тип", {exact: true}).last().selectOption("item");
-    await prize.getByLabel("Приз", {exact: true}).last().selectOption("relic");
+    assert.equal(await prize.getByLabel("Количество").last().getAttribute("max"), "9999");
+    await prize.getByLabel("Приз", {exact: true}).last().selectOption({label: "Каска шахтёра · ТИР-2"});
     await screenshot("prize-mobile.png");
     await prize.getByRole("button", {name: "Отправить на почту"}).click();
     await prize.getByText("Сервер не подтвердил запрос.", {exact: false}).waitFor();

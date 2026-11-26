@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using Project.Nakama;
@@ -19,6 +20,10 @@ namespace Project.Character
         private const string RpcWorkshopCraftClaim = "duel_workshop_craft_claim";
         private const string RpcWorkshopCraftRush = "duel_workshop_craft_rush";
         private const string RpcWorkshopCraftRushV2 = "duel_workshop_craft_rush_v2";
+        private const string RpcWorkshopCraftRushV3 = "duel_workshop_craft_rush_v3";
+        public const int WorkshopRushMaxBatch = 5000;
+        // The previous backend retains only the last 32 quoted rush receipts.
+        internal const int WorkshopLegacyGoldMaxBatch = 32;
 
         public static async Task<CharacterGetRpcResponse> GetAsync(CancellationToken ct)
         {
@@ -208,52 +213,142 @@ namespace Project.Character
 
         public static Task<CharacterGetRpcResponse> WorkshopCraftRushAsync(int slotIndex, string boostDefId,
             string expectedOutputDefId, int expectedEndsAt, string requestId, int expectedGold, int expectedSeconds, CancellationToken ct)
+            => WorkshopCraftRushAsync(slotIndex, boostDefId, expectedOutputDefId, expectedEndsAt, requestId, expectedGold, expectedSeconds, 1, ct);
+
+        public static Task<CharacterGetRpcResponse> WorkshopCraftRushAsync(int slotIndex, string boostDefId,
+            string expectedOutputDefId, int expectedEndsAt, string requestId, int expectedGold, int expectedSeconds,
+            int count, CancellationToken ct)
         {
             if (slotIndex < 0 || slotIndex >= EquipmentSlots.Count)
                 return Task.FromResult(new CharacterGetRpcResponse { ok = false, err = "bad_slot_index" });
-            if (string.IsNullOrEmpty(expectedOutputDefId) || expectedEndsAt <= 0 || !Guid.TryParseExact(requestId, "D", out _))
+            if (string.IsNullOrEmpty(expectedOutputDefId) || expectedEndsAt <= 0 || !Guid.TryParseExact(requestId, "D", out _) ||
+                count < 1 || count > WorkshopRushMaxBatch)
                 return Task.FromResult(new CharacterGetRpcResponse { ok = false, err = "bad_rush_request" });
-            var payload = JsonUtility.ToJson(new WorkshopRushRequest
+            return SendQuotedWorkshopRushAsync(slotIndex, boostDefId, expectedOutputDefId, expectedEndsAt, requestId,
+                expectedGold, expectedSeconds, NakamaBootstrap.GetLocalSessionEpoch(), count, ct);
+        }
+
+        internal static async Task<CharacterGetRpcResponse> WorkshopLegacyGoldRushAsync(int slotIndex,
+            string output, int endsAt, string requestId, int unitGold, int unitSeconds, int count, CancellationToken ct)
+        {
+            if (slotIndex < 0 || slotIndex >= EquipmentSlots.Count || string.IsNullOrEmpty(output) || endsAt <= 0 ||
+                !Guid.TryParseExact(requestId, "D", out _) || unitGold <= 0 || unitSeconds <= 0 ||
+                count < 2 || count > WorkshopLegacyGoldMaxBatch)
+                return WorkshopLegacyGoldFailure("bad_rush_request", 0, count);
+
+            var owner = LocalAccountCacheScope.Current;
+#if UNITY_EDITOR
+            if (owner == null && EditorCraftRushTransportOverride == null)
+#else
+            if (owner == null)
+#endif
+                return WorkshopLegacyGoldFailure("stale_session", 0, count);
+            var epoch = NakamaBootstrap.GetLocalSessionEpoch();
+            CharacterGetRpcResponse response = null;
+            for (var applied = 0; applied < count; applied++)
             {
-                session_epoch = NakamaBootstrap.GetLocalSessionEpoch(),
-                slot_index = slotIndex,
-                boost_def_id = boostDefId ?? "",
-                expected_output_def_id = expectedOutputDefId,
-                expected_workshop_ends_at = expectedEndsAt,
-                request_id = requestId,
-                expected_rush_gold = expectedGold,
-                expected_rush_seconds = expectedSeconds,
-            });
-            return SendWorkshopRushAsync(RpcWorkshopCraftRushV2, payload, ct);
+                ct.ThrowIfCancellationRequested();
+                if (!string.Equals(owner, LocalAccountCacheScope.Current, StringComparison.Ordinal) ||
+                    epoch != NakamaBootstrap.GetLocalSessionEpoch())
+                    return WorkshopLegacyGoldFailure("stale_session", applied, count);
+
+                // Each v2 request may only affect the same quoted job at the exact previous deadline.
+                var stepId = requestId + "-" + (applied + 1).ToString(CultureInfo.InvariantCulture);
+                var expected = endsAt;
+                response = await SendQuotedWorkshopRushAsync(slotIndex, "", output, expected, stepId,
+                    unitGold, unitSeconds, epoch, 1, ct, owner);
+                ct.ThrowIfCancellationRequested();
+                if (IsWorkshopRushDeliveryUncertain(response) &&
+                    string.Equals(owner, LocalAccountCacheScope.Current, StringComparison.Ordinal) &&
+                    epoch == NakamaBootstrap.GetLocalSessionEpoch())
+                {
+                    // Re-send the same receipt ID and quote, never a fresh payment on an unknown outcome.
+                    response = await SendQuotedWorkshopRushAsync(slotIndex, "", output, expected, stepId,
+                        unitGold, unitSeconds, epoch, 1, ct, owner);
+                    ct.ThrowIfCancellationRequested();
+                }
+                if (IsWorkshopRushDeliveryUncertain(response))
+                    return WorkshopLegacyGoldFailure("workshop_rush_payment_unconfirmed", applied, count);
+                if (!response.ok)
+                    return WorkshopLegacyGoldFailure(response.err, applied, count, response.workshop_rush);
+                if (applied + 1 == count) return response;
+
+                endsAt = expected - unitSeconds;
+                if (response.workshop_output_def_ids == null || slotIndex >= response.workshop_output_def_ids.Length ||
+                    !string.Equals(response.workshop_output_def_ids[slotIndex], output, StringComparison.Ordinal) ||
+                    response.workshop_ends_at == null || slotIndex >= response.workshop_ends_at.Length ||
+                    response.workshop_ends_at[slotIndex] != endsAt)
+                    return WorkshopLegacyGoldFailure("workshop_slot_changed", applied + 1, count);
+            }
+            return response;
+        }
+
+        private static bool IsWorkshopRushDeliveryUncertain(CharacterGetRpcResponse response) =>
+            response == null || response.err is "workshop_rush_payment_unconfirmed" or "empty_payload" or "parse_failed" or "server_error";
+
+        private static CharacterGetRpcResponse WorkshopLegacyGoldFailure(string error, int applied, int requested,
+            WorkshopRushTerms terms = null) => new()
+        {
+            ok = false, err = error, workshop_rush = terms,
+            local_gold_rush_applied = applied, local_gold_rush_requested = requested
+        };
+
+        private static Task<CharacterGetRpcResponse> SendQuotedWorkshopRushAsync(int slotIndex, string boostDefId,
+            string expectedOutputDefId, int expectedEndsAt, string requestId, int expectedGold, int expectedSeconds,
+            int epoch, int count, CancellationToken ct, string quotedAccountScope = null)
+        {
+            WorkshopRushRequest request = count > 1
+                ? new WorkshopRushBatchRequest { boost_count = count }
+                : new WorkshopRushRequest();
+            request.session_epoch = epoch;
+            request.slot_index = slotIndex;
+            request.boost_def_id = boostDefId ?? "";
+            request.expected_output_def_id = expectedOutputDefId;
+            request.expected_workshop_ends_at = expectedEndsAt;
+            request.request_id = requestId;
+            request.expected_rush_gold = expectedGold;
+            request.expected_rush_seconds = expectedSeconds;
+            return SendWorkshopRushAsync(count > 1 ? RpcWorkshopCraftRushV3 : RpcWorkshopCraftRushV2,
+                JsonUtility.ToJson(request), ct, quotedAccountScope);
         }
 
         [Serializable]
-        private sealed class WorkshopRushRequest
+        private class WorkshopRushRequest
         {
             public int session_epoch, slot_index, expected_workshop_ends_at, expected_rush_gold, expected_rush_seconds;
             public string boost_def_id, expected_output_def_id, request_id;
         }
 
-        private static Task<CharacterGetRpcResponse> SendWorkshopRushAsync(string rpcId, string payload, CancellationToken ct)
+        [Serializable]
+        private sealed class WorkshopRushBatchRequest : WorkshopRushRequest
+        {
+            public int boost_count;
+        }
+
+        private static Task<CharacterGetRpcResponse> SendWorkshopRushAsync(string rpcId, string payload, CancellationToken ct,
+            string quotedAccountScope = null)
         {
 #if UNITY_EDITOR
             if (EditorCraftRushTransportOverride != null) return EditorCraftRushTransportOverride(payload, ct);
 #endif
-            return RpcCharacterPayloadAsync(rpcId, payload, ct);
+            return RpcCharacterPayloadAsync(rpcId, payload, ct, quotedAccountScope);
         }
 
-        private static async Task<CharacterGetRpcResponse> RpcCharacterPayloadAsync(string rpcId, string payload, CancellationToken ct)
+        private static async Task<CharacterGetRpcResponse> RpcCharacterPayloadAsync(string rpcId, string payload, CancellationToken ct,
+            string quotedAccountScope = null)
         {
             if (NakamaBootstrap.Instance == null)
                 return new CharacterGetRpcResponse { ok = false, err = "nakama_not_initialized" };
 
-            var requestedScope = await MainThreadDispatcher.RunAsync(() => LocalAccountCacheScope.Current).ConfigureAwait(false);
-            await NakamaBootstrap.Instance.EnsureConnectedAsync(ct).ConfigureAwait(false);
-            if (!NakamaBootstrap.Instance.IsReady || NakamaBootstrap.Instance.Client == null || NakamaBootstrap.Instance.Session == null)
-                return new CharacterGetRpcResponse { ok = false, err = "nakama_not_ready" };
-
             try
             {
+                var requestedScope = await MainThreadDispatcher.RunAsync(() => LocalAccountCacheScope.Current).ConfigureAwait(false);
+                if (quotedAccountScope != null && !string.Equals(quotedAccountScope, requestedScope, StringComparison.Ordinal))
+                    return new CharacterGetRpcResponse { ok = false, err = "stale_session" };
+                await NakamaBootstrap.Instance.EnsureConnectedAsync(ct).ConfigureAwait(false);
+                if (!NakamaBootstrap.Instance.IsReady || NakamaBootstrap.Instance.Client == null || NakamaBootstrap.Instance.Session == null)
+                    return new CharacterGetRpcResponse { ok = false, err = "nakama_not_ready" };
+
                 var session = NakamaBootstrap.Instance.Session;
                 var generation = NakamaBootstrap.Instance.AuthenticationGeneration;
                 var epoch = NakamaBootstrap.GetLocalSessionEpoch();
@@ -283,7 +378,7 @@ namespace Project.Character
                     return new CharacterGetRpcResponse { ok = false, err = "stale_session" };
                 return model ?? new CharacterGetRpcResponse { ok = false, err = "parse_failed" };
             }
-            catch (global::Nakama.ApiResponseException e) when (rpcId == RpcWorkshopCraftRushV2 && e.StatusCode == 404)
+            catch (global::Nakama.ApiResponseException e) when ((rpcId == RpcWorkshopCraftRushV2 || rpcId == RpcWorkshopCraftRushV3) && e.StatusCode == 404)
             {
                 return new CharacterGetRpcResponse { ok = false, err = "workshop_rush_update_required" };
             }
@@ -293,7 +388,10 @@ namespace Project.Character
             }
             catch (Exception e)
             {
-                return new CharacterGetRpcResponse { ok = false, err = e.Message };
+                return new CharacterGetRpcResponse
+                {
+                    ok = false, err = quotedAccountScope != null ? "workshop_rush_payment_unconfirmed" : e.Message
+                };
             }
         }
 

@@ -543,6 +543,7 @@ namespace Project.Character.UI
         {
             if (_selectedHandle == null || view == null) return;
             if (!TryResolveItem(_selectedHandle, out var itemDef) || itemDef == null) return;
+            if (itemDef.IsSaleProtected) return;
 
             var count = 1;
             if (_selectedHandle.Kind == CharacterDragSlotKind.Inventory)
@@ -604,9 +605,12 @@ namespace Project.Character.UI
                 {
                     Debug.LogWarning("[CharacterScreen] Sell failed: " + (resp?.err ?? "null"));
                     if (_sellRequestId == requestId && _sellConfirmText != null)
-                        _sellConfirmText.text = resp?.err == "item_changed"
-                            ? "Предмет в ячейке изменился. Закройте окно и откройте инвентарь заново."
-                            : "Не удалось подтвердить продажу. Повторите запрос кнопкой «Да» или отмените. Повтор не продаст другой предмет.";
+                        _sellConfirmText.text = resp?.err switch
+                        {
+                            "item_changed" => "Предмет в ячейке изменился. Закройте окно и откройте инвентарь заново.",
+                            "tier_sale_protected" => "Продажа экипировки ТИР-2 и ТИР-3 временно приостановлена.",
+                            _ => "Не удалось подтвердить продажу. Повторите запрос кнопкой «Да» или отмените. Повтор не продаст другой предмет."
+                        };
                     // Keep this confirmation and its request ID for a manual retry
                     // after a lost acknowledgement. Cancel/new selection resets it.
                     return;
@@ -900,6 +904,7 @@ namespace Project.Character.UI
             }
 
             _infoModal.SetTitle(selectedItem.DisplayName, selectedItem.ColorDisplayName);
+            _infoModal.SetTierPresentation(selectedItem, itemCatalog != null ? itemCatalog.GetDisplayIcon(selectedItem) : selectedItem.Icon);
             var isRecipe = selectedItem.Kind == ItemKind.Recipe;
             var isConsumable=selectedItem.Kind==ItemKind.Consumable;
             if (isRecipe)

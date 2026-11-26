@@ -221,6 +221,28 @@ function CFG.pve_energy_regen_cap(level)
   return config.PVE_ENERGY_REGEN_CAP + (bounded_level - 1) * config.PVE_ENERGY_REGEN_PER_LEVEL
 end
 
+local MINE_BOSS_RESPAWN_OFFSETS = { [4] = -3600, [12] = 3600 }
+
+function CFG.mine_respawn_base_seconds(boss, floor)
+  if not boss then return CFG.MINE_RESPAWN_NORMAL_SECONDS end
+  return math.max(10, CFG.MINE_RESPAWN_BOSS_SECONDS + (MINE_BOSS_RESPAWN_OFFSETS[floor] or 0))
+end
+
+local MINE_TESSERACT_CHANCES = {
+  easy = { previous = 0.05, current = 0.01 },
+  medium = { previous = 0.06, current = 0.02 },
+  hard = { previous = 0.07, current = 0.03 },
+}
+
+function CFG.mine_tesseract_chance(floor, difficulty, stored_chance)
+  local chance = tonumber(stored_chance)
+  if floor ~= 12 then return chance or 0 end
+  local balance = MINE_TESSERACT_CHANCES[difficulty] or MINE_TESSERACT_CHANCES.easy
+  -- Resolve the old shipped values for persisted bot catalogs without rewriting them.
+  if chance == nil or chance == balance.previous then return balance.current end
+  return chance
+end
+
 -- Replace only exact names shipped by earlier catalogs. Administrative custom
 -- names remain authoritative; no storage record is rewritten by this resolver.
 local MINE_LEGACY_NAMES = {

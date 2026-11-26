@@ -12,6 +12,7 @@ namespace Project.Character.UI
         [SerializeField] private Button button;
         [SerializeField] private ItemSlotView itemView;
         [SerializeField] private Image slotImage;
+        private bool _frameless;
 
         public EquipmentSlotId SlotId => slotId;
 
@@ -28,8 +29,7 @@ namespace Project.Character.UI
         public void Set(ItemDefinition item, Sprite resolvedIcon = null)
         {
             if (itemView == null) return;
-            var sprite = resolvedIcon != null ? resolvedIcon : item != null ? item.Icon : null;
-            itemView.SetIcon(sprite);
+            itemView.SetItem(item, resolvedIcon);
             ApplyQualityColor(item);
         }
 
@@ -43,8 +43,24 @@ namespace Project.Character.UI
             if (itemView != null) itemView.SetIconRaycast(raycast);
         }
 
+        internal Image UseHeroPresentation()
+        {
+            _frameless = true;
+            itemView?.UseHeroEquipmentFrame();
+            slotImage = GetComponent<Image>();
+            if (slotImage == null) slotImage = gameObject.AddComponent<Image>();
+            slotImage.sprite = null;
+            slotImage.overrideSprite = null;
+            slotImage.type = Image.Type.Simple;
+            slotImage.color = Color.clear;
+            slotImage.raycastTarget = true;
+            slotImage.enabled = true;
+            return slotImage;
+        }
+
         private void ApplyQualityColor(ItemDefinition item)
         {
+            if (_frameless) return;
             if (slotImage == null) slotImage = GetComponent<Image>();
             if (slotImage == null) return;
             slotImage.color = item != null ? QualitySlotColor(item.Quality) : EmptySlotColor;

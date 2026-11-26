@@ -140,6 +140,43 @@ test("a frozen PvE loot plan retains its boss quantities after later operator ed
   local second=Reward.freeze("boss",{difficulty="medium",floor=4},"next-boss","fixture",{})
   assert(#second.items==0 and first.items[1].amount==6 and first.items[2].amount==5)
 end)
+test("mine respawn durations follow the actual floor for every difficulty",function()
+  local Aura=require("modules.duel_match3_server_aura")({nk=nk,CFG=CFG})
+  local Reward=require("modules.duel_match3_pve_rewards").new({
+    normalize_difficulty=function(v)return v end,get_bot_profile=function()return{}end,
+    clamp_floor=function(v)return v end,is_boss_floor=function(floor)return floor%4==0 end,
+    reward_multiplier=function()return 1 end,apply_reward_xp=function(n)return n end,
+    stat_multiplier=function()return 1 end,
+    respawn_seconds=function(boss,aura,floor)
+      return Aura.mine_respawn_duration_seconds(CFG.mine_respawn_base_seconds(boss,floor),aura)
+    end,
+    next_affix=function()return "" end,ingot_def=function()return "ingot_green" end,
+    uses_recipe_drop=function()return false end,
+  })
+  local function freeze(difficulty,floor,expected,aura)
+    local before=os.time()
+    local id="mine_"..floor
+    local plan=Reward.freeze(id,{difficulty=difficulty,floor=floor},"respawn-"..difficulty.."-"..floor,"fixture",{aura=aura})
+    assert(plan.next_spawn_at>=before+expected and plan.next_spawn_at<=os.time()+expected)
+    return plan
+  end
+  for _,difficulty in ipairs({"easy","medium","hard"})do
+    freeze(difficulty,3,600)
+    freeze(difficulty,4,10800)
+    freeze(difficulty,8,14400)
+    freeze(difficulty,12,18000)
+  end
+  local old=freeze("easy",12,9000,{mine_respawn_wait_pct=50})
+  local timestamp=old.next_spawn_at
+  change({["game.mine_respawn_boss_seconds"]=7200})
+  freeze("medium",4,3600)
+  freeze("medium",8,7200)
+  freeze("medium",12,10800)
+  assert(old.next_spawn_at==timestamp)
+  change({["game.mine_respawn_boss_seconds"]=10})
+  freeze("hard",4,10)
+  freeze("hard",12,3610)
+end)
 test("barrier price changes between display and click require reviewing the new quote",function()
   progress.ore=20000
   progress.mine={unlocked={easy=1,medium=1,hard=1},floor_states={["medium:1"]={wins=1}}}

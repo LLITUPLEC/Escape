@@ -49,12 +49,16 @@ namespace Project.Character.UI
 
         public void ConfigureItem(ItemDefinition item, bool canUse, Action onUse)
         {
-            EnsureDefaults();_isConsumable=item!=null&&item.Kind==ItemKind.Consumable;_onUse=onUse;
-            if(sellButton==null)return;
-            sellButton.interactable=_isConsumable?canUse:item!=null&&item.SalePrice>0;
-            ExpeditionUi.Label(sellButton,_isConsumable?"Использовать":"Продать");
-            ExpeditionUi.StyleButton(sellButton,_isConsumable,36);
-            if(infoButton!=null)ExpeditionUi.StyleButton(infoButton,!_isConsumable,36);
+            EnsureDefaults();
+            _isConsumable = item != null && item.Kind == ItemKind.Consumable;
+            _onUse = onUse;
+            if (sellButton == null) return;
+            var protectedSale = item != null && item.IsSaleProtected;
+            sellButton.interactable = _isConsumable ? canUse : item != null && !protectedSale && item.SalePrice > 0;
+            var label = _isConsumable ? "Использовать" : protectedSale ? "Продажа приостановлена" : "Продать";
+            ExpeditionUi.Label(sellButton, label);
+            ExpeditionUi.StyleButton(sellButton, _isConsumable, protectedSale ? 28 : 36);
+            if (infoButton != null) ExpeditionUi.StyleButton(infoButton, !_isConsumable, 36);
         }
 
         public void ShowAt(Vector2 anchoredPosition)

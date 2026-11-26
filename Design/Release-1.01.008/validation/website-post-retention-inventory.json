@@ -1,0 +1,12 @@
+{
+  "passed": true,
+  "current": "/var/www/escape/releases/1.01.008-fbdc2d8ec703-20261126T172501114384Z",
+  "releaseDirectories": [
+    "1.01.007-3123c59fe88e-20261125T222745010760Z",
+    "1.01.008-fbdc2d8ec703-20261126T172501114384Z"
+  ],
+  "downloadableApks": [
+    "Escape-1.01.007-3123c59fe88e.apk",
+    "Escape-1.01.008-fbdc2d8ec703.apk"
+  ]
+}

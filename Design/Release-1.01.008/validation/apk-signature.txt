@@ -1,0 +1,17 @@
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: CN=ProKrust, C=RU
+Signer #1 certificate SHA-256 digest: db747528c865c06eac347c086c251013e29e042e639138a4ffc55b349348bd83
+Signer #1 certificate SHA-1 digest: 7c1ebc5919c5243b082edf27b89e814720f9c152
+Signer #1 certificate MD5 digest: 48192af99fe1d58547e8d595bcc5a934
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 3072
+Signer #1 public key SHA-256 digest: e78fb7432eea67e9f4497d35f6c1639a6d950ad6b4a2c138d56d21581e0051e0
+Signer #1 public key SHA-1 digest: 9cce061608c797c39a6cae42be13cd3163990716
+Signer #1 public key MD5 digest: ded19ab50d39eeaec8f74465383d103b

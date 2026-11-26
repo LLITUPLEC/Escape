@@ -130,6 +130,12 @@ local function rush2(id, boost, ending, slot, output)
    {session_epoch=7,slot_index=slot or slot_index-1,boost_def_id=boost,request_id=id,
     expected_workshop_ends_at=ending,expected_output_def_id=output or current_id})
 end
+local function rush3(id, boost, ending, count, seconds, gold)
+ return Rpc.duel_workshop_craft_rush_v3({user_id="temporary"},
+   {session_epoch=7,slot_index=slot_index-1,boost_def_id=boost,request_id=id,
+    expected_workshop_ends_at=ending,expected_output_def_id=current_id,boost_count=count,
+    expected_rush_gold=gold or 0,expected_rush_seconds=seconds or 1800})
+end
 check("each mine boss awards its own boost, 1/2/3 by difficulty and never on other floors",function()
  local ids={[4]="craft_boost_15",[8]="craft_boost_30",[12]="craft_boost_60"}
  for n,difficulty in ipairs({"easy","medium","hard"}) do
@@ -183,6 +189,95 @@ check("boosting a nearly finished job stops at ready and a missing item or faile
  fail_write=false
  local now=os.time()
  assert(rush2("test-short",boost,ending).ok and writes==1 and count(sheet,boost)==0)
+ assert(sheet.workshop_slots[slot_index].ends_at>=now and sheet.workshop_slots[slot_index].ends_at<=os.time())
+end)
+check("batch boost removes the exact count across stacks and replays only its original count",function()
+ Boosts.merge_defs(defs)
+ local id="craft_boost_30"
+ local ending=os.time()+9000
+ sheet.workshop_slots[slot_index]={output_def_id=current_id,ends_at=ending,duration_seconds=9000}
+ sheet.inventory[3],sheet.inventory_counts[3]=id,1
+ sheet.inventory[4],sheet.inventory_counts[4]=id,2
+ assert(Boosts.terms().max_boost_count==Boosts.MAX_BATCH)
+ assert(rush3("batch-once",id,ending,2).ok and writes==1 and count(sheet,id)==1 and progress.gold==100000)
+ assert(sheet.workshop_slots[slot_index].ends_at==ending-3600 and sheet.workshop_slots[slot_index].duration_seconds==9000)
+ assert(rush3("batch-once",id,ending,2).ok and writes==1 and count(sheet,id)==1)
+ assert(rush3("batch-once",id,ending,3).err=="request_id_reused")
+ assert(rush2("batch-once",id,ending).err=="request_id_reused")
+end)
+check("unsafe or unaffordable batch attempts leave timing, stock and wallet intact",function()
+ Boosts.merge_defs(defs)
+ local id="craft_boost_30"
+ local ending=os.time()+2700
+ sheet.workshop_slots[slot_index]={output_def_id=current_id,ends_at=ending}
+ assert(Inventory.try_add(sheet,id,1,defs))
+ local original,wallet=copy(sheet),copy(progress)
+ for _,n in ipairs({0,1,2.5,Boosts.MAX_BATCH+1,"2"}) do
+  assert(rush3("bad-batch",id,ending,n).err=="bad_rush_request")
+ end
+ assert(rush3("bad-batch","",ending,2).err=="bad_rush_request")
+ assert(rush3("old-terms",id,ending,2,3600).err=="workshop_rush_quote_changed")
+ assert(rush3("over-use",id,ending,3).err=="rush_batch_exceeds_remaining")
+ assert(rush3("too-poor",id,ending,2).err=="not_enough_boost")
+ assert(writes==0 and same(sheet,original) and same(progress,wallet))
+ assert(Inventory.try_add(sheet,id,1,defs))
+ original=copy(sheet)
+ fail_write=true
+ assert(not rush3("write-failed",id,ending,2).ok and writes==0 and same(sheet,original) and same(progress,wallet))
+ fail_write=false
+ local now=os.time()
+ assert(rush3("fit-finish",id,ending,2).ok and writes==1 and count(sheet,id)==0)
+ assert(sheet.workshop_slots[slot_index].ends_at>=now and sheet.workshop_slots[slot_index].ends_at<=os.time())
+end)
+check("old single-boost receipts still replay and old routes reject explicit batch quantities",function()
+ Boosts.merge_defs(defs)
+ local id="craft_boost_30"
+ local ending=os.time()+7200
+ sheet.workshop_slots[slot_index]={output_def_id=current_id,ends_at=ending}
+ assert(Inventory.try_add(sheet,id,2,defs))
+ assert(rush2("old-receipt",id,ending).ok and writes==1)
+ sheet.workshop_rush_receipts[1].count=nil
+ assert(rush2("old-receipt",id,ending).ok and writes==1 and count(sheet,id)==1)
+ assert(rush3("old-receipt",id,ending,2).err=="request_id_reused")
+ for _,rpc in ipairs({Rpc.duel_workshop_craft_rush,Rpc.duel_workshop_craft_rush_v2}) do
+  assert(rpc({user_id="temporary"},{session_epoch=7,slot_index=slot_index-1,boost_count=2}).err=="bad_rush_request")
+ end
+ assert(writes==1 and count(sheet,id)==1)
+end)
+check("gold batches advertise support, charge each unit and replay exactly once",function()
+ local ending=os.time()+9000
+ sheet.workshop_slots[slot_index]={output_def_id=current_id,ends_at=ending,duration_seconds=9000}
+ local seconds, unit=CFG.WORKSHOP_CRAFT_RUSH_SECONDS,CFG.WORKSHOP_CRAFT_RUSH_GOLD
+ assert(Boosts.terms().max_gold_count==Boosts.MAX_BATCH)
+ assert(rush3("gold-batch","",ending,3,seconds,unit).ok)
+ assert(progress.gold==100000-3*unit and writes==1)
+ assert(progress.resource_medals["res.gold_spent"]==3*unit)
+ assert(sheet.workshop_slots[slot_index].ends_at==ending-3*seconds)
+ assert(sheet.workshop_slots[slot_index].duration_seconds==9000)
+ assert(rush3("gold-batch","",ending,3,seconds,unit).ok and progress.gold==100000-3*unit and writes==1)
+ assert(progress.resource_medals["res.gold_spent"]==3*unit)
+ assert(rush3("gold-batch","",ending,2,seconds,unit).err=="request_id_reused")
+ assert(rush2("gold-batch",nil,ending).err=="request_id_reused")
+end)
+check("gold batch rejects stale quotes, excess time and failed or unaffordable payments",function()
+ local now=os.time()
+ local seconds, unit=CFG.WORKSHOP_CRAFT_RUSH_SECONDS,CFG.WORKSHOP_CRAFT_RUSH_GOLD
+ local ending=now+math.floor(seconds*1.5)
+ sheet.workshop_slots[slot_index]={output_def_id=current_id,ends_at=ending}
+ progress.gold=2*unit-1
+ local original,wallet=copy(sheet),copy(progress)
+ assert(rush3("gold-quote","",ending,2,seconds,unit-1).err=="workshop_rush_quote_changed")
+ assert(rush3("gold-time","",ending,2,seconds+1,unit).err=="workshop_rush_quote_changed")
+ assert(rush3("gold-over","",ending,3,seconds,unit).err=="rush_batch_exceeds_remaining")
+ assert(rush3("gold-poor","",ending,2,seconds,unit).err=="not_enough_gold")
+ assert(writes==0 and same(original,sheet) and same(wallet,progress))
+ progress.gold=2*unit
+ wallet=copy(progress)
+ fail_write=true
+ assert(not rush3("gold-failed","",ending,2,seconds,unit).ok)
+ assert(writes==0 and same(original,sheet) and same(wallet,progress))
+ fail_write=false
+ assert(rush3("gold-ready","",ending,2,seconds,unit).ok and writes==1 and progress.gold==0)
  assert(sheet.workshop_slots[slot_index].ends_at>=now and sheet.workshop_slots[slot_index].ends_at<=os.time())
 end)
 check("ninth workshop slot starts and claims each relic quality using its configured duration", function()

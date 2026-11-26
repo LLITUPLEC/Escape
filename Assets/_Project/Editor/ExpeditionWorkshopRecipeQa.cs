@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -26,7 +27,7 @@ namespace Project.Editor
         [Serializable]
         private sealed class RushRequest
         {
-            public int slot_index, expected_workshop_ends_at;
+            public int slot_index, expected_workshop_ends_at, boost_count, expected_rush_seconds, expected_rush_gold;
             public string boost_def_id, expected_output_def_id, request_id;
         }
         [Serializable] private sealed class Report
@@ -169,6 +170,23 @@ namespace Project.Editor
                     "Switching to a learned basic recipe must allow crafting and clear the old prerequisite.");
                 report.checks.Add("Ownership, locked detail requirements, source and normal crafting action are verified through actual catalog buttons.");
 
+                layout.CloseBlueprintDetails();
+                var filter = safe.Find("BlueprintShelf/BlueprintFilterCraftable").GetComponent<Button>();
+                filter.onClick.Invoke();
+                Check(Rows(content).Any(row => row.GetChild(0).name == "Blueprint_" + basic.ItemId) &&
+                    Rows(content).All(row => row.GetChild(0).name != "Blueprint_" + legendary.ItemId),
+                    "Craftable filter must include the affordable recipe and exclude the unlearned one.");
+                var availableGold = profile.progression.gold;
+                profile.progression.gold = 0;
+                Call(controller, "ApplyProfile", profile);
+                Check(Rows(content).Length == 0 && safe.Find("BlueprintShelf/NoBlueprints").gameObject.activeSelf,
+                    "The filter must update on a wallet change without losing its selection.");
+                profile.progression.gold = availableGold;
+                Call(controller, "ApplyProfile", profile);
+                Save(canvas, camera, target, "blueprints-craftable", report);
+                filter.onClick.Invoke();
+                report.checks.Add("Craftable filter combines slot and affordability, excludes unlearned recipes, and reacts to wallet changes.");
+
                 var requests = new List<RushRequest>();
                 transport.SetValue(null, new Func<string, CancellationToken, Task<CharacterGetRpcResponse>>((payload, _) =>
                 {
@@ -177,10 +195,12 @@ namespace Project.Editor
                 }));
                 layout.CloseBlueprintDetails();
                 profile.progression.gold = 10;
+                profile.workshop_rush = new WorkshopRushTerms { max_boost_count = 5000, gold = 500, seconds = 1200 };
+                profile.inventory_counts[Array.IndexOf(profile.inventory_def_ids, "craft_boost_30")] = 2;
                 profile.workshop_output_def_ids[0] = basic.ItemId;
                 var pendingClaim = catalog.Get("eq_t1_epic_shoulders");
                 profile.workshop_output_def_ids[(int)pendingClaim.Slot] = pendingClaim.ItemId;
-                var end = (int)DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 25 * 60;
+                var end = (int)DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 150 * 60;
                 profile.workshop_ends_at[0] = end;
                 Call(controller, "ApplyProfile", profile);
                 Call(controller, "InspectWorkshopJob", 0);
@@ -214,20 +234,136 @@ namespace Project.Editor
                     "Rush options did not reflect the actual gold and item stock.");
                 var select30 = rush.Find("RushOption_2").GetComponent<Button>();
                 var confirm = rush.Find("RushConfirm").GetComponent<Button>();
+                var more = rush.Find("RushQuantity/RushMore").GetComponent<Button>();
+                var less = rush.Find("RushQuantity/RushLess").GetComponent<Button>();
                 select30.onClick.Invoke();
-                Check(rush.Find("RushPreview").GetComponent<TMP_Text>().text.Contains("сразу") && requests.Count == 0,
-                    "Choosing a boost must forecast completion and require confirmation.");
+                layout.SetRushRemaining(9000);
+                Check(rush.Find("RushOption_2/Selected").GetComponent<TMP_Text>().text == "ВЫБРАНО" &&
+                    rush.Find("RushOption_2/Selected").gameObject.activeSelf &&
+                    rush.Find("RushOption_2/SelectedRail").GetComponent<Image>().enabled &&
+                    !rush.Find("RushOption_1/SelectedRail").GetComponent<Image>().enabled &&
+                    !rush.Find("RushOption_1/Selected").gameObject.activeSelf && more.interactable && !less.interactable,
+                    "Selected option must be obvious and the initial quantity should be one.");
+                more.onClick.Invoke();
+                Check(!more.interactable && less.interactable && rush.Find("RushQuantity/RushCount").GetComponent<TMP_Text>().text == "2 шт." &&
+                    rush.Find("RushBefore").GetComponent<TMP_Text>().text == "02:30:00" &&
+                    rush.Find("RushAfter").GetComponent<TMP_Text>().text == "01:30:00" && requests.Count == 0,
+                    "Quantity is stock-limited and both large timers must reflect the selected batch without charging.");
+                layout.SetRushRemaining(1200);
+                Check(!more.interactable && !less.interactable && rush.Find("RushAfter").GetComponent<TMP_Text>().text == "00:00:00",
+                    "As the countdown approaches the end, the preview must drop any excess quantity.");
+                layout.SetRushRemaining(9000);
+                more.onClick.Invoke();
                 Save(canvas, camera, target, "rush-payment-chooser", report);
                 confirm.onClick.Invoke();
                 Check(requests.Count == 1 && requests[0].slot_index == 0 && requests[0].boost_def_id == "craft_boost_30" &&
                     requests[0].expected_output_def_id == basic.ItemId && requests[0].expected_workshop_ends_at == end &&
-                    Guid.TryParse(requests[0].request_id, out _),
+                    requests[0].boost_count == 2 && requests[0].expected_rush_seconds == 1800 && Guid.TryParse(requests[0].request_id, out _),
                     "The selected time booster and displayed craft snapshot must reach the service.");
-                layout.JobRushButton.onClick.Invoke(); select30.onClick.Invoke(); confirm.onClick.Invoke();
+                layout.JobRushButton.onClick.Invoke(); select30.onClick.Invoke(); more.onClick.Invoke(); confirm.onClick.Invoke();
                 Check(requests.Count == 2 && requests[0].request_id == requests[1].request_id, "Retry of the same craft action lost its receipt ID.");
+                layout.JobRushButton.onClick.Invoke(); select30.onClick.Invoke(); confirm.onClick.Invoke();
+                Check(requests.Count == 3 && requests[2].boost_count == 0 && requests[2].request_id != requests[1].request_id,
+                    "A single boost keeps the prior request shape and changing quantity uses a fresh receipt.");
                 layout.JobRushButton.onClick.Invoke(); profile.workshop_ends_at[0] = end - 600; confirm.onClick.Invoke();
-                Check(requests.Count == 2, "An outdated choice sent a payment request for a changed craft.");
-                report.checks.Add("Rush chooser disables missing resources, forecasts completion and sends an idempotent guarded mutation after explicit confirmation.");
+                Check(requests.Count == 3, "An outdated choice sent a payment request for a changed craft.");
+                report.checks.Add("Rush chooser shows selection and responsive timers, caps quantity by stock and time, and sends an idempotent batch only after confirmation.");
+
+                profile.workshop_ends_at[0] = end;
+                profile.progression.gold = 1250;
+                profile.workshop_rush.max_gold_count = 5000;
+                Call(controller, "ApplyProfile", profile);
+                Call(controller, "InspectWorkshopJob", 0);
+                layout.JobRushButton.onClick.Invoke();
+                layout.SetRushRemaining(9000);
+                var quantity = rush.Find("RushQuantity");
+                var quantityText = quantity.Find("RushCount").GetComponent<TMP_Text>();
+                var goldTotal = rush.Find("RushOption_0/Cost").GetComponent<TMP_Text>();
+                var russian = CultureInfo.GetCultureInfo("ru-RU");
+                Check(quantity.gameObject.activeSelf && more.interactable && !less.interactable && quantityText.text == "×1",
+                    "Gold acceleration should offer an actionable quantity selector.");
+                more.onClick.Invoke();
+                Check(!more.interactable && less.interactable && quantityText.text == "×2" &&
+                    goldTotal.text.StartsWith(1000.ToString("N0", russian), StringComparison.Ordinal) &&
+                    rush.Find("RushOption_0/Duration").GetComponent<TMP_Text>().text == "−00:40:00" &&
+                    rush.Find("RushAfter").GetComponent<TMP_Text>().text == "01:50:00" && requests.Count == 3,
+                    "Gold quantity must be limited by the balance and show the exact price and future timer before confirmation.");
+                layout.SetRushRemaining(1200);
+                Check(!more.interactable && !less.interactable && quantityText.text == "×1" &&
+                    goldTotal.text.StartsWith("500 ", StringComparison.Ordinal) &&
+                    rush.Find("RushAfter").GetComponent<TMP_Text>().text == "00:00:00",
+                    "Gold quantity must shrink as the craft approaches completion.");
+                layout.SetRushRemaining(9000);
+                more.onClick.Invoke();
+                Save(canvas, camera, target, "rush-gold-quantity", report);
+                confirm.onClick.Invoke();
+                Check(requests.Count == 4 && requests[3].boost_def_id == "" && requests[3].boost_count == 2 &&
+                    requests[3].expected_rush_gold == 500 && requests[3].expected_rush_seconds == 1200,
+                    "Gold batch must send its count and current per-use quote.");
+                layout.JobRushButton.onClick.Invoke(); more.onClick.Invoke(); confirm.onClick.Invoke();
+                Check(requests.Count == 5 && requests[4].request_id == requests[3].request_id,
+                    "Retry of the same gold batch should reuse its receipt ID.");
+
+                profile.workshop_rush.max_gold_count = 0;
+                var legacyDeadline = end;
+                var legacyBalance = 1250L;
+                var legacyReceipts = new HashSet<string>();
+                CharacterGetRpcResponse LegacyProfile()
+                {
+                    var authoritative = Profile(catalog);
+                    authoritative.progression.gold = legacyBalance;
+                    authoritative.workshop_rush = profile.workshop_rush;
+                    authoritative.workshop_output_def_ids[0] = basic.ItemId;
+                    authoritative.workshop_ends_at[0] = legacyDeadline;
+                    return authoritative;
+                }
+                transport.SetValue(null, new Func<string, CancellationToken, Task<CharacterGetRpcResponse>>((payload, _) =>
+                {
+                    var step = JsonUtility.FromJson<RushRequest>(payload);
+                    requests.Add(step);
+                    Check(step.boost_count == 0 && step.expected_rush_gold == 500 && step.expected_rush_seconds == 1200,
+                        "The previous server only accepts single gold payments with their per-use quote.");
+                    if (legacyReceipts.Contains(step.request_id)) return Task.FromResult(LegacyProfile());
+                    Check(step.expected_workshop_ends_at == legacyDeadline && step.expected_output_def_id == basic.ItemId,
+                        "Legacy payment was not guarded by the previous acknowledged craft deadline.");
+                    legacyReceipts.Add(step.request_id);
+                    legacyBalance -= 500;
+                    legacyDeadline -= 1200;
+                    return Task.FromResult(legacyReceipts.Count == 1 ? null : LegacyProfile());
+                }));
+                layout.JobRushButton.onClick.Invoke();
+                layout.SetRushRemaining(9000);
+                Check(quantity.gameObject.activeSelf && more.interactable && !less.interactable,
+                    "The previous server's quote should also show a working plus.");
+                more.onClick.Invoke();
+                Check(quantityText.text == "×2" && goldTotal.text.StartsWith(1000.ToString("N0", russian), StringComparison.Ordinal) &&
+                    rush.Find("RushAfter").GetComponent<TMP_Text>().text == "01:50:00" &&
+                    quantity.Find("RushLegacyNote").gameObject.activeSelf && requests.Count == 5,
+                    "A previous server quote must preview both payments before any money is spent.");
+                confirm.onClick.Invoke();
+                Check(requests.Count == 8 && requests[5].request_id == requests[6].request_id &&
+                    requests[6].request_id != requests[7].request_id && legacyReceipts.Count == 2 &&
+                    legacyBalance == 250 && legacyDeadline == end - 2400,
+                    "A lost reply must retry exactly one receipt before applying the second payment.");
+                report.checks.Add("Gold quantity previews combined price and time and uses the previous server's guarded single-payment RPC with safe receipt reuse.");
+
+                var partialRequests = new List<RushRequest>();
+                transport.SetValue(null, new Func<string, CancellationToken, Task<CharacterGetRpcResponse>>((payload, _) =>
+                {
+                    partialRequests.Add(JsonUtility.FromJson<RushRequest>(payload));
+                    return Task.FromResult(partialRequests.Count == 1 ? LegacyProfile() :
+                        new CharacterGetRpcResponse { ok = false, err = "workshop_rush_quote_changed" });
+                }));
+                var legacyRush = typeof(CharacterProfileService).GetMethod("WorkshopLegacyGoldRushAsync",
+                    BindingFlags.Static | BindingFlags.NonPublic);
+                var partial = ((Task<CharacterGetRpcResponse>)legacyRush.Invoke(null, new object[] {
+                    0, basic.ItemId, legacyDeadline + 1200, Guid.NewGuid().ToString(), 500, 1200, 3, CancellationToken.None
+                })).GetAwaiter().GetResult();
+                Check(!partial.ok && partial.local_gold_rush_applied == 1 && partial.local_gold_rush_requested == 3 &&
+                    partial.err == "workshop_rush_quote_changed" && partialRequests.Count == 2 &&
+                    partialRequests[1].expected_workshop_ends_at == legacyDeadline,
+                    "A changed quote must stop the legacy sequence and expose the confirmed partial count.");
+                report.checks.Add("A rejected later legacy payment stops the sequence with an accurate confirmed partial count.");
                 Check(!controllerRoot.activeInHierarchy && !controller.enabled, "The offline controller was activated.");
                 report.passed = true;
             }

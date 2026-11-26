@@ -3,7 +3,12 @@ local I=require("modules.duel_match3_inventory")
 local function copy(x)if type(x)~="table"then return x end local r={}for k,v in pairs(x)do r[k]=copy(v)end return r end
 local sheet,progress,sv,pv,before,fail_before,fail_after,writes
 local nk={json_encode=copy,json_decode=copy,logger_error=function()end};package.preload.nakama=function()return nk end
-local defs={helmet={kind="equipment",slot="helmet",max_stack=1,sale_price=20},ore={kind="material",max_stack=100,sale_price=5}}
+local defs={
+ helmet={kind="equipment",slot="helmet",tier=1,max_stack=1,sale_price=20},
+ helmet_t2={kind="equipment",slot="helmet",tier=2,max_stack=1,sale_price=40},
+ helmet_t3={kind="equipment",slot="helmet",tier=3,max_stack=1,sale_price=60},
+ ore={kind="material",tier=2,max_stack=100,sale_price=5},
+}
 local function reset()
  sheet=I.normalize({equipment={}});progress={gold=100,matter=9};sv=1;pv=1;before=nil;fail_before=false;fail_after=false;writes=0
  for i=1,25 do sheet.inventory[i]="helmet";sheet.inventory_counts[i]=1 end
@@ -12,6 +17,7 @@ local deps={CFG={},Guard={assert_client_epoch_matches=function()return true end}
  read_character_sheet=function()local s=copy(sheet);s._storage_version=sv;return s end,
  read_pve_progress=function()return copy(progress),pv end,
  ensure_sheet_inventory_counts=I.normalize,get_merged_item_defs=function()return defs end,
+ item_def_is_equipment=function(def)return def.kind=="equipment" and def.slot~=nil end,
  write_character_sheet=function(uid,s,p,v)
   if before then local f=before;before=nil;f()end
   if fail_before then error("database unavailable")end
@@ -79,6 +85,24 @@ test("equipment confirmation can replay after its source becomes empty",function
 end)
 test("legacy client without protection fields keeps its existing contract",function()
  assert(sell(nil,nil).ok and progress.gold==120 and #sheet.inventory_sale_receipts==0)
+end)
+test("tier 2 and 3 gear is protected in inventory and equipped slots for both sale formats",function()
+ for _,id in ipairs({"helmet_t2","helmet_t3"}) do
+  sheet.inventory[1],sheet.inventory_counts[1]=id,1
+  sheet.equipment[1]=id
+  I.add_or_queue(sheet,"ore",6,defs)
+  for _,source in ipairs({"inventory","equipment"}) do
+   assert(sell("locked-"..source,id,0,source).err=="tier_sale_protected")
+   assert(sell(nil,nil,0,source).err=="tier_sale_protected")
+  end
+  assert(sheet.inventory[1]==id and sheet.inventory_counts[1]==1 and sheet.equipment[1]==id)
+ end
+ assert(progress.gold==100 and #sheet.inventory_sale_receipts==0 and sheet.inventory_pending_loot[1].amount==12 and writes==0)
+end)
+test("sale protection leaves higher-tier materials sellable",function()
+ sheet.inventory[1],sheet.inventory_counts[1]="ore",2
+ local r=sell("request-ore","ore")
+ assert(r.ok and r.sold_count==2 and r.gold_gained==10 and progress.gold==110 and writes==1)
 end)
 test("recent receipt history is bounded and latest confirmation remains replayable",function()
  for n=1,70 do sheet.inventory[1]="helmet";sheet.inventory_counts[1]=1;assert(sell("request-"..n,"helmet").ok)end

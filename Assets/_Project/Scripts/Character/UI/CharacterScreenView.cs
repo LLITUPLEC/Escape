@@ -214,7 +214,7 @@ namespace Project.Character.UI
                     : null;
                 var def = catalog != null && !string.IsNullOrEmpty(id) ? catalog.Get(id) : null;
                 var icon = catalog != null ? catalog.GetDisplayIcon(def) : def?.Icon;
-                slotView.SetIcon(icon);
+                slotView.SetItem(def, icon);
                 _inventoryDefIds[dataIdx] = id ?? "";
                 var cnt = 0;
                 if (!string.IsNullOrEmpty(id))
@@ -422,7 +422,7 @@ namespace Project.Character.UI
                 var inst = Instantiate(template, inventoryRoot, false);
                 inst.name = "Cell_" + i;
                 inst.SetInventorySlotIndex(i);
-                inst.SetIcon(null); inst.SetStackCount(0);
+                inst.SetItem(null); inst.SetStackCount(0);
                 _inventorySlots.Add(inst);
             }
             for (var i = 0; i < _inventorySlots.Count; i++) _inventorySlots[i].SetInventorySlotIndex(i);

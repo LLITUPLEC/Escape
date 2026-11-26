@@ -1,0 +1,80 @@
+{
+  "release": "1.01.008",
+  "service": "Escape Nakama",
+  "result": "published",
+  "verifiedUtc": "2026-11-26T17:07:33.229159+00:00",
+  "verifiedMoscow": "2026-11-26T20:07:33.229159+03:00",
+  "runtime": {
+    "oldManifestSha256": "a57d1462261cbc25c0fd1a1c7cf2044e6879a07892244c01a92652fb51012bbe",
+    "testedAndInstalledManifestSha256": "b9f8b20c5ad8f8415664495ff63c59d6c01304e5854ef9290203eee41aaff9c8",
+    "linuxPluginSha256": "46225e8bde0150d9dbe9609f6eeb8fcbc4c0d8be1d6db728ad14e06f3e7f1814",
+    "nakamaVersion": "3.37.0",
+    "serverImageDigest": "registry.heroiclabs.com/heroiclabs/nakama@sha256:b475a1d7baf6f27be53abe30a59a29f10860ac3101780e626f90ff60107546a9",
+    "filesBefore": 100,
+    "filesAfter": 101,
+    "mode": "ESCAPE_DUEL_GO=1",
+    "changedModules": [
+      "duel_escape_admin.lua",
+      "duel_escape_admin_item_names.lua",
+      "duel_match3.lua",
+      "duel_match3_config.lua",
+      "duel_match3_economy_rpc.lua",
+      "duel_match3_pve_rewards.lua",
+      "duel_server_settings_catalog.lua",
+      "duel_workshop_boosts.lua"
+    ]
+  },
+  "isolatedLinuxVerification": {
+    "passed": true,
+    "economyChecks": 10,
+    "adminAndMineChecks": 10,
+    "isolation": "separate Docker network namespace and fresh temporary PostgreSQL"
+  },
+  "rollbackSnapshot": {
+    "name": "runtime-release-20261126T170703Z",
+    "dumpSha256": "373327f3bd99dd4e03ad142f6666c38f372b6a8781143f80b00fc69cf89b5c2d",
+    "manifestSha256": "5af3d34f129c9ad1001f791330d52c55055367d259080ee67762d8077d1b65a6",
+    "pgRestoreListVerified": true
+  },
+  "liveVerification": {
+    "health": "healthy",
+    "publicGatewayOpen": true,
+    "gameplaySmokeHttps": "passed",
+    "privateGameplaySmoke": "passed",
+    "publicMaintenanceResponseVerified": false,
+    "usedUserMaintenance": false,
+    "preservedUserSchedule": null,
+    "serviceCounts": {
+      "escape_classic_rules_go": 4,
+      "duel_classic_lifecycle": 16
+    },
+    "adminChangedFiles": [
+      "admin-page.js"
+    ],
+    "adminPagePublicSha256": "e4457713a5749072603d32ee3bf45e43aab91f954c58488ab21a91b15d0b89fd",
+    "configUnchanged": true,
+    "catalogValueSha256": "f0c065ec4bb9df20635f75746c3f06615e3c768bff6901412bceffdd481a18f9",
+    "catalogDefinitions": 164,
+    "bossRespawnBeforeAuraSeconds": {
+      "4": 10800,
+      "8": 14400,
+      "12": 18000
+    },
+    "liveCapabilityProbe": {
+      "passed": true,
+      "publicGateway": true,
+      "workshopRushMax": 5000,
+      "rushV3Status": "workshop_slot_changed",
+      "mineBossFloors": [
+        4,
+        8,
+        12
+      ],
+      "testAccountDeleted": true
+    }
+  },
+  "localLuaVerification": {
+    "namedCases": 1314,
+    "source": ".cache/qa/boss-respawn-release-101008/local-security-summary.json"
+  }
+}

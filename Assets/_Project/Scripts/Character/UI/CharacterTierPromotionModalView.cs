@@ -41,6 +41,7 @@ namespace Project.Character.UI
         }
 
         private Image _icon;
+        private EquipmentTierFrame _previewFrame;
         private TMP_Text _name, _transition, _status;
         private IconLine _sameTier, _previousQuality, _boss, _smith, _beastbreaker;
         private readonly IconLine[] _stats = new IconLine[Stats.Length];
@@ -109,6 +110,7 @@ namespace Project.Character.UI
             _submit = onSubmit;
             _cancel = onCancel;
             _icon.sprite = catalog.GetDisplayIcon(result);
+            EquipmentTierFrame.Present(_icon.transform.parent, result, ref _previewFrame);
             _name.text = result.DisplayName;
             _name.color = result.ColorDisplayName;
             _transition.text = $"ТИР-{source.Tier}  →  ТИР-{result.Tier}";

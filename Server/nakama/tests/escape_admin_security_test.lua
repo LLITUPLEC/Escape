@@ -73,7 +73,13 @@ local nk = {
 package.loaded.nakama = nk
 local admin = require("modules.duel_escape_admin")
 local Mail = require("modules.duel_mail")
-admin.configure(function() return { item_safe = { name = "Тестовый предмет" } } end)
+admin.configure(function() return {
+  item_safe = { name = "Тестовый предмет" },
+  eq_t2_normal_helmet = { kind = "equipment", slot = "Helmet", tier = 2 },
+  eq_t3_normal_helmet = { kind = "equipment", slot = "Helmet", tier = 3, name = "eq_t3_normal_helmet" },
+  recipe_drop_t1_green_Helmet = { kind = "recipe" },
+  relic_bastion_gold = { kind = "equipment", slot = "Relic", tier = 1 },
+} end)
 
 local function call(request, context)
   body = request
@@ -91,7 +97,13 @@ assert(call({ action = "delete", user_id = SYSTEM }).err == "bad_user")
 assert(call({ action = "delete", user_id = "not-an-id" }).err == "bad_user")
 assert(call({ action = "players", status = "online", page = 0 }).err == "bad_filter")
 assert(call({ action = "logs", date = "2026-02-29" }).err == "bad_filter")
-assert(call({ action = "catalog" }).items[1].name == "Тестовый предмет")
+local names = {}
+for _, entry in ipairs(call({ action = "catalog" }).items) do names[entry.id] = entry.name end
+assert(names.item_safe == "Тестовый предмет")
+assert(names.eq_t2_normal_helmet == "Каска шахтёра · ТИР-2")
+assert(names.eq_t3_normal_helmet == "Каска шахтёра · ТИР-3")
+assert(names.recipe_drop_t1_green_Helmet == "Рецепт «Каска шахтёра»")
+assert(names.relic_bastion_gold == "Печать бастиона IV")
 print("PASS only private RPC context can access admin actions and filters are validated")
 
 body = { entry_id = REQUEST, user_id = SYSTEM, email = "spoof@example.test" }
@@ -101,19 +113,23 @@ assert(admin.game_entry({ user_id = USER, session_id = SOCKET }, "body") == REQU
 print("PASS entry recording derives identity from the authenticated WebSocket")
 
 local request = { action = "grant", user_id = USER, request_id = REQUEST, attachments = {
-  { type = "resource", id = "gold", amount = 3 },
+  { type = "resource", id = "gold", amount = 999999 },
   { type = "item", id = "item_safe", amount = 4 },
 } }
 local out_of_bounds = clone(request)
-out_of_bounds.attachments[1].amount = 9999999
+out_of_bounds.attachments[1].amount = 1000000
 assert(call(out_of_bounds).err == "bad_attachments" and next(storage) == nil)
+local item_out_of_bounds = clone(request)
+item_out_of_bounds.attachments[2].amount = 10000
+assert(call(item_out_of_bounds).err == "bad_attachments" and next(storage) == nil)
 local item_missing = clone(request)
 item_missing.attachments[2].id = "missing"
 assert(call(item_missing).err == "unknown_item" and next(storage) == nil)
 fail_write = true
 assert(call(request).ok and call(request).ok)
 local inbox = Mail.get(USER)
-assert(inbox.unread_count == 1 and inbox.messages[1].attachments[1].amount == 3
+assert(inbox.unread_count == 1 and inbox.messages[1].title == "Приз от команды ProKrust-Game"
+  and inbox.messages[1].attachments[1].amount == 999999
   and inbox.messages[1].attachments[2].def_id == "item_safe")
 local changed = clone(request)
 changed.attachments[1].amount = 4

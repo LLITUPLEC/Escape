@@ -1,0 +1,84 @@
+{
+  "release": "1.01.009",
+  "service": "Escape Nakama",
+  "result": "published",
+  "verifiedUtc": "2026-11-26T20:36:50.237776+00:00",
+  "verifiedMoscow": "2026-11-26T23:36:50.237776+03:00",
+  "runtime": {
+    "oldManifestSha256": "b9f8b20c5ad8f8415664495ff63c59d6c01304e5854ef9290203eee41aaff9c8",
+    "testedAndInstalledManifestSha256": "53b3efe5acb777810205a593e5bb9a7c0b9f99f2abefad2a9c6dd9175084b3e5",
+    "linuxPluginSha256": "46225e8bde0150d9dbe9609f6eeb8fcbc4c0d8be1d6db728ad14e06f3e7f1814",
+    "nakamaVersion": "3.37.0",
+    "serverImageDigest": "registry.heroiclabs.com/heroiclabs/nakama@sha256:b475a1d7baf6f27be53abe30a59a29f10860ac3101780e626f90ff60107546a9",
+    "filesBefore": 101,
+    "filesAfter": 101,
+    "mode": "ESCAPE_DUEL_GO=1",
+    "changedModules": [
+      "duel_mail.lua",
+      "duel_match3.lua",
+      "duel_match3_config.lua",
+      "duel_match3_economy_rpc.lua",
+      "duel_workshop_boosts.lua"
+    ]
+  },
+  "isolatedLinuxVerification": {
+    "passed": true,
+    "economyChecks": 17,
+    "adminAndMineChecks": 16,
+    "isolation": "separate Docker network namespace and fresh temporary PostgreSQL"
+  },
+  "rollbackSnapshot": {
+    "name": "runtime-release-20261126T203629Z",
+    "dumpSha256": "4fa49377dba461bff163d137d31544326e3047ae9af200f74b6c765d1b75106b",
+    "manifestSha256": "491fb7943dcbc0476c5078af3de30562eacd9c56a40f7ccdca40699d44f32ed1",
+    "pgRestoreListVerified": true
+  },
+  "liveVerification": {
+    "health": "healthy",
+    "publicGatewayOpen": true,
+    "gameplaySmokeHttps": "passed",
+    "privateGameplaySmoke": "passed",
+    "publicMaintenanceResponseVerified": false,
+    "usedUserMaintenance": false,
+    "preservedUserSchedule": null,
+    "serviceCounts": {
+      "escape_classic_rules_go": 4,
+      "duel_classic_lifecycle": 16
+    },
+    "adminStaticUnchanged": true,
+    "configUnchanged": true,
+    "catalogValueSha256": "f0c065ec4bb9df20635f75746c3f06615e3c768bff6901412bceffdd481a18f9",
+    "catalogDefinitions": 164,
+    "bossRespawnBeforeAuraSeconds": {
+      "4": 10800,
+      "8": 14400,
+      "12": 18000
+    },
+    "persistedMineCatalogsUnchanged": true,
+    "storedFloorTwelveChance": {
+      "easy": 0.05,
+      "medium": 0.06,
+      "hard": 0.07
+    },
+    "effectiveFloorTwelveChance": {
+      "easy": 0.01,
+      "medium": 0.02,
+      "hard": 0.03
+    },
+    "liveCapabilityProbe": {
+      "passed": true,
+      "publicGateway": true,
+      "workshopRushMax": 5000,
+      "workshopGoldRushMax": 5000,
+      "goldRushV3Status": "workshop_slot_changed",
+      "easyFloorTwelveChance": 0.01,
+      "stockPrizeSubjectVerified": true,
+      "testAccountDeleted": true
+    }
+  },
+  "localLuaVerification": {
+    "namedCases": 127,
+    "parsedModules": 98,
+    "source": ".cache/qa/release-101009/backend/local-lua-proof.json"
+  }
+}

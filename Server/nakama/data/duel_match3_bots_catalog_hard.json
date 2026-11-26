@@ -467,7 +467,7 @@
       "reward_key_amount": 0,
       "reward_matter_max": 16,
       "reward_matter_min": 8,
-      "reward_tesseract_chance": 0.07
+      "reward_tesseract_chance": 0.03
     }
   }
 }

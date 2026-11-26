@@ -1,0 +1,16 @@
+{
+  "passed": true,
+  "retainedBuildArtifacts": [
+    "Builds/1.01.008/Escape-Expedition-1.01.008-20261126-170411.apk",
+    "Builds/1.01.008/Escape-Expedition-1.01.008-20261126-170411.apk.sha256",
+    "Builds/1.01.008/Escape-Expedition-1.01.008-20261126-170411.symbols.zip",
+    "Builds/1.01.009/Escape-Expedition-1.01.009-20261126-201008.apk",
+    "Builds/1.01.009/Escape-Expedition-1.01.009-20261126-201008.apk.sha256",
+    "Builds/1.01.009/Escape-Expedition-1.01.009-20261126-201008.symbols.zip"
+  ],
+  "retainedSiteArchives": [
+    ".cache/release-work/1.01.008/site-publication/escape101008-52beaf972a7d4ad9ba6dbd575ebe582c.tar.gz",
+    ".cache/release-work/1.01.009/site-publication/escape101009-82cb50da1a184844994612437da146d8.tar.gz"
+  ],
+  "historicalReportsPreserved": 29
+}

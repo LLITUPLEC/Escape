@@ -1,4 +1,5 @@
 local M = {}
+M.MAX_BATCH = 5000
 local ok, Gameplay=pcall(require,"modules.duel_server_settings_gameplay")
 if not ok then Gameplay=require("duel_server_settings_gameplay") end
 local by_floor = { [4] = "craft_boost_15", [8] = "craft_boost_30", [12] = "craft_boost_60" }
@@ -20,7 +21,7 @@ end
 
 function M.terms(rules)
   rules=rules or Gameplay.snapshot()
-  local terms={schema=1,boosts={}}
+  local terms={schema=1,boosts={},max_boost_count=M.MAX_BATCH,max_gold_count=M.MAX_BATCH}
   for _,id in ipairs({"craft_boost_15","craft_boost_30","craft_boost_60"}) do
     terms.boosts[#terms.boosts+1]={def_id=id,seconds=M.seconds(id,rules)}
   end

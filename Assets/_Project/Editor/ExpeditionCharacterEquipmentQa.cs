@@ -110,7 +110,7 @@ namespace Project.Editor
             var equipment = Read<string[]>(view, "_equipmentDefIds");
             var inventory = Read<string[]>(view, "_inventoryDefIds");
             var counts = Read<int[]>(view, "_inventoryCounts");
-            Require(equipment != null && equipment.Length == 8 && inventory != null && counts != null && counts.Length == inventory.Length,
+            Require(equipment != null && equipment.Length == EquipmentSlots.Count && inventory != null && counts != null && counts.Length == inventory.Length,
                 "Unexpected cached equipment/inventory shape.");
             var group = Read<CanvasGroup>(view, "root");
             Require(group != null, "Character input group is missing.");
@@ -128,32 +128,38 @@ namespace Project.Editor
         private static string ShowEmpty()
         {
             var saved = _snapshot;
-            saved.View.BindEquipmentAndInventory(new string[8], saved.Inventory, saved.Counts, saved.Catalog);
+            saved.View.BindEquipmentAndInventory(new string[EquipmentSlots.Count], saved.Inventory, saved.Counts, saved.Catalog);
             var slots = Read<List<EquipmentSlotView>>(saved.View, "_equipmentSlots");
-            Require(slots.Count == 8, "Expected eight actual equipment slot bindings.");
+            Require(slots.Count == EquipmentSlots.Count, "An equipment slot binding is missing.");
             var seen = new HashSet<EquipmentSlotId>();
             foreach (var slot in slots)
             {
                 Require(seen.Add(slot.SlotId), "Duplicate equipment slot binding: " + slot.SlotId);
                 VerifyNoCaptions(slot);
+                VerifyFramelessSlot(slot);
                 var ghost = ChildImage(slot, "ExpeditionEmptySlot");
                 Require(ghost.enabled && ghost.sprite != null && ghost.gameObject.activeInHierarchy, "Missing empty hint: " + slot.SlotId);
-                Require(ghost.color.a > .1f && ghost.color.a <= .55f, "Empty hint is not visibly subdued: " + slot.SlotId);
+                Require(ghost.color.a >= .75f, "Empty hint is too dim: " + slot.SlotId);
+                var socket = slot.transform.Find("ExpeditionEmptySocket");
+                Require(socket != null && socket.gameObject.activeInHierarchy &&
+                    socket.Find("Surface").GetComponent<Image>().enabled && socket.Find("Frame").GetComponent<Image>().enabled,
+                    "Empty socket is missing its gray surface or frame: " + slot.SlotId);
+                Require(!ChildImage(slot, "ExpeditionEquippedSocket").enabled, "Empty slot shows the equipped backing: " + slot.SlotId);
                 Require(ghost.material != null && ghost.material.shader != null && ghost.material.shader.name == GhostShader,
                     "Empty hint is missing the real grayscale material: " + slot.SlotId);
                 Require(!ShaderUtil.ShaderHasError(ghost.material.shader), "Ghost shader has import/compiler errors.");
                 var icon = ItemIcon(slot);
                 Require(!icon.enabled && icon.sprite == null, "Empty slot still shows an item icon: " + slot.SlotId);
-                Require(!ChildImage(slot, "ExpeditionQualityRim").enabled, "Empty slot still has an equipped rarity rim: " + slot.SlotId);
+                Require(icon.GetComponent<EquipmentItemGlow>()?.Glow?.enabled != true, "Empty slot still has a rarity glow: " + slot.SlotId);
             }
-            return "PASS empty: eight distinct slots, no visible captions, gray subdued ghost material, no item icons or rarity rims. UI-only; clicks disabled until restore.";
+            return "PASS empty: frameless slots, no visible captions, subdued ghost material and no equipment glow. UI-only; clicks disabled until restore.";
         }
 
         private static string ShowRarities()
         {
             var saved = _snapshot;
-            var ids = new string[8];
-            var definitions = new ItemDefinition[8];
+            var ids = new string[EquipmentSlots.Count];
+            var definitions = new ItemDefinition[EquipmentSlots.Count];
             var missing = new List<string>();
             for (var i = 0; i < ids.Length; i++)
             {
@@ -175,24 +181,38 @@ namespace Project.Editor
                 var definition = definitions[(int)slot.SlotId];
                 if (definition == null) continue;
                 VerifyNoCaptions(slot);
+                VerifyFramelessSlot(slot);
                 var icon = ItemIcon(slot);
                 Require(icon.enabled && icon.gameObject.activeInHierarchy && icon.sprite == saved.Catalog.GetDisplayIcon(definition), "Actual catalog icon did not bind: " + definition.ItemId);
                 Require(NearWhite(icon.color), "Real equipped icon is tinted: " + definition.ItemId);
                 Require(icon.material == null || icon.material.shader == null || icon.material.shader.name != GhostShader, "Real item inherited grayscale: " + definition.ItemId);
                 Require(!ChildImage(slot, "ExpeditionEmptySlot").enabled, "Equipped slot still shows its hint: " + definition.ItemId);
-                var rim = ChildImage(slot, "ExpeditionQualityRim");
-                var wash = ChildImage(slot, "ExpeditionQualityFill");
-                Require(rim.enabled && !rim.fillCenter && rim.color.a > .5f, "Rarity rim is missing: " + definition.ItemId);
-                Require(wash.enabled && wash.color.a > .05f, "Rarity background is missing: " + definition.ItemId);
-                VerifyQualityHue(definition.Quality, rim.color, definition.ItemId + " rim");
-                VerifyQualityHue(definition.Quality, wash.color, definition.ItemId + " background");
+                Require(!slot.transform.Find("ExpeditionEmptySocket").gameObject.activeSelf,
+                    "Equipped slot is obscured by its empty socket: " + definition.ItemId);
+                var glow = icon.GetComponent<EquipmentItemGlow>()?.Glow;
+                Require(glow != null && glow.enabled && !glow.raycastTarget &&
+                    glow.transform.GetSiblingIndex() < icon.transform.GetSiblingIndex(), "Rarity glow is missing: " + definition.ItemId);
+                var backing = ChildImage(slot, "ExpeditionEquippedSocket");
+                Require(backing.enabled && !backing.raycastTarget && backing.transform.GetSiblingIndex() == 0 &&
+                    glow.transform.parent == backing.transform.parent && glow.transform.GetSiblingIndex() > backing.transform.GetSiblingIndex(),
+                    "Equipped backing must sit behind the rarity glow: " + definition.ItemId);
+                VerifyQualityHue(definition.Quality, glow.color, definition.ItemId + " glow");
                 qualities.Add(definition.Quality);
                 details.Add(slot.SlotId + "=" + definition.ItemId + (definition.Icon == null ? " (catalog fallback icon)" : ""));
             }
             Require(qualities.Contains(ItemQualityTier.Normal) && qualities.Contains(ItemQualityTier.Rare) && qualities.Contains(ItemQualityTier.Epic),
                 "The cached catalog did not provide displayable green, blue and purple equipment; missing: " + string.Join(", ", missing));
-            return "PASS rarities: green/blue/purple background and rims, actual white icons without ghost material; helmet=true. " + string.Join("; ", details) +
-                (missing.Count > 0 ? "; PARTIAL slot coverage, unavailable definitions: " + string.Join(", ", missing) : "; all eight slots covered") + ". UI-only; clicks disabled until restore.";
+            return "PASS rarities: green/blue/purple glow behind actual equipment icons; helmet=true. " + string.Join("; ", details) +
+                (missing.Count > 0 ? "; PARTIAL slot coverage, unavailable definitions: " + string.Join(", ", missing) : "; all slots covered") + ". UI-only; clicks disabled until restore.";
+        }
+
+        private static void VerifyFramelessSlot(EquipmentSlotView slot)
+        {
+            var surface = slot.GetComponent<Image>();
+            Require(surface != null && surface.enabled && surface.raycastTarget && surface.sprite == null && surface.color.a == 0,
+                "Expected a transparent equipment hit area: " + slot.SlotId);
+            Require(slot.transform.Find("ExpeditionQualityRim") == null && slot.transform.Find("ExpeditionQualityFill") == null,
+                "Legacy equipment rim or fill is still present: " + slot.SlotId);
         }
 
         private static void VerifyNoCaptions(EquipmentSlotView slot)

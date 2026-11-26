@@ -398,6 +398,9 @@ end
         if item_id == "" or count < 1 then return nk.json_encode({ ok = false, err = "empty_source" }) end
         local def = get_merged_item_defs()[item_id]
         if not def then return nk.json_encode({ ok = false, err = "unknown_item" }) end
+        if (tonumber(def.tier) or 1) >= 2 and item_def_is_equipment(def) then
+          return nk.json_encode({ ok = false, err = "tier_sale_protected" })
+        end
         local unit = item_sale_unit_price(def, item_id)
         local gain = unit * count
         if gain < 1 then return nk.json_encode({ ok = false, err = "not_sellable" }) end
@@ -941,7 +944,7 @@ end
   return result
 end
 
-  local function craft_rush(ctx, payload, require_quote)
+  local function craft_rush(ctx, payload, require_quote, batch)
   local ok, result = pcall(function()
     local user_id = ctx and ctx.user_id or ""
     if user_id == nil or user_id == "" then
@@ -963,6 +966,18 @@ end
     local rules=Gameplay.snapshot()
     local item_seconds = type(item) == "string" and WorkshopBoosts.seconds(item,rules) or nil
     if type(item) ~= "string" or (item ~= "" and not item_seconds) then return fail("bad_rush_request") end
+    local count = 1
+    if batch then
+      count = p.boost_count
+      local expected_gold = p.expected_rush_gold
+      if type(count) ~= "number" or count < 2 or count > WorkshopBoosts.MAX_BATCH or count ~= math.floor(count) or
+          type(p.expected_rush_seconds) ~= "number" or type(expected_gold) ~= "number" or
+          (item_seconds and expected_gold ~= 0) or (not item_seconds and expected_gold < 1) then
+        return fail("bad_rush_request")
+      end
+    elseif p.boost_count ~= nil then
+      return fail("bad_rush_request")
+    end
     local modern = item ~= "" or p.request_id ~= nil or p.expected_workshop_ends_at ~= nil or p.expected_output_def_id ~= nil
     if require_quote ~= modern then return fail("bad_rush_request") end
     local request_id, expected, expected_output = p.request_id, p.expected_workshop_ends_at, p.expected_output_def_id
@@ -985,7 +1000,8 @@ end
       if modern then
         local receipt = WorkshopBoosts.receipt(sheet, request_id)
         if receipt then
-          if receipt.slot ~= slot_index or receipt.expected ~= expected or receipt.output ~= expected_output or receipt.item ~= item then
+          if receipt.slot ~= slot_index or receipt.expected ~= expected or receipt.output ~= expected_output or
+              receipt.item ~= item or (receipt.count or 1) ~= count then
             return fail("request_id_reused")
           end
           return encode_character_ok_response(sheet, progress, user_id)
@@ -1003,16 +1019,19 @@ end
       if modern and (expected ~= wend or expected_output ~= wslot.output_def_id) then return fail("workshop_slot_changed") end
       local now = os.time()
       if wend <= now then return fail("craft_already_ready") end
+      if count > math.ceil((wend - now) / rush_sec) then return fail("rush_batch_exceeds_remaining") end
       if item_seconds then
-        if not inventory_remove_def_total(sheet, item, 1) then return fail("not_enough_boost") end
+        if not inventory_remove_def_total(sheet, item, count) then return fail("not_enough_boost") end
       else
-        if (tonumber(progress.gold) or 0) < rush_gold then return fail("not_enough_gold") end
-        progress.gold = (tonumber(progress.gold) or 0) - rush_gold
-        ResourceMedals.spent(progress, rush_gold)
+        local total_gold = rush_gold * count
+        local gold = tonumber(progress.gold) or 0
+        if gold < total_gold then return fail("not_enough_gold") end
+        progress.gold = gold - total_gold
+        ResourceMedals.spent(progress, total_gold)
       end
-      wslot.ends_at = math.max(now, wend - rush_sec)
+      wslot.ends_at = math.max(now, wend - rush_sec * count)
       if modern then WorkshopBoosts.remember(sheet, request_id,
-        { slot = slot_index, expected = expected, output = expected_output, item = item }) end
+        { slot = slot_index, expected = expected, output = expected_output, item = item, count = count }) end
       local w_ok, w_err = pcall(function()
         commit_sheet(user_id, sheet, progress, version)
       end)
@@ -1039,6 +1058,10 @@ end
 
   function M.duel_workshop_craft_rush_v2(ctx, payload)
     return craft_rush(ctx, payload, true)
+  end
+
+  function M.duel_workshop_craft_rush_v3(ctx, payload)
+    return craft_rush(ctx, payload, true, true)
   end
 
 

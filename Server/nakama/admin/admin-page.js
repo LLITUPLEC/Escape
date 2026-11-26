@@ -157,6 +157,7 @@ function controlLabel(text, input, id) {
 
 function refreshOptions(attachment) {
     const choices = catalog[attachment.type.value];
+    attachment.amount.max = attachment.type.value === "resource" ? "999999" : "9999";
     attachment.item.replaceChildren(el("option", "", "Выберите из каталога"));
     attachment.item.firstChild.value = "";
     for (const {id, name} of choices) {
@@ -181,7 +182,6 @@ function addAttachment() {
     amount.type = "number";
     amount.inputMode = "numeric";
     amount.min = "1";
-    amount.max = "9999";
     amount.step = "1";
     amount.value = "1";
     amount.required = true;

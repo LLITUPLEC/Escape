@@ -14,12 +14,12 @@ namespace Project.Character.UI
         private static readonly string[] SlotIcons = { "slot-helmet", "slot-shoulders", "slot-chest", "slot-gloves", "slot-legs", "slot-feet", "slot-hand-left", "slot-hand-right" };
         private static readonly string[] StatNames = { "Здоровье", "Урон", "Броня", "Лечение", "Крит. шанс" };
         private static readonly string[] StatIcons = { "stat-health", "stat-damage", "stat-armor", "stat-healing", "stat-critical" };
+        private const float HeroBackingInset = .0516f;
         private readonly List<RectTransform> _slots = new List<RectTransform>();
         private readonly List<int> _slotIds = new List<int>();
-        private readonly List<Image> _slotBackgrounds = new List<Image>();
-        private readonly List<Image> _slotWashes = new List<Image>();
+        private readonly List<RectTransform> _emptySockets = new List<RectTransform>();
+        private readonly List<Image> _equippedSockets = new List<Image>();
         private readonly List<Image> _slotGhosts = new List<Image>();
-        private readonly List<Image> _slotRims = new List<Image>();
         private readonly List<Image> _slotItemIcons = new List<Image>();
         private readonly List<Image> _setRims = new List<Image>();
         private RectTransform _setBadge;
@@ -171,15 +171,31 @@ namespace Project.Character.UI
                     }
                     else image.enabled = false;
                 }
-                var frame = SetFrame(rt, _slotFrame, Color.white, true);
+                var touchSurface = slot.UseHeroPresentation();
                 var oldOutline = rt.GetComponent<Outline>();
                 if (oldOutline != null) oldOutline.enabled = false;
                 var button = rt.GetComponent<Button>();
-                if (button != null) NeutralButton(button, frame);
-                var wash = MakeImage("ExpeditionQualityFill", rt);
-                wash.sprite = ModalPanelCloseButton.WhiteSprite();
-                Area(wash.rectTransform, .065f, .065f, .935f, .935f);
-                wash.transform.SetAsFirstSibling();
+                if (button != null) NeutralButton(button, touchSurface);
+                var socket = MakeRect("ExpeditionEmptySocket", rt);
+                Area(socket, 0, 0, 1, 1);
+                socket.SetAsFirstSibling();
+                var surface = MakeImage("Surface", socket);
+                surface.sprite = ModalPanelCloseButton.WhiteSprite();
+                surface.color = new Color32(76, 79, 82, 247);
+                Area(surface.rectTransform, .067f, .067f, .933f, .933f);
+                var socketFrame = MakeImage("Frame", socket);
+                SetFrame(socketFrame.rectTransform, _slotFrame, new Color32(195, 199, 202, 255), false);
+                socketFrame.fillCenter = false;
+                socketFrame.material = ghostMaterial;
+                Area(socketFrame.rectTransform, 0, 0, 1, 1);
+                var backingRect = MakeRect("ExpeditionEquippedSocket", rt);
+                Area(backingRect, HeroBackingInset, HeroBackingInset, 1f - HeroBackingInset, 1f - HeroBackingInset);
+                backingRect.SetAsFirstSibling();
+                var backing = backingRect.gameObject.AddComponent<EquipmentSlotBacking>();
+                backing.sprite = _slotFrame;
+                backing.color = _slotFrame == null || _slotFrame.name == "ExpeditionBevel"
+                    ? new Color32(18, 29, 32, 255) : new Color32(214, 224, 229, 255);
+                backing.raycastTarget = false;
                 var ghost = MakeImage("ExpeditionEmptySlot", rt);
                 ghost.sprite = slot.SlotId == EquipmentSlotId.Relic
                     ? Resources.Load<Sprite>("Expedition/ItemIcons/relic_capacitor")
@@ -187,20 +203,16 @@ namespace Project.Character.UI
                 ghost.enabled = ghost.sprite != null;
                 ghost.preserveAspect = true;
                 ghost.material = ghostMaterial;
-                ghost.color = new Color(.71f, .75f, .74f, .42f);
-                Area(ghost.rectTransform, .17f, .17f, .83f, .83f);
-                var rim = MakeImage("ExpeditionQualityRim", rt);
-                SetFrame(rim.rectTransform, _slotFrame, Color.white, false);
-                rim.fillCenter = false;
-                Area(rim.rectTransform, 0, 0, 1, 1);
-                rim.enabled = false;
+                ghost.color = new Color(.92f, .93f, .94f, .86f);
+                Area(ghost.rectTransform, .20f, .20f, .80f, .80f);
                 var setRim = MakeImage("ExpeditionSetActivationRim", rt);
                 SetFrame(setRim.rectTransform, _slotFrame, ExpeditionTheme.Amber, false);
                 setRim.fillCenter = false;
                 Area(setRim.rectTransform, -.035f, -.035f, 1.035f, 1.035f);
                 setRim.enabled = false; _setRims.Add(setRim);
-                _slots.Add(rt); _slotIds.Add((int)slot.SlotId); _slotBackgrounds.Add(frame);
-                _slotWashes.Add(wash); _slotGhosts.Add(ghost); _slotRims.Add(rim); _slotItemIcons.Add(itemIcon);
+                _slots.Add(rt); _slotIds.Add((int)slot.SlotId);
+                _emptySockets.Add(socket); _equippedSockets.Add(backing);
+                _slotGhosts.Add(ghost); _slotItemIcons.Add(itemIcon);
             }
             for (var i = equipment.childCount - 1; i >= 0; i--)
             {
@@ -437,14 +449,9 @@ namespace Project.Character.UI
             {
                 var id = _slotIds[i];
                 var occupied = ids != null && id < ids.Length && !string.IsNullOrEmpty(ids[id]);
-                ItemDefinition item = null;
-                var hasQuality = occupied && _view != null && _view.TryGetEquipmentItem((EquipmentSlotId)id, out _, out item);
-                var quality = hasQuality ? EquipmentSlotView.QualitySlotColor(item.Quality) : Color.white;
-                _slotBackgrounds[i].color = Color.white;
+                _emptySockets[i].gameObject.SetActive(!occupied);
+                _equippedSockets[i].enabled = occupied;
                 _slotGhosts[i].enabled = !occupied && _slotGhosts[i].sprite != null;
-                _slotWashes[i].color = hasQuality ? new Color(quality.r, quality.g, quality.b, .23f) : new Color(.35f, .40f, .40f, .12f);
-                _slotRims[i].enabled = hasQuality;
-                _slotRims[i].color = new Color(quality.r, quality.g, quality.b, .92f);
                 if (_slotItemIcons[i] != null)
                 {
                     _slotItemIcons[i].color = Color.white;
@@ -472,7 +479,7 @@ namespace Project.Character.UI
         }
 
         // A single short pulse on accepted 7/8 -> 8/8 (or a different set), never an endless per-slot animation.
-        // The rarity rim remains intact beneath this separate, non-interactive overlay.
+        // The overlay is independent of the equipped item's persistent effects.
         public void ApplySetActivationFrame(float elapsed)
         {
             var progress = Mathf.Clamp01(elapsed / 1.15f);

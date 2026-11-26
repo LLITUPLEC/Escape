@@ -13,6 +13,8 @@ namespace Project.Character.UI
         [SerializeField] private Image background;
         [SerializeField] private Image icon;
         [SerializeField] private TMP_Text stackLabel;
+        private EquipmentTierFrame _tierFrame;
+        private bool _heroEquipment;
 
         private void Awake()
         {
@@ -47,13 +49,22 @@ namespace Project.Character.UI
             stackLabel = tmp;
         }
 
-        public void SetIcon(Sprite sprite)
+        public void SetItem(ItemDefinition item, Sprite resolvedIcon = null)
         {
-            if (icon == null) return;
-            icon.sprite = sprite;
-            icon.color = Color.white;
-            icon.enabled = sprite != null;
+            if (icon != null)
+            {
+                icon.sprite = resolvedIcon != null ? resolvedIcon : item?.Icon;
+                icon.color = Color.white;
+                icon.enabled = icon.sprite != null;
+            }
+            EquipmentItemGlow.Present(icon, item);
+            var newFrame = _tierFrame == null;
+            EquipmentTierFrame.Present(transform, item, ref _tierFrame, _heroEquipment);
+            if (newFrame && _tierFrame != null && icon != null && icon.transform.parent == transform)
+                _tierFrame.transform.SetSiblingIndex(icon.transform.GetSiblingIndex() + 1);
         }
+
+        internal void UseHeroEquipmentFrame() => _heroEquipment = true;
 
         public void SetBackgroundColor(Color color)
         {

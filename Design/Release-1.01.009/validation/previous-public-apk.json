@@ -1,0 +1,9 @@
+{
+  "passed": true,
+  "url": "https://prokrust-play.ru/escape/downloads/Escape-1.01.008-fbdc2d8ec703.apk",
+  "bytes": 141818736,
+  "sha256": "fbdc2d8ec7030b7aa6a48f659c1677bba1a2c7b6265bd0160358f4093e97394e",
+  "checkedUtc": "2026-11-26T23:46:49.996589+03:00",
+  "bodyRetained": false,
+  "method": "Full public HTTPS 200 bodies compared with independently supplied hashes of exact local assets. Probe executed on VPS through public hostname with normal certificate checks. No bodies retained."
+}

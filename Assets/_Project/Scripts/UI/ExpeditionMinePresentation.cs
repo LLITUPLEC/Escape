@@ -1,13 +1,13 @@
 using System;
-using Project.Character;
 using System.Collections;
+using Project.Character;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace Project.UI
 {
-    /// <summary>Side cutaway mine. Twelve fixed landings are a view of the existing server state.</summary>
+    /// <summary>The karst cutaway presents the existing mine catalog, barriers and timers.</summary>
     [DisallowMultipleComponent]
     public sealed class ExpeditionMinePresentation : MonoBehaviour
     {
@@ -24,10 +24,12 @@ namespace Project.UI
         private static readonly Color Ivory = new Color32(235, 223, 198, 255);
         private static readonly Color Muted = new Color32(165, 184, 174, 255);
         private static readonly Color Amber = new Color32(237, 170, 83, 255);
-        private float _landingHeight = 500f, _geometryViewportHeight;
-        private readonly Landing[] _landings = new Landing[12];
-        private readonly Image[] _depthMarks = new Image[12];
-        private readonly Text[] _depthLabels = new Text[12];
+        private Vector2 _viewportSize;
+        private ExpeditionKarstRoute _route;
+        private float _nextAnimationFrame;
+        private readonly Landing[] _landings = new Landing[ExpeditionKarstRoute.FloorCount];
+        private readonly Image[] _floorMarks = new Image[ExpeditionKarstRoute.FloorCount];
+        private readonly Text[] _floorLabels = new Text[ExpeditionKarstRoute.FloorCount];
         private Action<int> _openDossier, _summon;
         private ScrollRect _scroll;
         private RectTransform _content, _safeContent;
@@ -36,7 +38,7 @@ namespace Project.UI
         private Text _selectionTitle, _selectionName, _selectionInfo, _selectionRewards, _actionLabel, _summonLabel;
         private Image _selectionPortrait, _selectionGate;
         private Button _action, _summonButton;
-        private Sprite _landingArt, _dampLandingArt, _blockedArt, _cabinArt, _gateArt;
+        private Sprite _blockedArt, _cabinArt, _gateArt;
         private int _selectedFloor = 1;
         private string _difficulty = "easy";
         private bool _selectedInitialProgress, _built, _summonBusy;
@@ -77,8 +79,6 @@ namespace Project.UI
                 if (old != null) old.gameObject.SetActive(false);
             }
             // The shared scene shell owns the full-bleed world; only local rooms belong to this view.
-            _landingArt = Resources.Load<Sprite>("Expedition/Art/mine-chamber-v3");
-            _dampLandingArt = Resources.Load<Sprite>("Expedition/Art/mine-chamber-damp-v3");
             _blockedArt = Resources.Load<Sprite>("Expedition/Art/mine-blocked-v3");
             _cabinArt = Resources.Load<Sprite>("Expedition/Art/mine-lift-cabin-v3");
             _gateArt = Resources.Load<Sprite>("Expedition/Art/mine-gate-v2");
@@ -87,103 +87,121 @@ namespace Project.UI
             var tabs = transform.parent.Find("DifficultyTabs");
             if (tabs != null) { tabs.SetParent(_safeContent, false); StyleDifficultyTabs(tabs); }
             BuildRoute();
-            BuildOverview();
+            BuildFloorShortcuts();
             BuildSelection();
             SelectFloor(1, false);
         }
 
         private void BuildRoute()
         {
-            var route = Image(_safeContent, "MineCutawayViewport", Color.clear, .012f, .308f, .918f, .874f);
-            route.raycastTarget = true;
-            route.gameObject.AddComponent<RectMask2D>();
-            var routeScroll = route.gameObject.AddComponent<ExpeditionMineRouteScroll>();
-            routeScroll.owner = this;
-            _scroll = routeScroll;
+            var viewport = Image(_safeContent, "MineCutawayViewport", Color.clear, .012f, .309f, .938f, .874f);
+            viewport.raycastTarget = true;
+            viewport.gameObject.AddComponent<RectMask2D>();
+            var scroll = viewport.gameObject.AddComponent<ExpeditionMineRouteScroll>();
+            scroll.owner = this;
+            _scroll = scroll;
             _scroll.horizontal = false;
             _scroll.vertical = true;
-            _scroll.viewport = route.rectTransform;
+            _scroll.viewport = viewport.rectTransform;
             _scroll.movementType = ScrollRect.MovementType.Clamped;
             _scroll.scrollSensitivity = 52f;
             _scroll.decelerationRate = .08f;
-            _content = ExpeditionUi.Rect(route.transform, "ConnectedLandings", 0, 1, 1, 1);
-            _content.pivot = new Vector2(.5f, 1f);
-            _content.sizeDelta = new Vector2(0, 12 * _landingHeight);
+            _content = ExpeditionUi.Rect(viewport.transform, "ConnectedLandings", 0, 1, 1, 1);
+            _content.pivot = new Vector2(.5f, 1);
             _scroll.content = _content;
-            var shaft = ExpeditionUi.Rect(_content, "DedicatedLiftShaft", 0, 0, .33f, 1);
-            shaft.gameObject.AddComponent<ExpeditionMineShaftGraphic>().raycastTarget = false;
-            for (var floor = 1; floor <= 12; floor++) BuildLanding(floor);
+            _route = new ExpeditionKarstRoute(_content);
             BuildLift();
+            for (var floor = 1; floor <= _landings.Length; floor++) BuildLanding(floor);
             ReflowRoute();
-            ExpeditionLocalAtmosphere.Install(route.transform, false);
+            for (var floor = 1; floor <= _landings.Length; floor++)
+                SetFloor(new FloorState { floor = floor, boss = floor % 4 == 0 });
         }
 
         private void BuildLanding(int floor)
         {
-            var rt = ExpeditionUi.Rect(_content, "Landing_" + floor.ToString("00"), 0, 1, 1, 1);
-            rt.pivot = new Vector2(.5f, 1f);
-            rt.sizeDelta = new Vector2(0, _landingHeight);
-            // Enter at floor one and descend: every landing keeps its floor-bound creature, gate and lift.
-            rt.anchoredPosition = new Vector2(0, -(floor - 1) * _landingHeight);
-            var room = ExpeditionUi.Rect(rt, "ChamberBounds", .33f, 0, 1, 1);
-            room.gameObject.AddComponent<RectMask2D>();
-            var damp = floor % 3 == 0 || floor % 4 == 0;
-            var art = Image(room, "RockChamber", Color.white, 0, damp ? .035f : 0, 1, damp ? 1.035f : 1);
-            art.sprite = damp && _dampLandingArt != null ? _dampLandingArt : _landingArt;
-            if (_landingArt == null) art.color = new Color32(23, 48, 52, 255);
-            var ambient = Image(room, "DifficultyMineralLight", Color.clear, .25f, .19f, 1f, .94f);
-            ambient.sprite = ExpeditionDifficultyAura.SharedGlow;
-            ambient.enabled = false;
-            // Mirrored lighting and small seeded surface details vary the fixed chambers without
-            // stretching one wide shaft-and-floor picture into twelve thick repeating beams.
-            if (floor % 4 == 2) art.rectTransform.localScale = new Vector3(-1, 1, 1);
-            var details = ExpeditionUi.Rect(room, "SeededCaveDetail", 0, .25f, 1, 1).gameObject.AddComponent<ExpeditionMineCaveDetail>();
-            details.seed = floor; details.raycastTarget = false;
-            var hit = Image(rt, "LandingTouch", Color.clear, .015f, .025f, .995f, .98f);
-            var button = hit.gameObject.AddComponent<Button>();
-            hit.raycastTarget = true;
-            button.transition = Selectable.Transition.None;
-            button.onClick.AddListener(() => SelectFloor(floor, true));
-            var shadow = Image(rt, "CreatureContactShadow", new Color(0, 0, 0, .24f), .52f, .245f, .91f, .285f);
-            var portrait = Image(rt, "CreatureInChamber", Color.clear, .43f, .265f, .97f, .95f);
-            portrait.preserveAspect = true;
-            var barrier = ExpeditionUi.Rect(room, "ChainedUnknownPassage", 0, .12f, 1, 1);
-            Image(barrier, "UnknownDepth", new Color32(3, 12, 16, 220), 0, .12f, 1, 1);
-            var sealedPassage = Image(barrier, "PaintedRubbleAndMist", Color.white, 0, 0, 1, 1);
-            sealedPassage.sprite = _blockedArt;
-            if (_blockedArt == null) sealedPassage.color = new Color32(5, 16, 19, 245);
-            var cost = Plate(rt, "BarrierPlaque", .47f, .17f, .96f, .305f);
-            var costLabel = Text(cost.transform, "ActualCost", "", 25, Ivory, TextAnchor.MiddleCenter, .065f, .15f, .935f, .85f);
-            var numberPlate = Plate(rt, "LiftFloorPlate", .012f, .58f, .105f, .81f);
-            numberPlate.raycastTarget = true;
-            var floorButton = numberPlate.gameObject.AddComponent<Button>();
-            floorButton.transition = Selectable.Transition.None;
-            floorButton.onClick.AddListener(() => SelectFloor(floor, true));
-            var number = Text(numberPlate.transform, "FloorNumber", floor.ToString(), 38, Ivory,
-                TextAnchor.MiddleCenter, .06f, .04f, .94f, .96f, true);
-            var selectedRim = Image(numberPlate.transform, "SelectedAmberRim", Amber, 0, 0, 1, .05f);
-            selectedRim.gameObject.SetActive(false);
-            var banner = Plate(rt, "BossMarker", .62f, .83f, .97f, .97f);
-            Text(banner.transform, "BossSymbol", "ХРАНИТЕЛЬ", 23, Amber, TextAnchor.MiddleCenter, .25f, .15f, .92f, .85f, true);
-            var bossIcon = Image(banner.transform, "BossIcon", new Color(1f, .67f, .42f), .07f, .24f, .22f, .76f);
+            var row = ExpeditionUi.Rect(_content, $"Landing_{floor:00}", 0, 1, 1, 1);
+            row.pivot = new Vector2(.5f, 1f);
+            var room = ExpeditionUi.Rect(row, "ChamberBounds", 0, 0, 1, 1);
+            var hit = Image(room, "LandingTouch", Color.clear, 0, 0, 1, 1);
+            WireLandingButton(hit, floor);
+            var landscape = KarstAmbientEffects.CreateLandscapeSpill(row, floor);
+            var backlight = floor == 1 || floor == 7 ? KarstCreatureBacklight.Create(row, floor) : null;
+            var ambience = floor == 10 ? null : KarstAmbientEffects.Create(room, floor);
+            var slime = floor == 10 ? KarstRoomEffects.CreateSlime(room) : null;
+            var creature = Image(row, "CreatureInChamber", Color.white, 0, 0, 1, 1);
+            var idle = KarstMonsterIdle.Attach(creature, floor);
+            var effects = KarstMonsterEffects.Create(creature.rectTransform, floor);
+            var barrier = ExpeditionUi.Rect(room, "ChainedUnknownPassage", 0, .05f, 1, 1);
+            Image(barrier, "UnknownDepth", new Color32(3, 12, 16, 210), 0, 0, 1, 1);
+            var rubble = Image(barrier, "PaintedRubbleAndMist", Color.white, 0, 0, 1, 1);
+            rubble.sprite = _blockedArt;
+            if (_blockedArt == null) rubble.color = new Color32(5, 16, 19, 245);
+            var cost = Plate(barrier, "BarrierPlaque", .045f, .055f, .955f, .35f);
+            var costLabel = Text(cost.transform, "ActualCost", "", 23, Ivory, TextAnchor.MiddleCenter, .04f, .08f, .96f, .92f);
+
+            var plate = Image(row, "LiftFloorPlate", new Color32(47, 30, 22, 255), 0, 0, 1, 1);
+            WireLandingButton(plate, floor);
+            Image(plate.transform, "OxidizedRim", new Color32(119, 76, 46, 255), .025f, .035f, .975f, .965f);
+            Image(plate.transform, "FrontMetal", new Color32(80, 53, 37, 255), .057f, .105f, .943f, .915f);
+            Image(plate.transform, "Bevel", new Color32(131, 91, 63, 255), .057f, .855f, .943f, .915f);
+            for (var i = 0; i < 4; i++)
+            {
+                var x = i % 2 == 0 ? .11f : .89f;
+                var y = i < 2 ? .22f : .78f;
+                Image(plate.transform, "RivetSocket_" + i, new Color32(45, 27, 20, 255), x - .023f, y - .055f, x + .023f, y + .055f);
+                Image(plate.transform, "RivetHead_" + i, new Color32(158, 119, 81, 255), x - .013f, y - .034f, x + .013f, y + .034f);
+            }
+            var number = Text(plate.transform, "FloorNumber", floor.ToString("D2"), 40, Ivory,
+                TextAnchor.MiddleCenter, .09f, .025f, .91f, .98f, true);
+
+            var banner = Plate(row, "BossMarker", 0, 0, 1, 1);
+            Text(banner.transform, "BossSymbol", "ХРАНИТЕЛЬ", 23, Amber, TextAnchor.MiddleCenter, .16f, .09f, .92f, .91f, true);
+            var bossIcon = Image(banner.transform, "BossIcon", new Color(1f, .67f, .42f), .04f, .24f, .18f, .76f);
             bossIcon.sprite = ExpeditionTheme.Icon("swords");
             bossIcon.preserveAspect = true;
-            banner.gameObject.SetActive(floor % 4 == 0);
-            var timerPlate = Plate(rt, "RespawnTimerOnLanding", .44f, .40f, .95f, .57f);
-            var stateText = Text(timerPlate.transform, "WorldStatus", "", 27, Ivory, TextAnchor.MiddleCenter, .07f, .15f, .93f, .85f);
-            _landings[floor - 1] = new Landing { state = new FloorState { floor = floor, boss = floor % 4 == 0 },
-                rect = rt, portrait = portrait, barrier = barrier.gameObject, cost = cost, costLabel = costLabel, number = number,
-                selectedRim = selectedRim, status = stateText, shadow = shadow, ambient = ambient, bossBanner = banner.gameObject, timerPlate = timerPlate.gameObject };
+            var timer = Plate(row, "RespawnTimerOnLanding", 0, 0, 1, 1);
+            var status = Text(timer.transform, "WorldStatus", "", 26, Ivory, TextAnchor.MiddleCenter, .07f, .1f, .93f, .9f);
+            _landings[floor - 1] = new Landing
+            {
+                state = new FloorState { floor = floor, boss = floor % 4 == 0 },
+                rect = row, room = room, portrait = creature, plate = plate.rectTransform, number = number,
+                barrier = barrier.gameObject, cost = cost, costLabel = costLabel,
+                bossBanner = banner.rectTransform, timerPlate = timer.rectTransform, status = status,
+                backlight = backlight, ambience = ambience, landscape = landscape, slime = slime, idle = idle, effects = effects
+            };
+        }
+
+        private void BuildFloorShortcuts()
+        {
+            var strip = Image(_safeContent, "MineFloorShortcuts", new Color32(10, 21, 22, 245), .943f, .309f, .994f, .874f);
+            for (var i = 0; i < _floorMarks.Length; i++)
+            {
+                var floor = i + 1;
+                var top = 1f - i / (float)_floorMarks.Length;
+                var bottom = top - 1f / _floorMarks.Length;
+                var plate = Image(strip.transform, $"FloorShortcut_{floor:00}", Color.white, .055f, bottom + .002f, .945f, top - .002f);
+                WireLandingButton(plate, floor);
+                var number = Text(plate.transform, "Number", floor.ToString("D2"), 26, Ivory,
+                    TextAnchor.MiddleCenter, 0, .03f, 1, .97f, true);
+                if (floor % 4 == 0)
+                    Image(plate.transform, "GuardianMark", new Color32(167, 101, 55, 225), .06f, .13f, .11f, .87f);
+                _floorMarks[i] = plate;
+                _floorLabels[i] = number;
+            }
+        }
+
+        private void WireLandingButton(Image face, int floor)
+        {
+            face.raycastTarget = true;
+            var button = face.gameObject.AddComponent<Button>();
+            button.transition = Selectable.Transition.None;
+            button.onClick.AddListener(() => SelectFloor(floor, true));
         }
 
         private void BuildLift()
         {
             _liftCarrier = ExpeditionUi.Rect(_content, "TravellingLift", 0, 1, 1, 1);
-            _liftCarrier.pivot = new Vector2(.5f, 1);
-            _liftCarrier.sizeDelta = new Vector2(0, _landingHeight);
-            // This separate shaft is wide enough for the actual cage. The hero sits behind its
-            // foreground posts and safety rail instead of floating in a decorative UI frame.
-            var cabin = ExpeditionUi.Rect(_liftCarrier, "LiftCabin", .10f, .23f, .325f, .94f);
+            var cabin = ExpeditionUi.Rect(_liftCarrier, "LiftCabin", 0, 0, 1, 1);
             var hero = Image(cabin, "ExplorerAtLift", Color.white, .19f, .09f, .81f, .85f);
             hero.sprite = Resources.Load<Sprite>("Expedition/Art/hero");
             Project.Character.UI.CharacterAppearanceImage.Bind(hero);
@@ -194,24 +212,9 @@ namespace Project.UI
             _liftCarrier.gameObject.SetActive(false);
         }
 
-        private void BuildOverview()
-        {
-            var strip = Plate(_safeContent, "ShaftDepthOverview", .92f, .325f, .992f, .86f);
-            Image(strip.transform, "DepthCable", new Color32(112, 128, 118, 255), .47f, .04f, .5f, .96f);
-            for (var floor = 1; floor <= 12; floor++)
-            {
-                var y = .04f + (12 - floor) * .078f;
-                var button = Button(strip.transform, "Depth_" + floor, "", false, .04f, y, .96f, y + .066f);
-                var f = floor;
-                button.onClick.AddListener(() => SelectFloor(f, true));
-                var mark = button.GetComponent<Image>();
-                mark.color = new Color32(27, 49, 51, 255);
-                var label = Text(button.transform, "DepthNumber", floor.ToString(), 20, floor % 4 == 0 ? new Color32(218, 133, 85, 255) : Muted,
-                    TextAnchor.MiddleCenter, 0, 0, 1, 1, floor % 4 == 0);
-                _depthMarks[floor - 1] = mark;
-                _depthLabels[floor - 1] = label;
-            }
-        }
+        private float CabinHeight => _cabinArt != null
+            ? ExpeditionKarstRoute.CabinWidth * _cabinArt.rect.height / _cabinArt.rect.width
+            : 240f;
 
         private Button _starterShortcut;
 
@@ -243,25 +246,48 @@ namespace Project.UI
         }
 
         private void RefreshStarterShortcut() => PlayerGuidanceCoordinator.RefreshStarterButton(_starterShortcut, false);
-        private void OnDestroy() => PlayerGuidanceService.Changed -= RefreshStarterShortcut;
+        private void OnDestroy()
+        {
+            PlayerGuidanceService.Changed -= RefreshStarterShortcut;
+            foreach (var row in _landings)
+                if (row != null) ReleaseChamberSprite(row, row.state.portrait);
+        }
+
+        private static void ReleaseChamberSprite(Landing row, Sprite original)
+        {
+            if (row.portrait == null) return;
+            var sprite = row.portrait.sprite;
+            if (sprite == null || sprite == original) return;
+            if (Application.isPlaying) Destroy(sprite);
+            else DestroyImmediate(sprite);
+        }
 
         public void SetFloor(FloorState state)
         {
             if (!_built || state.floor < 1 || state.floor > 12) return;
             var row = _landings[state.floor - 1];
+            var previousPortrait = row.state.portrait;
             row.state = state;
-            row.portrait.sprite = state.portrait;
-            row.portrait.enabled = state.hasCatalog && state.unlocked && state.portrait != null;
+            if (previousPortrait != state.portrait)
+            {
+                ReleaseChamberSprite(row, previousPortrait);
+                row.portrait.sprite = ExpeditionKarstRoute.CreateChamberSprite(state.portrait, state.floor);
+                if (_route.Unit > 0) LayoutCreature(row);
+            }
+            var visible = state.hasCatalog && state.unlocked && row.portrait.sprite != null;
+            var ready = visible && state.respawnSeconds <= 0;
+            row.portrait.enabled = visible;
             row.portrait.color = state.respawnSeconds > 0 ? new Color(.56f, .65f, .63f, .22f) : Color.white;
-            row.shadow.enabled = row.portrait.enabled;
-            ApplyLandingDifficulty(row);
+            row.effects.enabled = ready;
+            row.idle.enabled = ready;
+            if (row.backlight != null) row.backlight.enabled = ready;
             row.barrier.SetActive(!state.unlocked);
             row.cost.gameObject.SetActive(state.hasCatalog && !state.unlocked);
             SetText(row.costLabel, state.barrierCost);
             SetText(row.status, !state.hasCatalog ? "Связь с шахтой…" : !state.unlocked ? "" : state.respawnSeconds > 0
                 ? "Возвращение · " + FormatTime(state.respawnSeconds) : "");
-            row.timerPlate.SetActive(!state.hasCatalog || state.unlocked && state.respawnSeconds > 0);
-            row.bossBanner.SetActive(state.boss && state.unlocked);
+            row.timerPlate.gameObject.SetActive(!state.hasCatalog || state.unlocked && state.respawnSeconds > 0);
+            row.bossBanner.gameObject.SetActive(state.boss && state.unlocked);
             row.status.color = state.boss ? Amber : Muted;
             row.number.color = state.unlocked ? Ivory : Muted;
             RefreshLandingSelection(row);
@@ -285,55 +311,119 @@ namespace Project.UI
         {
             _selectedFloor = Mathf.Clamp(floor, 1, 12);
             foreach (var row in _landings) if (row != null) RefreshLandingSelection(row);
-            for (var i = 0; i < 12; i++)
-            {
-                if (_depthMarks[i] != null) _depthMarks[i].color = i + 1 == _selectedFloor ? Amber : new Color32(27, 49, 51, 255);
-                if (_depthLabels[i] != null) _depthLabels[i].color = i + 1 == _selectedFloor ? Ink : (i + 1) % 4 == 0 ? new Color32(218, 133, 85, 255) : Muted;
-            }
             if (scrollToFloor) TravelToFloor(_selectedFloor);
-            else if (_liftCarrier != null) _liftCarrier.anchoredPosition = new Vector2(0, -(_selectedFloor - 1) * _landingHeight);
+            else if (_liftCarrier != null) SetLiftDepth(_route.Ledge(_selectedFloor));
             RefreshSelection();
         }
 
         private void RefreshLandingSelection(Landing row)
         {
             var selected = row.state.floor == _selectedFloor;
-            row.selectedRim.gameObject.SetActive(selected);
-            row.number.color = selected ? Amber : row.state.unlocked ? Ivory : Muted;
+            row.number.color = selected ? new Color32(255, 233, 180, 255) : row.state.unlocked
+                ? new Color32(222, 188, 141, 255) : Muted;
+            var index = row.state.floor - 1;
+            if (_floorMarks[index] != null)
+            {
+                _floorMarks[index].color = selected ? Amber : row.state.unlocked
+                    ? new Color32(34, 47, 44, 245) : new Color32(24, 30, 29, 225);
+                _floorLabels[index].color = selected ? Ink : row.state.unlocked ? row.state.boss ? Amber : Ivory
+                    : new Color32(132, 145, 137, 255);
+            }
             if (selected && _liftCarrier != null) _liftCarrier.gameObject.SetActive(row.state.hasCatalog);
         }
 
-        /// <summary>Called only when the viewport changes size; countdown refreshes never rebuild geometry.</summary>
         public void ReflowRoute()
         {
             if (_content == null || _scroll == null || _landings[11] == null || _liftCarrier == null) return;
-            var height = _scroll.viewport.rect.height;
-            if (height <= 1 || Mathf.Abs(height - _geometryViewportHeight) < 1) return;
+            var size = _scroll.viewport.rect.size;
+            if (size.x <= 1 || size.y <= 1 || (size - _viewportSize).sqrMagnitude < 1) return;
             CancelTapTravel();
-            _geometryViewportHeight = height;
-            var scrollFloor = _content.anchoredPosition.y / _landingHeight;
-            var liftFloor = -_liftCarrier.anchoredPosition.y / _landingHeight;
-            _landingHeight = Mathf.Max(280, height * .44f);
-            _content.sizeDelta = new Vector2(0, 12 * _landingHeight);
-            foreach (var row in _landings)
-            {
-                row.rect.sizeDelta = new Vector2(0, _landingHeight);
-                row.rect.anchoredPosition = new Vector2(0, -(row.state.floor - 1) * _landingHeight);
-            }
-            _liftCarrier.sizeDelta = new Vector2(0, _landingHeight);
-            _liftCarrier.anchoredPosition = new Vector2(0, -liftFloor * _landingHeight);
-            _content.anchoredPosition = new Vector2(0, Mathf.Clamp(scrollFloor * _landingHeight, 0, ScrollRange));
+            _viewportSize = size;
+            _route.Reflow(size.x, size.y);
+            _content.sizeDelta = new Vector2(0, _route.Height);
+            foreach (var row in _landings) LayoutLanding(row);
+            ExpeditionKarstRoute.Place(_liftCarrier, ExpeditionKarstRoute.ShaftX, _route.Ledge(_selectedFloor),
+                ExpeditionKarstRoute.CabinWidth * _route.Unit, CabinHeight * _route.Unit, 0);
+            SnapRouteToFloor(_selectedFloor);
+            SampleRoute(0);
         }
 
-        private float ScrollRange => Mathf.Max(0, 12 * _landingHeight - _scroll.viewport.rect.height);
-        private float FloorScrollOffset(int floor) => Mathf.Clamp((floor - .5f) * _landingHeight - _scroll.viewport.rect.height * .5f, 0, ScrollRange);
+        private void LayoutLanding(Landing row)
+        {
+            var floor = row.state.floor;
+            var top = _route.Top(floor);
+            var ledge = _route.Ledge(floor) - top;
+            var unit = _route.Unit;
+            var center = ExpeditionKarstRoute.ChamberCenter;
+            var height = _route.ChamberHeight(floor);
+            row.rect.sizeDelta = new Vector2(0, _route.Bottom(floor) - top);
+            row.rect.anchoredPosition = new Vector2(0, -top);
+            ExpeditionKarstRoute.Place(row.room, center, ledge - 3 * unit,
+                ExpeditionKarstRoute.ChamberWidth * unit, height, 0);
+            ExpeditionKarstRoute.Place(row.landscape.rectTransform, center, ledge + 100 * unit,
+                ExpeditionKarstRoute.ChamberWidth * unit, height + 200 * unit, 0);
+            ExpeditionKarstRoute.Place(row.plate, ExpeditionKarstRoute.ShaftX,
+                ledge - (CabinHeight + ExpeditionKarstRoute.PlateClearance) * unit, 130 * unit, 58 * unit, 0);
+            ExpeditionKarstRoute.Place(row.timerPlate, center, ledge - 98 * unit, 345 * unit, 58 * unit, 0);
+            ExpeditionKarstRoute.Place(row.bossBanner, .775f, ledge - height + 57 * unit, 230 * unit, 42 * unit, 0);
+            LayoutCreature(row);
+        }
+
+        private void LayoutCreature(Landing row)
+        {
+            var floor = row.state.floor;
+            var center = ExpeditionKarstRoute.MonsterX(floor);
+            var ledge = _route.Ledge(floor) - _route.Top(floor);
+            var unit = _route.Unit;
+            var sprite = row.portrait.sprite;
+            var ratio = sprite != null ? sprite.rect.width / sprite.rect.height : 1f;
+            var desiredHeight = ExpeditionKarstRoute.MonsterHeight + (row.state.boss ? 20 : 0);
+            var height = Mathf.Min(desiredHeight, _route.ChamberHeight(floor) / unit * .94f);
+            var width = height * ratio;
+            ExpeditionKarstRoute.Place(row.portrait.rectTransform, center, ledge - 5 * unit, width * unit, height * unit, 0);
+            if (row.backlight != null)
+                ExpeditionKarstRoute.Place(row.backlight.rectTransform, center, ledge - 8 * unit,
+                    Mathf.Min(530, width + 165) * unit, height * 1.14f * unit, 0);
+        }
+
+        private void LateUpdate()
+        {
+            var now = Time.unscaledTime;
+            if (now < _nextAnimationFrame || _route == null || _route.Unit <= 0) return;
+            _nextAnimationFrame = now + 1f / 30f;
+            SampleRoute(now);
+        }
+
+        private void SampleRoute(float seconds)
+        {
+            var top = _content.anchoredPosition.y;
+            var bottom = top + _viewportSize.y;
+            foreach (var row in _landings)
+            {
+                var floor = row.state.floor;
+                var ledge = _route.Ledge(floor);
+                var spillMargin = 140 * _route.Unit;
+                if (ledge - _route.ChamberHeight(floor) - spillMargin >= bottom || ledge + spillMargin <= top) continue;
+                row.landscape.Sample(seconds);
+                row.ambience?.Sample(seconds);
+                row.slime?.Sample(seconds);
+                if (!row.effects.enabled) continue;
+                row.idle.Sample(seconds);
+                row.effects.Sample(seconds);
+            }
+        }
+
+        private float ScrollRange => Mathf.Max(0, _route.Height - _scroll.viewport.rect.height);
+        private float FloorScrollOffset(int floor) => Mathf.Clamp(_route.Ledge(floor) - _scroll.viewport.rect.height * .60f, 0, ScrollRange);
+
+        private void SetLiftDepth(float depth) => _liftCarrier.anchoredPosition = new Vector2(0, -depth);
 
         private void SnapRouteToFloor(int floor)
         {
             if (_scroll == null || _liftCarrier == null) return;
             CancelTapTravel();
             _content.anchoredPosition = new Vector2(0, FloorScrollOffset(floor));
-            _liftCarrier.anchoredPosition = new Vector2(0, -(floor - 1) * _landingHeight);
+            SetLiftDepth(_route.Ledge(floor));
         }
 
         private void TravelToFloor(int floor)
@@ -349,8 +439,8 @@ namespace Project.UI
             var startView = _content.anchoredPosition.y;
             var startLift = _liftCarrier.anchoredPosition.y;
             var targetView = FloorScrollOffset(floor);
-            var targetLift = -(floor - 1) * _landingHeight;
-            var duration = .42f + Mathf.Min(.58f, Mathf.Abs(targetLift - startLift) / _landingHeight * .09f);
+            var targetLift = -_route.Ledge(floor);
+            var duration = .42f + Mathf.Min(.58f, Mathf.Abs(targetLift - startLift) / _route.FloorPitch * .09f);
             var elapsed = 0f;
             while (elapsed < duration)
             {
@@ -361,6 +451,8 @@ namespace Project.UI
                 _liftCarrier.anchoredPosition = new Vector2(0, Mathf.Lerp(startLift, targetLift, eased));
                 yield return null;
             }
+            _content.anchoredPosition = new Vector2(0, targetView);
+            SetLiftDepth(-targetLift);
             _tapTravel = null;
         }
 
@@ -416,19 +508,7 @@ namespace Project.UI
         public void SetDifficulty(string difficulty)
         {
             _difficulty = ExpeditionDifficultyAura.Normalize(difficulty);
-            foreach (var row in _landings) if (row != null) ApplyLandingDifficulty(row);
             RefreshSelection();
-        }
-
-        private void ApplyLandingDifficulty(Landing row)
-        {
-            var visible = row.state.hasCatalog && row.state.unlocked;
-            ExpeditionDifficultyAura.Set(row.portrait, _difficulty, visible && row.state.respawnSeconds <= 0);
-            if (row.ambient == null) return;
-            row.ambient.enabled = visible;
-            var color = ExpeditionDifficultyAura.ColorFor(_difficulty);
-            color.a = _difficulty == "hard" ? .21f : _difficulty == "medium" ? .16f : .1f;
-            row.ambient.color = color;
         }
 
         private static void StyleDifficultyTabs(Transform tabs)
@@ -481,10 +561,15 @@ namespace Project.UI
         private sealed class Landing
         {
             public FloorState state;
-            public RectTransform rect;
-            public Image portrait, cost, selectedRim, shadow, ambient;
-            public GameObject barrier, bossBanner, timerPlate;
+            public RectTransform rect, room, plate, bossBanner, timerPlate;
+            public Image portrait, cost;
+            public GameObject barrier;
             public Text number, status, costLabel;
+            public KarstCreatureBacklight backlight;
+            public KarstAmbientEffects ambience, landscape;
+            public KarstRoomEffects slime;
+            public KarstMonsterIdle idle;
+            public KarstMonsterEffects effects;
         }
     }
 
@@ -500,112 +585,6 @@ namespace Project.UI
         { owner?.CancelTapTravel(); base.OnScroll(eventData); }
         protected override void OnRectTransformDimensionsChange()
         { base.OnRectTransformDimensionsChange(); owner?.ReflowRoute(); }
-    }
-
-    /// <summary>Continuous, static rails and hoist cables in a dedicated shaft, independent of room art.</summary>
-    [RequireComponent(typeof(CanvasRenderer))]
-    public sealed class ExpeditionMineShaftGraphic : MaskableGraphic
-    {
-        protected override void OnPopulateMesh(VertexHelper vh)
-        {
-            vh.Clear();
-            var r = rectTransform.rect;
-            ExpeditionMineSurfaceMesh.Quad(vh, r, new Color32(4, 13, 17, 238), new Color32(12, 28, 32, 240));
-            foreach (var x in new[] { .305f, .95f })
-            {
-                var rail = new Rect(r.xMin + x * r.width, r.yMin, r.width * .043f, r.height);
-                ExpeditionMineSurfaceMesh.Quad(vh, rail, new Color32(33, 45, 47, 255), new Color32(60, 73, 73, 255));
-                ExpeditionMineSurfaceMesh.Quad(vh, new Rect(rail.xMin + 2, rail.yMin, 2, rail.height),
-                    new Color32(104, 122, 117, 255), new Color32(81, 102, 99, 255));
-            }
-            foreach (var x in new[] { .625f, .645f })
-                ExpeditionMineSurfaceMesh.Quad(vh, new Rect(r.xMin + x * r.width, r.yMin, 2.3f, r.height),
-                    new Color32(113, 106, 87, 255), new Color32(145, 130, 102, 255));
-            var step = r.height / 24;
-            for (var i = 0; i <= 24; i++)
-            {
-                var y = r.yMin + step * i;
-                foreach (var x in new[] { .30f, .945f })
-                    ExpeditionMineSurfaceMesh.Quad(vh, new Rect(r.xMin + x * r.width, y - 4, r.width * .06f, 9),
-                        new Color32(49, 60, 58, 255), new Color32(96, 103, 90, 255));
-            }
-        }
-    }
-
-    /// <summary>Seeded cobwebs and faint damp mineral growth. The mesh is built only on size/style changes.</summary>
-    [RequireComponent(typeof(CanvasRenderer))]
-    public sealed class ExpeditionMineCaveDetail : MaskableGraphic
-    {
-        public int seed;
-        protected override void OnPopulateMesh(VertexHelper vh)
-        {
-            vh.Clear();
-            var r = rectTransform.rect;
-            for (var i = 0; i < 6; i++)
-            {
-                var x = Mathf.Repeat(seed * .173f + i * .317f, 1);
-                var y = Mathf.Repeat(seed * .231f + i * .419f, 1);
-                var center = new Vector2(r.xMin + x * r.width, r.yMin + y * r.height);
-                var c = i % 2 == 0 ? new Color(.19f, .32f, .18f, .16f) : new Color(.08f, .33f, .37f, .10f);
-                ExpeditionMineSurfaceMesh.Stain(vh, center, new Vector2(r.width * .12f, r.height * .17f), c, seed + i);
-            }
-            if (seed % 3 != 1) return;
-            var origin = new Vector2(r.xMax - r.width * .02f, r.yMax - r.height * .02f);
-            var radius = Mathf.Min(r.width * .26f, r.height * .45f);
-            var web = new Color(.68f, .73f, .66f, .19f);
-            for (var spoke = 0; spoke <= 7; spoke++)
-            {
-                var a = Mathf.PI + Mathf.PI * .5f * spoke / 7;
-                ExpeditionMineSurfaceMesh.Line(vh, origin, origin + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * radius, .75f, web);
-            }
-            for (var ring = 1; ring <= 4; ring++)
-            for (var segment = 0; segment < 7; segment++)
-            {
-                var a = Mathf.PI + Mathf.PI * .5f * segment / 7;
-                var b = Mathf.PI + Mathf.PI * .5f * (segment + 1) / 7;
-                var length = radius * ring / 4;
-                ExpeditionMineSurfaceMesh.Line(vh, origin + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * length,
-                    origin + new Vector2(Mathf.Cos(b), Mathf.Sin(b)) * length, .65f, web);
-            }
-        }
-    }
-
-    internal static class ExpeditionMineSurfaceMesh
-    {
-        public static void Quad(VertexHelper vh, Rect r, Color bottom, Color top)
-        {
-            var i = vh.currentVertCount;
-            vh.AddVert(new Vector2(r.xMin, r.yMin), bottom, Vector2.zero);
-            vh.AddVert(new Vector2(r.xMin, r.yMax), top, Vector2.zero);
-            vh.AddVert(new Vector2(r.xMax, r.yMax), top, Vector2.zero);
-            vh.AddVert(new Vector2(r.xMax, r.yMin), bottom, Vector2.zero);
-            vh.AddTriangle(i, i + 1, i + 2); vh.AddTriangle(i, i + 2, i + 3);
-        }
-
-        public static void Line(VertexHelper vh, Vector2 a, Vector2 b, float width, Color color)
-        {
-            var d = (b - a).normalized;
-            var n = new Vector2(-d.y, d.x) * (width * .5f);
-            var i = vh.currentVertCount;
-            vh.AddVert(a - n, color, Vector2.zero); vh.AddVert(a + n, color, Vector2.zero);
-            vh.AddVert(b + n, color, Vector2.zero); vh.AddVert(b - n, color, Vector2.zero);
-            vh.AddTriangle(i, i + 1, i + 2); vh.AddTriangle(i, i + 2, i + 3);
-        }
-
-        public static void Stain(VertexHelper vh, Vector2 p, Vector2 radius, Color color, int seed)
-        {
-            var first = vh.currentVertCount;
-            vh.AddVert(p, color, Vector2.zero);
-            color.a = 0;
-            const int sides = 13;
-            for (var i = 0; i <= sides; i++)
-            {
-                var a = i * Mathf.PI * 2 / sides;
-                var variation = .84f + .16f * Mathf.Sin(a * 3 + seed);
-                vh.AddVert(p + new Vector2(Mathf.Cos(a) * radius.x, Mathf.Sin(a) * radius.y) * variation, color, Vector2.zero);
-                if (i > 0) vh.AddTriangle(first, first + i, first + i + 1);
-            }
-        }
     }
 
 }

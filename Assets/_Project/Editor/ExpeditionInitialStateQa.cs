@@ -71,6 +71,7 @@ namespace Project.Editor
                 finally { Set(bootstrap, "<Client>k__BackingField", null); }
                 VerifyResourceDisplay(bootstrap, scope, report);
                 VerifyAdmissionUi(report);
+                VerifyWorkshopNavigation(bootstrap, session, userId, scope, report);
 
                 var headerRoot = new GameObject("OfflineHydrationHeader"); headerRoot.SetActive(false);
                 var header = headerRoot.AddComponent<ExpeditionResourceHeader>();
@@ -121,6 +122,74 @@ namespace Project.Editor
                 if (originalScene.IsValid()) SceneManager.SetActiveScene(originalScene);
                 EditorSceneManager.CloseScene(scene, true);
                 if (config != null) UnityEngine.Object.DestroyImmediate(config);
+            }
+        }
+
+        private static void VerifyWorkshopNavigation(NakamaBootstrap bootstrap, object session, FieldInfo userId,
+            string scope, Report report)
+        {
+            var type = typeof(WorkshopNavigationBadge);
+            var state = type.GetField("_workshop", S);
+            var original = state.GetValue(null);
+            var identity = userId.GetValue(session);
+            var remember = type.GetMethod("Remember", S, null, new[] { typeof(string), typeof(int[]) }, null);
+            var nav = new GameObject("OfflineWorkshopNavigation", typeof(RectTransform), typeof(Canvas));
+            try
+            {
+                void Save(string owner, params int[] deadlines) => remember.Invoke(null, new object[] { owner, deadlines });
+                var button = ExpeditionUi.Button(nav.transform, "Workshop", "Мастерская", 0, 0, 1, 1, () => { });
+                var anvil = ExpeditionUi.Fill(button.transform, "Icon", .2f, .38f, .8f, .91f, Color.white);
+                anvil.sprite = ExpeditionTheme.Icon("anvil");
+                var rest = anvil.rectTransform.localScale;
+                Save(scope);
+                type.GetMethod("Bind", S).Invoke(null, new object[] { button, true });
+                var badge = button.GetComponent<WorkshopNavigationBadge>();
+                var glow = button.transform.Find("WorkshopForgeGlow").GetComponent<Image>();
+                void Refresh(long now) => Invoke(badge, "RefreshState", new object[] { now });
+                const long now = 100_000;
+                Refresh(now);
+                Check(!glow.enabled && anvil.rectTransform.localScale == rest, "An empty workbench keeps the bottom shortcut static", report);
+
+                Save(scope, 0, (int)now + 120);
+                Refresh(now);
+                Invoke(badge, "RenderActivity", new object[] { 0f });
+                var alpha = glow.canvasRenderer.GetAlpha();
+                var scale = anvil.rectTransform.localScale;
+                Invoke(badge, "RenderActivity", new object[] { .37f });
+                Check(glow.enabled && !glow.raycastTarget && glow.canvasRenderer.GetAlpha() > alpha &&
+                    anvil.rectTransform.localScale.x > scale.x && button.transform.localScale == Vector3.one &&
+                    (int)Get(badge, "_shownCount") == 1, "Active work pulses the anvil and glow while a separate ready badge counts finished work", report);
+
+                button.interactable = false;
+                Refresh(now);
+                Check(!glow.enabled && anvil.rectTransform.localScale == rest,
+                    "A locked workshop keeps the original shortcut art static", report);
+                button.interactable = true;
+                Refresh(now + 120);
+                Check(!glow.enabled && anvil.rectTransform.localScale == rest &&
+                    (int)Get(badge, "_shownCount") == 2, "A naturally finished order stops the animation at its actual deadline", report);
+
+                Save(scope, (int)now + 60);
+                Refresh(now);
+                Check(glow.enabled, "A new confirmed craft starts the workbench pulse", report);
+                Save(scope, (int)now - 1);
+                Refresh(now);
+                Check(!glow.enabled && (int)Get(badge, "_shownCount") == 1,
+                    "A confirmed rush to ready stops the pulse and exposes the ready count", report);
+
+                Save(scope, (int)now + 60);
+                userId.SetValue(session, "99999999-8888-7777-6666-555555555555");
+                Save(scope, (int)now + 120);
+                Refresh(now);
+                Check(!glow.enabled && anvil.rectTransform.localScale == rest &&
+                    (int)Get(badge, "_shownCount") == 0 && ReferenceEquals(bootstrap.Session, session),
+                    "Another account cannot inherit workbench deadlines or animation", report);
+            }
+            finally
+            {
+                userId.SetValue(session, identity);
+                state.SetValue(null, original);
+                UnityEngine.Object.DestroyImmediate(nav);
             }
         }
 

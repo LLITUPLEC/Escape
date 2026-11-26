@@ -886,6 +886,7 @@ namespace Project.Match3
             {
                 _testBoostButton = ExpeditionUi.Button(transform, "TestBoostButton", "+100 урона\n+20 п.п. крита",
                     .08f, .08f, .24f, .91f, useBoost, true, 20);
+                _testBoostButton.gameObject.AddComponent<CanvasGroup>().alpha = .55f;
                 var label = _testBoostButton.GetComponentInChildren<TMP_Text>();
                 label.enableAutoSizing = true;
                 label.fontSizeMin = 13;
